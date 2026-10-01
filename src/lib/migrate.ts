@@ -170,8 +170,8 @@ export async function migrateLocalStorageToSupabase(userId: string): Promise<voi
   } catch { /* empty */ }
 
   // Rows flagged `sample` are the demo only while the user is exploring it: a
-  // CSV import is flagged too (LIFT-1526), and for an import into an empty
-  // account this migration is currently the one path that gets it uploaded.
+  // CSV import made by an older build is flagged too (LIFT-1526), and it is the
+  // user's own history, so it must still go up.
   const skipSample = isExploringSampleData()
   const { exerciseRows, setRows } = buildExerciseAndSetRows(rawExercisesParsed, userId, skipSample)
   const bwRows = buildBodyweightRows(rawEntriesParsed, userId, skipSample)
