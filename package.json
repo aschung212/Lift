@@ -36,7 +36,7 @@
     "capacitor:sync:after": "node scripts/configure-ios.mjs && node scripts/check-native-release-config.mjs --warn && node scripts/check-no-dev-surface.js --native --warn"
   },
   "dependencies": {
-    "@capacitor/core": "^8.6.3",
+    "@capacitor/core": "^9.0.0",
     "@capacitor/haptics": "^8.0.2",
     "@capacitor/ios": "^8.6.3",
     "@capacitor/keyboard": "^8.0.6",
