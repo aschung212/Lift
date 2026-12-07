@@ -43,7 +43,7 @@
     "@capacitor/preferences": "^8.0.1",
     "@capacitor/share": "^8.0.3",
     "@capacitor/status-bar": "^8.0.4",
-    "@capgo/capacitor-health": "^8.13.0",
+    "@capgo/capacitor-health": "^9.0.0",
     "@sentry/vue": "^11.23.0",
     "@supabase/supabase-js": "^2.120.0",
     "@vercel/analytics": "^2.0.1",
