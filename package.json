@@ -41,7 +41,7 @@
     "@capacitor/ios": "^8.6.3",
     "@capacitor/keyboard": "^8.0.6",
     "@capacitor/preferences": "^8.0.1",
-    "@capacitor/share": "^8.0.3",
+    "@capacitor/share": "^9.0.2",
     "@capacitor/status-bar": "^8.0.4",
     "@capgo/capacitor-health": "^8.13.0",
     "@sentry/vue": "^11.23.0",
