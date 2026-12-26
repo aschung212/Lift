@@ -25,7 +25,7 @@ vi.mock('../../lib/durableStorage', () => ({
   clearIDB: vi.fn(async () => { idb.clear() }),
   closeDB: vi.fn(),
   requestPersistentStorage: vi.fn(async () => true),
-  ensureLocalStorage: vi.fn(async () => true),
+  ensureLocalStorage: vi.fn(async () => ({ status: 'restored' })),
 }))
 
 // ── Fake Supabase that can be taken "offline" ───────────────────────

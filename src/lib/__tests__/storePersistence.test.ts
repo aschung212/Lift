@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { persistStoreData, loadStoreData } from '../storePersistence'
 import { getLocalStorageMock } from '../../__tests__/helpers'
 
-vi.mock('../durableStorage', () => ({ backupToIDB: vi.fn() }))
+vi.mock('../durableStorage', () => ({ backupToIDB: vi.fn(), ensureLocalStorage: vi.fn() }))
 vi.mock('../crossTabSync', () => ({ broadcastStoreUpdate: vi.fn() }))
 vi.mock('../logger', () => ({ logError: vi.fn(), logWarn: vi.fn() }))
 
@@ -46,8 +46,11 @@ describe('persistStoreData', () => {
       expect.objectContaining({ source: 'progression._persist', size: 10 }),
     )
     // A transient localStorage failure must not silence the durable backup or other tabs.
-    expect(backupToIDB).toHaveBeenCalledWith('user-progression', 'x'.repeat(10))
+    // Marked as the newer copy, or the next launch would overwrite it (#1656).
+    expect(backupToIDB).toHaveBeenCalledWith('user-progression', 'x'.repeat(10), { localWriteFailed: true })
     expect(broadcastStoreUpdate).toHaveBeenCalledWith('progression')
+    // The refused payload is held for the module's lifetime; a save that fits releases it.
+    persistStoreData('progression', 'user-progression', '{}')
   })
 })
 

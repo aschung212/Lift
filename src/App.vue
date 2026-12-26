@@ -267,7 +267,8 @@ import { coachReviewEligibility } from './lib/coachDigest'
 import { connectThemeStore } from './composables/useTheme'
 import { useProgressionStore } from './stores/progression'
 import { useProgressionCatchUp } from './composables/useProgressionCatchUp'
-import { requestPersistentStorage, ensureLocalStorage } from './lib/durableStorage'
+import { requestPersistentStorage } from './lib/durableStorage'
+import { recoverStoreData } from './lib/storePersistence'
 import { guardedReload } from './lib/reloadGuard'
 import { useAuth } from './composables/useAuth'
 import { useAnalytics } from './composables/useAnalytics'
@@ -750,6 +751,13 @@ function onBeforeUnload() {
   flushEngagement()
 }
 
+const STORE_STORAGE_KEYS: Record<StoreKey, string> = {
+  workout: 'workout-exercises',
+  bodyweight: 'bodyweight-entries',
+  progression: 'user-progression',
+  preferences: 'user-preferences',
+}
+
 onMounted(async () => {
   window.addEventListener('beforeunload', onBeforeUnload)
   window.addEventListener('online', updateOnlineStatus)
@@ -788,21 +796,28 @@ onMounted(async () => {
   // Request persistent storage to prevent browser eviction
   requestPersistentStorage()
 
-  // Restore from IndexedDB if localStorage was cleared
-  const restored = await Promise.all([
-    ensureLocalStorage('workout-exercises'),
-    ensureLocalStorage('bodyweight-entries'),
-    ensureLocalStorage('user-progression'),
-    ensureLocalStorage('user-preferences'),
-  ])
-  if (restored.some(r => r)) {
-    // Data was restored from backup — reload stores. Bounded (#1155): if the
-    // restore never sticks and this branch re-triggers every boot, the second
-    // reload in a session is suppressed and reported instead of looping the
-    // app into iOS's "A problem repeatedly occurred" kill screen. On
-    // suppression, fall through and finish init on current (empty) state —
-    // the restored localStorage still hydrates on the next launch.
-    if (guardedReload('idb-restore')) return
+  const storeMap: Record<StoreKey, { _reloadFromStorage(): void }> = {
+    workout: workoutStore,
+    bodyweight: bodyweightStore,
+    preferences: usePreferencesStore(),
+    progression: progressionStore,
+  }
+
+  // Restore from IndexedDB if localStorage was cleared, or was too full to take
+  // the latest changes (#1656)
+  const recovered = await Promise.all(
+    (Object.entries(STORE_STORAGE_KEYS) as [StoreKey, string][])
+      .map(async ([store, key]) => ({ store, outcome: await recoverStoreData(key) })),
+  )
+  // Bounded (#1155): if the restore never sticks and this branch re-triggers
+  // every boot, the second reload in a session is suppressed and reported
+  // instead of looping the app into iOS's "A problem repeatedly occurred" kill
+  // screen.
+  if (recovered.some(r => r.outcome === 'restored') && guardedReload('idb-restore')) return
+  // No page reload to rely on: a held payload lives only in memory. Hydrate in
+  // place, before anything below writes from the older copy.
+  for (const { store, outcome } of recovered) {
+    if (outcome !== 'unchanged') storeMap[store]._reloadFromStorage()
   }
 
   // Welcome-back re-entry moment (LIFT-1107) — evaluated after the restore guard
@@ -814,12 +829,6 @@ onMounted(async () => {
   catchUpOnLaunch()
 
   // Cross-tab sync: reload stores when another tab persists data
-  const storeMap: Record<StoreKey, { _reloadFromStorage(): void }> = {
-    workout: workoutStore,
-    bodyweight: bodyweightStore,
-    preferences: usePreferencesStore(),
-    progression: progressionStore,
-  }
   unsubCrossTab = onCrossTabMessage((msg) => {
     if (msg.type === 'store-update') {
       storeMap[msg.store]?._reloadFromStorage()

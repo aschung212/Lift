@@ -8,6 +8,8 @@
  * (meaning the delete was successfully synced).
  */
 
+import { logError } from './logger'
+
 const STORAGE_KEY = 'lift-sync-tombstones'
 
 interface TombstoneData {
@@ -28,7 +30,14 @@ function load(): TombstoneData {
 }
 
 function save() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(load()))
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(load()))
+  } catch (e) {
+    // Full storage (#1656). Throwing here would abort the delete itself, which
+    // is what the user would do to free space. `_data` still holds the
+    // tombstone for this session, and the delete is also journaled.
+    logError(e, { source: 'tombstones.save' })
+  }
 }
 
 function getStoreSet(store: string): Set<string> {

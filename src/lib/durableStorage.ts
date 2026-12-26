@@ -8,6 +8,9 @@
  * - Writes go to BOTH localStorage and IndexedDB
  * - Reads prefer localStorage (fast), fall back to IndexedDB if missing
  * - On app startup, if localStorage is empty but IndexedDB has data, restore it
+ * - When localStorage refuses a write (it is full), the backup is the only
+ *   current copy. It is marked as such, and startup restores it over the older
+ *   localStorage copy instead of the other way round (#1656)
  */
 
 import { logWarn } from './logger'
@@ -97,11 +100,24 @@ async function withDB<T>(fn: (database: IDBDatabase) => T | Promise<T>): Promise
   }
 }
 
-/** Write a value to IndexedDB backup. Fire-and-forget. */
-export function backupToIDB(key: string, value: string): void {
+/** Present beside a backup that localStorage refused, so the backup is newer. */
+function aheadMarkerKey(key: string): string {
+  return `${key}:ahead-of-local`
+}
+
+/**
+ * Write a value to IndexedDB backup. Fire-and-forget.
+ *
+ * Pass `localWriteFailed` when localStorage refused this same value. The marker
+ * lives here because a full localStorage can't be trusted to hold it, and is
+ * written in the backup's own transaction so the two can't disagree.
+ */
+export function backupToIDB(key: string, value: string, options?: { localWriteFailed: boolean }): void {
   withDB(database => {
-    const tx = database.transaction(STORE_NAME, 'readwrite')
-    tx.objectStore(STORE_NAME).put(value, key)
+    const store = database.transaction(STORE_NAME, 'readwrite').objectStore(STORE_NAME)
+    store.put(value, key)
+    if (options?.localWriteFailed) store.put('true', aheadMarkerKey(key))
+    else store.delete(aheadMarkerKey(key))
   }).catch(() => {
     // IndexedDB unavailable — silently fail
   })
@@ -246,24 +262,36 @@ export async function requestPersistentStorage(): Promise<boolean> {
   return false
 }
 
+export type EnsureLocalStorageResult =
+  /** localStorage was already current, or there is no backup to restore. */
+  | { status: 'unchanged' }
+  /** localStorage now holds the backup. */
+  | { status: 'restored' }
+  /** The backup is the current copy, and localStorage still has no room for it. */
+  | { status: 'no-room'; value: string }
+
 /**
- * Check if localStorage has data for a key. If not, try restoring from IndexedDB.
- * Returns true if data was restored.
+ * Bring localStorage up to date from the IndexedDB backup when it is empty, or
+ * when the backup is marked as newer because localStorage was full. Otherwise
+ * refresh the backup from localStorage.
  */
-export async function ensureLocalStorage(key: string): Promise<boolean> {
+export async function ensureLocalStorage(key: string): Promise<EnsureLocalStorageResult> {
+  const before = localStorage.getItem(key)
+  const [backup, marker] = await Promise.all([restoreFromIDB(key), restoreFromIDB(aheadMarkerKey(key))])
   const local = localStorage.getItem(key)
-  if (local) {
-    // Sync to IDB in case it's out of date
+  // A write that landed during the read is newer than what was read. It can be
+  // an account's data being wiped, which the old backup must not undo.
+  if (local && (marker === null || local !== before)) {
     backupToIDB(key, local)
-    return false
+    return { status: 'unchanged' }
   }
+  if (!backup) return { status: 'unchanged' }
 
-  // localStorage is empty — try IndexedDB
-  const backup = await restoreFromIDB(key)
-  if (backup) {
+  try {
     localStorage.setItem(key, backup)
-    return true // data was restored
+  } catch {
+    return { status: 'no-room', value: backup }
   }
-
-  return false
+  backupToIDB(key, backup)
+  return { status: 'restored' }
 }
