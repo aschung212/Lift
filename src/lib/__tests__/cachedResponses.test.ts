@@ -4,10 +4,8 @@
  * no `caches`, so every sign-out test ran as if the service worker kept nothing.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
-import { ACCOUNT_CACHE_PREFIX, clearCachedResponses } from '../cachedResponses'
+import { clearCachedResponses } from '../cachedResponses'
 
 const SHELL = 'workbox-precache-v2-https://example.test/'
 let stored: Set<string>
@@ -48,12 +46,5 @@ describe('cached API responses', () => {
     await expect(clearCachedResponses()).resolves.toBeUndefined()
     vi.stubGlobal('caches', undefined)
     await expect(clearCachedResponses()).resolves.toBeUndefined()
-  })
-
-  it('are all in caches the prefix matches', () => {
-    const config = readFileSync(resolve(__dirname, '../../../vite.config.js'), 'utf-8')
-    const names = [...config.matchAll(/cacheName:\s*'([^']+)'/g)].map(m => m[1])
-    expect(names.length).toBeGreaterThan(0)
-    expect(names.filter(name => !name.startsWith(ACCOUNT_CACHE_PREFIX))).toEqual([])
   })
 })

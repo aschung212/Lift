@@ -144,3 +144,26 @@ describe('within the session where the write was refused', () => {
     expect(isTombstoned('sets', 'set-1')).toBe(true)
   })
 })
+
+describe('telling the user localStorage is full', () => {
+  it('lasts until every refused payload has been saved', async () => {
+    expect(persistence.isStorageFull.value).toBe(false)
+    await saveIntoFullStorage()
+    persistence.persistStoreData('bodyweight', 'bodyweight-entries', LATEST)
+    expect(persistence.isStorageFull.value).toBe(true)
+
+    capacity = Infinity
+    save(LATEST)
+    expect(persistence.isStorageFull.value).toBe(true)
+    persistence.persistStoreData('bodyweight', 'bodyweight-entries', LATEST)
+    expect(persistence.isStorageFull.value).toBe(false)
+  })
+
+  it('is said again after a relaunch that still has no room', async () => {
+    await saveIntoFullStorage()
+    await relaunch()
+    expect(persistence.isStorageFull.value).toBe(false)
+    expect(await persistence.recoverStoreData(KEY)).toBe('held')
+    expect(persistence.isStorageFull.value).toBe(true)
+  })
+})

@@ -242,6 +242,8 @@ import { useGymActions } from '../composables/useGymActions'
 
 const props = defineProps<{
   modelValue: boolean
+  /** Open straight onto this page instead of the root list. */
+  initialPage?: SettingsPage
 }>()
 
 const emit = defineEmits<{
@@ -281,7 +283,7 @@ const exerciseManagerOpen = ref(false)
 // lifter can read most settings without opening anything.
 type SettingsPage = 'theme' | 'goals' | 'records' | 'logging' | 'tabs' | 'data' | 'support' | 'account'
 
-const page = ref<SettingsPage | null>(null)
+const page = ref<SettingsPage | null>(props.initialPage ?? null)
 const titleEl = ref<HTMLElement | null>(null)
 const scrollBodyEl = ref<HTMLElement | null>(null)
 const hasNavigated = ref(false)

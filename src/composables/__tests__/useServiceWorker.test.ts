@@ -56,6 +56,17 @@ describe('useServiceWorker', () => {
     expect(visibilityCalls).toHaveLength(1)
   })
 
+  it('drops the database replies older builds cached, and keeps the app shell', async () => {
+    const stored = new Set(['supabase-sets', 'workbox-precache-v2'])
+    vi.stubGlobal('caches', {
+      keys: async () => [...stored],
+      delete: async (name: string) => stored.delete(name),
+    })
+    useServiceWorker()
+    await vi.waitFor(() => expect([...stored]).toEqual(['workbox-precache-v2']))
+    vi.unstubAllGlobals()
+  })
+
   it('checks for an update on resume and every 10 minutes, and survives being offline', async () => {
     vi.useFakeTimers()
     const update = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))

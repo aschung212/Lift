@@ -5,6 +5,9 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+  # Started by deploy-untested-master.yml for merges that start no run of their
+  # own. A run on master from here tests and deploys exactly like a push.
+  workflow_dispatch: {}
 
 permissions:
   contents: read
@@ -309,7 +312,7 @@ jobs:
         with:
           name: dist
           path: dist/
-          retention-days: ${{ github.event_name == 'push' && 7 || 3 }}
+          retention-days: ${{ github.event_name != 'pull_request' && 7 || 3 }}
 
       - name: Restore base bundle sizes (PR)
         if: github.event_name == 'pull_request'
@@ -353,7 +356,7 @@ jobs:
           echo "{\"js\": $TOTAL_JS, \"css\": $TOTAL_CSS}" > bundle-sizes.json
 
       - name: Save bundle sizes (master)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: bundle-sizes.json
@@ -466,7 +469,7 @@ jobs:
         run: node scripts/check-coverage-ratchet.js
 
       - name: Save coverage summary (master)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: coverage/coverage-summary.json
@@ -475,7 +478,7 @@ jobs:
       # Hand the freshly-computed summary to ratchet-baseline as a same-run
       # artifact so it never has to re-run the full suite just to regenerate it.
       - name: Upload coverage summary artifact (master)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: coverage-summary
@@ -569,7 +572,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: [build-and-test, e2e]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     permissions:
       contents: write
     steps:
@@ -693,7 +696,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [build-and-test, e2e]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -775,7 +778,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [build-and-test, e2e, migrate-db]
-    if: success() && github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: success() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     outputs:
       # 'true' when this commit was actually deployed; 'false' when the
       # ignoreCommand gate below skipped it. smoke-test-production and
@@ -866,6 +869,12 @@ jobs:
         id: deploy_gate
         run: |
           set -euo pipefail
+          # The gate reads only the head commit. A dispatched run covers every
+          # merge since the last run, so it always deploys.
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           IGNORE_CMD=$(jq -r '.ignoreCommand // empty' vercel.json)
           if [ -z "$IGNORE_CMD" ]; then
             echo "no ignoreCommand in vercel.json — every commit deploys."
@@ -985,7 +994,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [build-and-test, e2e, migrate-db, deploy-production]
-    if: success() && github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: success() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     # Published so notify-deploy can say HOW this commit was verified
     # (LIFT-1414). A commit verified through a LATER master commit that already
     # took the production alias is genuinely live, and qualifying the claim
@@ -1225,13 +1234,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: [lint, typecheck, test, build-and-test, e2e, migrate-db, deploy-production, smoke-test-production]
-    if: success() && github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: success() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     steps:
       - name: Notify Slack
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          COMMIT_MSG_RAW: ${{ github.event.head_commit.message }}
-          COMMIT_URL: ${{ github.event.head_commit.url }}
+          COMMIT_MSG_RAW: ${{ github.event.head_commit.message || 'Dependency updates' }}
+          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
           # The deploy job owns the decision (LIFT-1169 moved the gate there
           # with the deploy itself), so the claim and the deploy cannot
           # disagree. An unset output — a deploy job that never ran — reads as
@@ -1273,13 +1282,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: [lint, typecheck, test, build-and-test, e2e, migrate-db, deploy-production, smoke-test-production]
-    if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: failure() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     steps:
       - name: Notify Slack
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          COMMIT_MSG_RAW: ${{ github.event.head_commit.message }}
-          COMMIT_URL: ${{ github.event.head_commit.url }}
+          COMMIT_MSG_RAW: ${{ github.event.head_commit.message || 'Dependency updates' }}
+          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           COMMIT_MSG=$(printf '%s' "$COMMIT_MSG_RAW" | head -1)

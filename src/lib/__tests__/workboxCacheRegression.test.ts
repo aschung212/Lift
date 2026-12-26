@@ -1,77 +1,23 @@
 /// <reference types="node" />
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 
-/**
- * Regression tests for Workbox runtime cache configuration.
- *
- * Validates that endpoint-specific caches are defined with appropriate
- * strategies and capacities. Prevents regression to a single catch-all
- * cache that would evict entries for power users with large datasets.
- */
+/** The options `vite.config.js` really hands the PWA plugin. */
+const captured = vi.hoisted(() => ({ options: null as { workbox: { runtimeCaching?: unknown[] } } | null }))
+vi.mock('vite-plugin-pwa', () => ({
+  VitePWA: (options: typeof captured.options) => { captured.options = options; return null },
+}))
 
 const viteConfig = readFileSync(resolve(__dirname, '../../../vite.config.js'), 'utf-8')
 
-describe('Workbox runtime cache configuration', () => {
-  describe('endpoint-specific caches exist', () => {
-    it('has a dedicated sets cache with StaleWhileRevalidate strategy', () => {
-      expect(viteConfig).toContain("cacheName: 'supabase-sets'")
-      // StaleWhileRevalidate: fast offline load + background refresh for new sets
-      const setsSection = viteConfig.slice(
-        viteConfig.indexOf("cacheName: 'supabase-sets'") - 200,
-        viteConfig.indexOf("cacheName: 'supabase-sets'") + 100
-      )
-      expect(setsSection).toContain("handler: 'StaleWhileRevalidate'")
-    })
-
-    it('has a dedicated exercises cache with NetworkFirst strategy', () => {
-      expect(viteConfig).toContain("cacheName: 'supabase-exercises'")
-      const exercisesSection = viteConfig.slice(
-        viteConfig.indexOf("cacheName: 'supabase-exercises'") - 200,
-        viteConfig.indexOf("cacheName: 'supabase-exercises'") + 100
-      )
-      expect(exercisesSection).toContain("handler: 'NetworkFirst'")
-    })
-
-    it('has a dedicated bodyweight cache', () => {
-      expect(viteConfig).toContain("cacheName: 'supabase-bodyweight'")
-    })
-
-    it('has a dedicated progression cache', () => {
-      expect(viteConfig).toContain("cacheName: 'supabase-progression'")
-    })
-
-    it('has a catch-all supabase-api cache for unknown endpoints', () => {
-      expect(viteConfig).toContain("cacheName: 'supabase-api'")
-    })
-
-    it('keeps auth as NetworkOnly (never cache tokens)', () => {
-      expect(viteConfig).toContain("cacheName: 'supabase-auth'")
-      const authSection = viteConfig.slice(
-        viteConfig.indexOf("cacheName: 'supabase-auth'") - 200,
-        viteConfig.indexOf("cacheName: 'supabase-auth'") + 100
-      )
-      expect(authSection).toContain("handler: 'NetworkOnly'")
-    })
-  })
-
-  describe('cache capacities are tuned for power users', () => {
-    it('sets cache allows 500 entries (100+ exercises × multiple pages)', () => {
-      const setsSection = viteConfig.slice(
-        viteConfig.indexOf("cacheName: 'supabase-sets'"),
-        viteConfig.indexOf("cacheName: 'supabase-sets'") + 300
-      )
-      expect(setsSection).toContain('maxEntries: 500')
-    })
-
-    it('exercises cache allows 200 entries', () => {
-      const exercisesSection = viteConfig.slice(
-        viteConfig.indexOf("cacheName: 'supabase-exercises'"),
-        viteConfig.indexOf("cacheName: 'supabase-exercises'") + 300
-      )
-      expect(exercisesSection).toContain('maxEntries: 200')
-    })
+describe('Workbox configuration', () => {
+  // This file used to require a cache per table. Each one could answer a sync
+  // with old rows as if they were the server's current ones (#1524).
+  it('never answers a database read from a cache', async () => {
+    await import('../../../vite.config.js')
+    expect(captured.options).not.toBeNull()
+    expect(captured.options?.workbox.runtimeCaching ?? []).toEqual([])
   })
 
   describe('rest-timer notification action handler (LIFT-751)', () => {
@@ -89,17 +35,6 @@ describe('Workbox runtime cache configuration', () => {
       expect(handler).toContain('notificationclick')
       expect(handler).toContain('rest-again')
       expect(handler).toContain('lift-rest-timer')
-    })
-  })
-
-  describe('cache ordering is specific-first', () => {
-    it('specific endpoint caches appear before the catch-all', () => {
-      const setsPos = viteConfig.indexOf("cacheName: 'supabase-sets'")
-      const exercisesPos = viteConfig.indexOf("cacheName: 'supabase-exercises'")
-      const catchAllPos = viteConfig.indexOf("cacheName: 'supabase-api'")
-      // Specific caches must come before catch-all so Workbox matches them first
-      expect(setsPos).toBeLessThan(catchAllPos)
-      expect(exercisesPos).toBeLessThan(catchAllPos)
     })
   })
 })

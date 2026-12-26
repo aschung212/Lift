@@ -1,4 +1,5 @@
 import { registerSW } from 'virtual:pwa-register'
+import { clearCachedResponses } from '../lib/cachedResponses'
 import { isNative } from '../lib/platform'
 
 // The SW must be registered exactly once per document; guarding here keeps the
@@ -24,6 +25,9 @@ let registered = false
 export function useServiceWorker(): void {
   if (isNative || registered) return
   registered = true
+
+  // Left behind by builds that cached database replies (#1524).
+  void clearCachedResponses()
 
   let registration: ServiceWorkerRegistration | undefined
   // Offline, `update()` rejects. The next check covers it.

@@ -10,7 +10,7 @@ import { resolve } from 'node:path'
 // this test fails the build if any job forgets it again.
 
 const ROOT = resolve(__dirname, '../../..')
-const WORKFLOWS = ['.github/workflows/ci.yml', '.github/workflows/integration.yml', '.github/workflows/supabase-keepalive.yml']
+const WORKFLOWS = ['.github/workflows/ci.yml', '.github/workflows/integration.yml', '.github/workflows/supabase-keepalive.yml', '.github/workflows/deploy-untested-master.yml']
 
 /**
  * Parse a GitHub Actions workflow file and return, per job, whether it

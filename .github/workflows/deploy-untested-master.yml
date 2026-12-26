@@ -1,0 +1,47 @@
+name: Deploy untested master
+
+# Dependabot's auto-merge uses GITHUB_TOKEN, and GitHub starts no workflow for a
+# push made with it. Those commits were neither tested nor deployed on master
+# until someone merged a pull request by hand. A workflow_dispatch is the one
+# event GITHUB_TOKEN may start, so this looks for such a commit and starts CI.
+# https://docs.github.com/en/actions/concepts/security/github_token
+
+on:
+  schedule:
+    - cron: '41 */3 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: deploy-untested-master
+  cancel-in-progress: false
+
+jobs:
+  start-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          node-version: 24
+
+      - name: Start CI if the newest merge never had a run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/commits?sha=master&per_page=30" \
+            --jq '[.[] | {sha, message: .commit.message}]' > "$RUNNER_TEMP/commits.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=master&per_page=50" \
+            --jq '[.workflow_runs[] | select(.event != "pull_request") | .head_sha]' > "$RUNNER_TEMP/runs.json"
+          if [ "$(node scripts/untested-master.mjs "$RUNNER_TEMP/commits.json" "$RUNNER_TEMP/runs.json")" = untested ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/dispatches" -f ref=master
+            echo "Started CI on master."
+          fi

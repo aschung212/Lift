@@ -73,6 +73,10 @@ test('a set logged while storage is full survives relaunches, full or not', asyn
   await expectSetCount(page, 'Squat', 2)
   // The premise: localStorage really did refuse the second set.
   expect(await storedSetCount(page)).toBe(1)
+  await page.locator('.storageFullBanner button').click()
+  await expect(page.getByRole('heading', { name: 'Data & Privacy' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
 
   // Still full: nowhere to restore to, so the app must run from the backup.
   await page.reload()
@@ -88,4 +92,5 @@ test('a set logged while storage is full survives relaunches, full or not', asyn
   expect(await storedSetCount(page)).toBe(2)
   await signInDev(page)
   await expectSetCount(page, 'Squat', 2)
+  await expect(page.locator('.storageFullBanner')).toHaveCount(0)
 })

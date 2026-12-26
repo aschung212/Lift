@@ -14,6 +14,7 @@
  * in each store.
  */
 
+import { readonly, ref } from 'vue'
 import { backupToIDB, ensureLocalStorage } from './durableStorage'
 import { broadcastStoreUpdate, type StoreKey } from './crossTabSync'
 import { logError, logWarn } from './logger'
@@ -23,6 +24,20 @@ import { logError, logWarn } from './logger'
  * localStorage is then an older one, so `loadStoreData` reads these first.
  */
 const heldPayloads = new Map<string, string>()
+
+const full = ref(false)
+
+/**
+ * True while localStorage has no room for the latest changes. They then live in
+ * the IndexedDB backup alone, so App.vue asks the user to export a copy.
+ */
+export const isStorageFull = readonly(full)
+
+function hold(key: string, data: string): void {
+  heldPayloads.set(key, data)
+  full.value = true
+  backupToIDB(key, data, { localWriteFailed: true })
+}
 
 /**
  * Write a store's serialized primary payload to localStorage, mirror it to the
@@ -43,11 +58,11 @@ export function persistStoreData(store: StoreKey, key: string, data: string): vo
   try {
     localStorage.setItem(key, data)
     heldPayloads.delete(key)
+    full.value = heldPayloads.size > 0
     backupToIDB(key, data)
   } catch (e) {
     logError(e, { source: `${store}._persist`, size: data.length })
-    heldPayloads.set(key, data)
-    backupToIDB(key, data, { localWriteFailed: true })
+    hold(key, data)
   }
   broadcastStoreUpdate(store)
 }
@@ -66,8 +81,7 @@ export async function recoverStoreData(key: string): Promise<'unchanged' | 'rest
   if (result.status !== 'no-room') return result.status
   // The backup again too: a write refused while it was being read came from the
   // older copy and will have replaced it.
-  heldPayloads.set(key, result.value)
-  backupToIDB(key, result.value, { localWriteFailed: true })
+  hold(key, result.value)
   return 'held'
 }
 
