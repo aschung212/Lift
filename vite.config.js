@@ -51,7 +51,10 @@ export default defineConfig({
       // `cap sync`, so a Workbox SW is redundant and can cause reload loops / stale
       // caches. `npm run cap:build` sets CAPACITOR_BUILD=true.
       disable: process.env.CAPACITOR_BUILD === 'true',
-      registerType: 'autoUpdate',
+      // Not 'autoUpdate': that mode forces `skipWaiting` on, whatever `workbox`
+      // says below, and adds a reload of its own. A new version waits for the
+      // next launch instead of reloading the app mid-set (#1562).
+      registerType: 'prompt',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
       // Off, or the plugin adds icon-512.png back past `globIgnores` below. The
       // glob already covers icon-192.png.
@@ -179,8 +182,11 @@ export default defineConfig({
         // at cold launch. Older builds turned it on, and the setting persists on
         // the registration; sw-disable-navigation-preload.js turns it off there.
         navigationPreload: false,
+        // First visit only: lets the app work offline without a second load.
         clientsClaim: true,
-        skipWaiting: true,
+        // The new worker waits until the app has closed (#1562). Until then the
+        // old one keeps its precache, so screens not opened yet still load.
+        skipWaiting: false,
         runtimeCaching: [
           {
             // Sets collection grows as new sets are logged — StaleWhileRevalidate
