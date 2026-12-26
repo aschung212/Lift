@@ -1452,7 +1452,6 @@ const TOP_LEVEL_DEPLOYABILITY: Record<string, Deployability> = {
   'eslint.config.js': 'skip',
   'ios': 'skip',
   'lighthouserc.json': 'skip',
-  'netlify.toml': 'skip',
   'playwright.config.ts': 'skip',
   'scripts': 'skip',
   'supabase': 'skip',

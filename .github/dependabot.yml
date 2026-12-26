@@ -5,6 +5,11 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    # Minor and patch bumps merge unattended, so a release has to have been
+    # public for a few days first: long enough for a hijacked one to be reported
+    # and pulled (#1434). Security updates are not subject to the cooldown.
+    cooldown:
+      default-days: 5
     open-pull-requests-limit: 5
     labels:
       - "dependencies"
@@ -24,6 +29,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 5
     labels:
       - "dependencies"
     groups:

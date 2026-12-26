@@ -219,7 +219,11 @@ export interface CoachPayload {
   derived?: DerivedAnalytics | null
 }
 
-/** Serialize the payload into the delimited data block the prompt refers to. */
+/**
+ * Serialize the payload into the delimited data block the prompt refers to. `<`
+ * is written as its JSON escape so no exercise name or tag can close the block;
+ * the JSON means the same thing either way.
+ */
 export function buildCoachUserMessage(payload: CoachPayload): string {
-  return `<data>\n${JSON.stringify(payload)}\n</data>`
+  return `<data>\n${JSON.stringify(payload).replace(/</g, '\\u003c')}\n</data>`
 }

@@ -62,6 +62,26 @@ describe('signOut() with real stores (no store mocks)', () => {
     vi.unstubAllEnvs()
   })
 
+  it('takes a pending Undo with it, so nothing deleted can be put back after the wipe (#1532)', async () => {
+    const { useAuth } = await import('../useAuth')
+    const { useUndoToast } = await import('../useUndoToast')
+    const { useWorkoutStore } = await import('../../stores/workout')
+    const auth = useAuth()
+    await auth.devSignIn()
+    const workout = useWorkoutStore()
+    workout.addExercise('Bench Press', ['Push'])
+    const [exercise] = workout.exercises
+    workout.deleteExercise(exercise.id)
+    const undo = useUndoToast()
+    undo.show('Deleted Bench Press', () => workout.restoreExercise(exercise, 0), () => {})
+
+    await auth.signOut()
+
+    expect(undo.toast.value).toBeNull()
+    undo.performUndo()
+    expect(workout.exercises).toHaveLength(0)
+  })
+
   it('wipes every store and its persisted payload on sign-out', async () => {
     const { useAuth } = await import('../useAuth')
     const { useWorkoutStore } = await import('../../stores/workout')

@@ -43,6 +43,7 @@ const FORBIDDEN: Array<{ label: string; pattern: RegExp }> = [
   { label: 'any anthropic.com origin', pattern: /https?:\/\/[^\s'"]*anthropic\.com/i },
   { label: 'any openai.com origin', pattern: /https?:\/\/[^\s'"]*openai\.com/i },
   { label: 'the Anthropic key env name', pattern: /ANTHROPIC_API_KEY/ },
+  { label: 'the Supabase service-role key env name', pattern: /SERVICE_ROLE/i },
   { label: 'the provider key header', pattern: /['"]x-api-key['"]/i },
 ]
 

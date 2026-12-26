@@ -305,6 +305,19 @@ describe('SyncQueue durable journal (LIFT-706)', () => {
     expect(JSON.parse(idbStore.get('lift-sync-journal')!).entries).toHaveLength(0)
   })
 
+  it('clear() empties a journal that is on disk but was never read back this session', () => {
+    // A sign-out while the stored session still awaits its refresh: no store
+    // was bound, so rehydrate() never ran and the in-memory journal is empty.
+    idbStore.set('lift-sync-journal', JSON.stringify({
+      version: JOURNAL_SCHEMA_VERSION,
+      entries: [{ key: 'set:s1', isDelete: false, descriptor: UPSERT }],
+    }))
+
+    new SyncQueue(500).clear()
+
+    expect(JSON.parse(idbStore.get('lift-sync-journal')!).entries).toHaveLength(0)
+  })
+
   // ── Rehydration ──────────────────────────────────────────────────
 
   it('rehydrate() replays a journaled upsert through executeDescriptor', async () => {
