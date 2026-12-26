@@ -1,4 +1,5 @@
 import { onUnmounted } from 'vue'
+import { isTextEntry, isTouchPrimary } from '../lib/textEntry'
 
 const FOCUSABLE = [
   'a[href]',
@@ -125,10 +126,16 @@ export function useFocusTrap(): UseFocusTrapReturn {
     releaseTrap()
 
     // Restore focus to the element that triggered the modal
-    if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
-      previouslyFocused.focus()
-      previouslyFocused = null
-    }
+    const target = previouslyFocused
+    previouslyFocused = null
+    if (!target || typeof target.focus !== 'function') return
+    // iOS does not move focus to a tapped button, so after "search, then tap a
+    // result" the element focused before the modal is still the SEARCH FIELD.
+    // Handing focus back to it raises the keyboard over the list the user was
+    // returning to, so on touch a text field is left alone.
+    if (isTextEntry(target) && isTouchPrimary()) return
+    // The page behind was scroll-locked, so it is already where it should be.
+    target.focus({ preventScroll: true })
   }
 
   onUnmounted(() => {

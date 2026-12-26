@@ -2,9 +2,9 @@
   <Teleport to="body">
     <transition name="unlockFade">
       <div v-if="visible" class="unlockOverlay" @click.self="emit('close')">
-        <div class="themeStatsSheet">
+        <div class="themeStatsSheet" role="dialog" aria-modal="true" aria-labelledby="theme-stats-title">
           <div class="themeStatsHeader">
-            <span class="themeStatsTitle">{{ label }}</span>
+            <span id="theme-stats-title" class="themeStatsTitle">{{ label }}</span>
             <button class="themeStatsClose" @click="emit('close')" aria-label="Close">&times;</button>
           </div>
           <template v-if="stats && stats.totalSets > 0">
@@ -54,9 +54,11 @@
 </template>
 
 <script setup lang="ts">
+import { watch } from 'vue'
+import { useModal } from '../composables/useModal'
 import type { ThemeStats } from '../lib/themeStats'
 
-defineProps<{
+const props = defineProps<{
   visible: boolean
   /** Display label of the theme whose stats are shown. */
   label: string
@@ -67,4 +69,12 @@ defineProps<{
 const emit = defineEmits<{
   (e: 'close'): void
 }>()
+
+// Scroll lock, focus trap and Escape (#1446). Without the lock, dragging this
+// sheet scrolled the page behind it.
+const modal = useModal({ selector: '.themeStatsSheet', onEscape: () => emit('close') })
+watch(() => props.visible, (open) => {
+  if (open) modal.open()
+  else modal.close()
+}, { immediate: true })
 </script>

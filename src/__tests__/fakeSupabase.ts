@@ -169,6 +169,15 @@ interface RecordedCall {
   range?: { from: number; to: number }
 }
 
+/**
+ * The options postgrest-js's `select(columns, options)` takes. `count` asks for
+ * the number of matching rows beside the data, and `head` drops the data.
+ */
+interface SelectOptions {
+  count?: 'exact' | 'planned' | 'estimated'
+  head?: boolean
+}
+
 /** Sentinel wrapping a `.is(col, val)` filter so it can match NULL-or-missing. */
 interface IsFilter {
   __is: unknown
@@ -176,6 +185,32 @@ interface IsFilter {
 
 function isIsFilter(v: unknown): v is IsFilter {
   return v !== null && typeof v === 'object' && '__is' in (v as object)
+}
+
+/**
+ * The rows of a MULTI-row upsert as PostgREST writes them (LIFT-1526).
+ *
+ * postgrest-js sends the union of the rows' keys as the `columns` parameter,
+ * and with its default `defaultToNull: true` a row that lacks one of those
+ * columns gets NULL there: on an insert it does not fall back to the column's
+ * DEFAULT, and on a conflict it overwrites the stored value. (A key present
+ * with `undefined` counts as lacking, because `JSON.stringify` drops it while
+ * `Object.keys` still lists it.) A single-row upsert sends no `columns`, so an
+ * omitted column there keeps its DEFAULT, which is what `_withDefaults` models.
+ *
+ * Without this, a batch that mixed a row carrying `created_at` (or
+ * `input_mode`) with a row omitting it would look fine here, while in
+ * production both columns are NOT NULL and the whole request fails.
+ */
+function asMultiRowUpsert(rows: Row[]): Row[] {
+  const columns = new Set(rows.flatMap(row => Object.keys(row)))
+  return rows.map(row => {
+    const out: Row = { ...row }
+    for (const column of columns) {
+      if (out[column] === undefined) out[column] = null
+    }
+    return out
+  })
 }
 
 const DEFAULT_API_ERROR: FakeSupabaseError = {
@@ -258,6 +293,7 @@ export class FakeSupabase {
     data: unknown,
     single: boolean,
     range?: { from: number; to: number },
+    selectOptions?: SelectOptions,
   ): FakeSupabaseResult {
     this.calls.push({ op, table, filters: { ...filters }, data, range })
 
@@ -275,13 +311,20 @@ export class FakeSupabase {
     const rows = this._query(op, table, filters, data)
     if (op !== 'select') return { data: single ? (rows[0] ?? null) : rows, error: null }
 
+    // A requested count is every row the filters match, not the page returned:
+    // neither `.range()` nor `max_rows` limits it. Without this the count came
+    // back undefined, which an emptiness guard such as the account migration's
+    // (`count && count > 0`) reads as "no rows", whatever the table held.
+    const counted = selectOptions?.count ? { count: rows.length } : {}
+    if (selectOptions?.head) return { data: null, error: null, ...counted }
+
     // PostgREST applies the `.range()` window FIRST, then truncates the result
     // to `max_rows` — so `.range(0, 4999)` still yields at most 1000 rows, and
     // an unranged select yields the first 1000. Emulating that order is what
     // makes an unpaged read fail here the way it fails in production (#1152).
     const windowed = range ? rows.slice(range.from, range.to + 1) : rows
     const capped = windowed.slice(0, this.maxRows)
-    return { data: single ? (capped[0] ?? null) : capped, error: null }
+    return { data: single ? (capped[0] ?? null) : capped, error: null, ...counted }
   }
 
   /** @internal — the throwing branch for `'reject'` mode. */
@@ -341,7 +384,7 @@ export class FakeSupabase {
       return matches
     }
     if (op === 'upsert') {
-      const records = Array.isArray(data) ? (data as Row[]) : [data as Row]
+      const records = Array.isArray(data) ? asMultiRowUpsert(data as Row[]) : [data as Row]
       for (const rec of records) {
         const idx = rows.findIndex(r => r.id === rec.id)
         // ON CONFLICT DO UPDATE only assigns the columns the payload carries, so
@@ -367,10 +410,15 @@ class FakeBuilder implements PromiseLike<FakeSupabaseResult> {
   private _data: unknown = null
   private _single = false
   private _range: { from: number; to: number } | undefined
+  private _selectOptions: SelectOptions | undefined
 
   constructor(private _parent: FakeSupabase, private _table: string) {}
 
-  select(_cols?: string) { this._op = 'select'; return this }
+  select(_cols?: string, options?: SelectOptions) {
+    this._op = 'select'
+    this._selectOptions = options
+    return this
+  }
   delete() { this._op = 'delete'; return this }
   upsert(data: unknown) { this._op = 'upsert'; this._data = data; return this }
   update(data: unknown) { this._op = 'update'; this._data = data; return this }
@@ -388,7 +436,7 @@ class FakeBuilder implements PromiseLike<FakeSupabaseResult> {
       return Promise.reject(this._parent._rejection).then(onfulfilled, onrejected)
     }
     const result = this._parent._resolve(
-      this._op, this._table, this._filters, this._data, this._single, this._range,
+      this._op, this._table, this._filters, this._data, this._single, this._range, this._selectOptions,
     )
     return Promise.resolve(result).then(onfulfilled, onrejected)
   }

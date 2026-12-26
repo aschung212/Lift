@@ -128,6 +128,33 @@ describe('useSwipeToDismiss', () => {
     wrapper.unmount()
   })
 
+  it('dismisses even if the slide-out animation never reports finishing', () => {
+    vi.useFakeTimers()
+    const wrapper = createWrapper({ onDismiss, threshold: 80 })
+    const el = wrapper.element as HTMLElement
+    el.dispatchEvent(createTouchEvent('touchstart', 100))
+    el.dispatchEvent(createTouchEvent('touchmove', 200))
+    el.dispatchEvent(createTouchEvent('touchend', 200))
+    vi.advanceTimersByTime(1000)
+    expect(onDismiss).toHaveBeenCalledOnce()
+    el.dispatchEvent(new Event('transitionend'))
+    expect(onDismiss).toHaveBeenCalledOnce()
+    wrapper.unmount()
+    vi.useRealTimers()
+  })
+
+  it('snaps back when iOS takes the touch away mid-drag', () => {
+    const wrapper = createWrapper({ onDismiss, threshold: 80 })
+    const el = wrapper.element as HTMLElement
+    el.dispatchEvent(createTouchEvent('touchstart', 100))
+    el.dispatchEvent(createTouchEvent('touchmove', 200))
+    el.dispatchEvent(createTouchEvent('touchcancel', 200))
+    expect(wrapper.vm.offsetY).toBe(0)
+    expect(wrapper.vm.isDragging).toBe(false)
+    expect(onDismiss).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('does not start drag if element is scrolled down', () => {
     const wrapper = createWrapper({ onDismiss })
     const el = wrapper.element as HTMLElement

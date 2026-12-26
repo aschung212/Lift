@@ -1909,3 +1909,38 @@ describe('worded loads are sized for the fixed share canvas (#1385)', () => {
     expect(offenders, offenders.join('\n')).toEqual([])
   })
 })
+
+describe('sheets fit above the iOS keyboard', () => {
+  // iOS lays the keyboard over the page without resizing it, so a sheet sized in
+  // svh alone keeps its Save button underneath the keys. Layout itself is measured
+  // in e2e/ios-keyboard-flow.spec.ts; this pins every overlay that can hold a
+  // text field to the rule.
+  it('matches each overlay to the visible area', () => {
+    const rule = css.match(/((?:html\.keyboard-fit [^{]+Overlay,?\s*)+)\{([^}]+)\}/)!
+    for (const overlay of ['.repMaxOverlay', '.settingsOverlay', '.confirmOverlay']) {
+      expect(rule[1]).toContain(overlay)
+    }
+    expect(rule[2]).toContain('var(--visible-top')
+    expect(rule[2]).toContain('var(--visible-height')
+  })
+
+  it('keeps a focused control clear of the sticky Save bar (#1307)', () => {
+    expect(getRuleLines('.repMaxModal.logSetSheetForm').some(l => l.startsWith('scroll-padding-bottom'))).toBe(true)
+  })
+})
+
+describe('compact controls still have a 44px hit area (#1343, #1275, #1378)', () => {
+  it.each(['.iosToggle', '.glassToggle', '.wtWarmupToggle', '.calWeekDayLogBtn', '.themeStatsClose'])('%s', (selector) => {
+    const rule = getRuleLines(selector)
+    const height = parseInt(rule.find(l => /^(min-)?height:/.test(l))!.split(':')[1])
+    const inset = parseInt(getRuleLines(`${selector}::before`).find(l => l.startsWith('inset:'))!.split(':')[1])
+    expect(rule).toContain('position: relative;')
+    expect(height - 2 * inset).toBeGreaterThanOrEqual(44)
+  })
+
+  it('.iosStepperBtn is sized, because steppers sit edge to edge (#1278)', () => {
+    expect(getRuleLines('.iosStepperBtn')).toContain('height: 44px;')
+    // The value's line-height is the row height, so a wrapped "45 lbs" doubles it.
+    expect(getRuleLines('.iosStepperValue')).toContain('white-space: nowrap;')
+  })
+})
