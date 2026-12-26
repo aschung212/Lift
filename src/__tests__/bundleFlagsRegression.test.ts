@@ -41,3 +41,15 @@ describe('Vue Options API is compiled out', () => {
     expect(offenders).toEqual([])
   })
 })
+
+/**
+ * Vite 8 minifies CSS with Lightning CSS by default. It dropped every standard
+ * `backdrop-filter` that sits beside its `-webkit-` twin, which removes the
+ * glass blur in Chrome and Firefox and fails no other test.
+ */
+describe('CSS minifier', () => {
+  it('stays on esbuild', () => {
+    const config = readFileSync(resolve(root, 'vite.config.js'), 'utf-8')
+    expect(config).toMatch(/^\s*cssMinify: 'esbuild',$/m)
+  })
+})

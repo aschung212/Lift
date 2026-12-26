@@ -18,22 +18,16 @@ export default defineConfig({
     // weight in the bundle. `bundleFlagsRegression.test.ts` keeps both true.
     __VUE_OPTIONS_API__: 'false',
   },
-  optimizeDeps: {
-    esbuildOptions: {
-      target: 'es2022',
-    },
-  },
   build: {
     target: 'es2022',
     sourcemap: !!process.env.SENTRY_AUTH_TOKEN,
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          'vue-vendor': ['vue', 'pinia'],
-          'supabase': ['@supabase/supabase-js'],
-        },
-      },
-    },
+    // Vite 8 defaults to Lightning CSS, which dropped the standard
+    // `backdrop-filter` wherever the `-webkit-` one sits beside it, so Chrome
+    // and Firefox lost the glass blur.
+    cssMinify: 'esbuild',
+    // No hand-written chunk groups: naming even one makes Rolldown leave the
+    // shared modules in a dozen small startup files instead of folding them
+    // into the entry (127 KB of startup JS compressed, against 122 KB without).
   },
   server: {
     host: true,

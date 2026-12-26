@@ -17,7 +17,10 @@ describe('dependency health', () => {
     })
 
     it('should override esbuild to patched version', () => {
-      expect(packageJson.overrides['esbuild']).toBe('>=0.25.0')
+      // `$esbuild` points at the direct devDependency, which Vite 8 needs for
+      // `build.cssMinify: 'esbuild'` and no longer brings itself.
+      expect(packageJson.overrides['esbuild']).toBe('$esbuild')
+      expect(packageJson.devDependencies['esbuild']).toMatch(/^\^0\.(2[5-9]|[3-9]\d)\./)
     })
 
     it('should override tar to a version with no known advisories', () => {
