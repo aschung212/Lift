@@ -142,7 +142,7 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 - Save confirmation on the button itself, with soft synthesized sounds for saves, finished workouts and PRs (Settings → Sounds)
 - 10 themes with visual preview dots: Eternal, Origin, Fortitude, Intensity, Flow, Stability, Luck, Focus, Energy, Love
 - Light / Auto / Dark mode — auto follows system `prefers-color-scheme`
-- Liquid Glass mode — frosted glass cards, tab bar, and modals with per-theme ambient mesh gradients
+- Liquid Glass mode — frosted tab bar and page chrome over solid, readable cards and sheets, with per-theme ambient mesh gradients
 - Settings bottom sheet — a short main screen plus one page per topic
 - Swipe-to-dismiss on bottom sheets and modals with velocity-based flick detection
 - Undo toast for destructive actions (delete exercise, delete set, clear data)
@@ -190,10 +190,10 @@ Tab content components are lazy-loaded via `defineAsyncComponent()` with dynamic
 `sinceDate` comes from one place, `usePRBaseline().prBaselineDate`, which resolves the **strength baseline mode** (#1272): *Lifetime* uses the manual "evaluate PRs since" anchor as-is, while *Recent* uses a rolling window (8 weeks by default) so a cut is measured against recent work instead of an out-of-reach peak-bulk PR. Both modes collapse to that single day key, so badges, log-set suggestions, and PR detection stay in agreement without any of them knowing the mode exists.
 
 ### Calendar PR map
-A `prMap` computed property (`YYYY-MM-DD → Set<exerciseName>`) is derived from the store at render time. The calendar reads this to show trophy badges on cells and exercise tags without any extra queries.
+A `prMap` computed property (`YYYY-MM-DD → Set<exerciseName>`) is derived from the store at render time. The calendar reads this to show the record icon (`PrIcon.vue`) on cells and exercise tags without any extra queries.
 
 ### Glass system
-Each theme defines `--glass-fill`, `--glass-edge`, `--glass-shine`, `--glass-bar`, `--glass-overlay`, and `--mesh` tokens. When `data-glass="on"` (default), cards and chrome use `backdrop-filter: blur()` with translucent fills. `data-glass="off"` overrides fall back to solid `--bg-secondary` / `--bg-elevated` values. The tab bar indicator only renders in glass mode.
+Each theme defines `--glass-fill`, `--glass-edge`, `--glass-shine`, `--glass-bar`, `--glass-overlay`, and `--mesh` tokens. When `data-glass="on"` (default), floating chrome (the tab bar, the dimmed backdrop behind a sheet) uses `backdrop-filter: blur()` with translucent fills, while cards and sheets that hold text are solid. `data-glass="off"` overrides fall back to solid `--bg-secondary` / `--bg-elevated` values. The tab bar indicator only renders in glass mode.
 
 ### Sync infrastructure
 A debounced sync queue (`lib/syncQueue.ts`) batches rapid Pinia mutations into coalesced Supabase writes. A conflict resolver (`lib/conflictResolver.ts`) implements last-write-wins with `updated_at` timestamp comparison when merging remote and local state. Sets are resolved one at a time by their own stamp (`lib/setConflict.ts`), because editing a set never moves its exercise's stamp on the server.

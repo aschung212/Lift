@@ -26,7 +26,7 @@
             <path class="firstSetCheck" d="M20 6 9 17l-5-5" />
           </svg>
         </div>
-        <div class="firstSetEyebrow">🎉 First Set Logged</div>
+        <div class="firstSetEyebrow">First Set Logged</div>
         <div class="firstSetTitle">You're on your way</div>
         <div class="firstSetSubtitle">Every rep from here builds your record. Keep going.</div>
       </div>
@@ -71,23 +71,12 @@ watch(visible, async (v) => {
 .firstSetBackdrop {
   position: absolute;
   inset: 0;
+  /* The theme's own page color, not a black scrim: the text here uses theme
+     tokens, and a light theme's dark text on black could not be read. */
   background:
-    radial-gradient(ellipse 90% 70% at 50% 48%, var(--accent-subtle, rgba(212, 175, 55, 0.12)) 0%, transparent 70%),
-    rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(8px) saturate(0.7) brightness(0.4);
-  -webkit-backdrop-filter: blur(8px) saturate(0.7) brightness(0.4);
+    radial-gradient(ellipse 90% 70% at 50% 48%, var(--accent-subtle) 0%, transparent 70%),
+    var(--bg-primary);
   pointer-events: none;
-}
-
-/* Reduce Transparency (LIFT-680): swap the blur for a near-opaque dim. */
-@media (prefers-reduced-transparency: reduce) {
-  .firstSetBackdrop {
-    background:
-      radial-gradient(ellipse 90% 70% at 50% 48%, var(--accent-subtle, rgba(212, 175, 55, 0.12)) 0%, transparent 70%),
-      rgba(0, 0, 0, 0.92);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
 }
 
 .firstSetCard {
@@ -128,10 +117,9 @@ watch(visible, async (v) => {
 }
 
 .firstSetEyebrow {
-  font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, monospace;
   font-size: var(--font-caption2);
   font-weight: 700;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--accent);
   margin-bottom: 12px;
@@ -161,10 +149,9 @@ watch(visible, async (v) => {
   right: 0;
   bottom: calc(44px + env(safe-area-inset-bottom, 0px));
   text-align: center;
-  font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, monospace;
-  font-size: 0.625rem;
+  font-size: var(--font-caption2);
   font-weight: 500;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
 }

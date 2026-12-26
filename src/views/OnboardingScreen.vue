@@ -553,11 +553,8 @@ function seedSampleData() {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 80svh;
+  min-height: 100%;
   padding: 24px 16px calc(24px + env(safe-area-inset-bottom, 0px));
-  background:
-    radial-gradient(ellipse 70% 55% at 15% 10%, var(--accent-subtle, rgba(212,175,55,0.08)) 0%, transparent 65%),
-    radial-gradient(ellipse 55% 45% at 85% 80%, var(--accent-subtle, rgba(212,175,55,0.06)) 0%, transparent 65%);
 }
 
 .obCard {
@@ -604,9 +601,10 @@ function seedSampleData() {
   color: var(--accent);
   background: var(--accent-subtle, rgba(212,175,55,0.12));
   border: 1px solid var(--accent-subtle, rgba(212,175,55,0.20));
-  border-radius: 999px;
+  border-radius: 16px;
   padding: 8px 16px;
   margin: 4px 0 0;
+  text-wrap: balance;
   line-height: 1.3;
 }
 

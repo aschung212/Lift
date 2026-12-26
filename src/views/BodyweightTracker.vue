@@ -1,10 +1,11 @@
 <template>
   <div class="wtCard bwCard">
-    <!-- Page-level heading for assistive tech (the hero shows the value, not a title) -->
-    <h1 class="srOnly">Weight</h1>
+    <header class="wtPageHeader bwPageHeader">
+      <h1 class="wtPageTitle">Weight</h1>
+    </header>
     <!-- Hero header: current weight + goal hint + log button -->
     <div class="bwHero">
-      <span class="bwCurrentValue">{{ store.latestWeight ? `${displayWeight(store.latestWeight)} ${weightUnit}` : 'No entries' }}</span>
+      <span :class="['bwCurrentValue', { bwCurrentValueEmpty: !store.latestWeight }]">{{ store.latestWeight ? `${displayWeight(store.latestWeight)} ${weightUnit}` : 'No entries' }}</span>
       <span class="bwGoalProgressHint">{{ goalProgressText }}</span>
       <button
         v-if="store.entries.length > 0"
@@ -115,6 +116,9 @@
           :y2="goalLine.y"
           class="bwGoalLine"
         />
+
+        <!-- Area fill under line -->
+        <ChartAreaFill :points="areaPoints" />
 
         <!-- Line -->
         <polyline :points="linePoints" class="wtGLine" />
@@ -291,6 +295,7 @@ import { useBodyweightStore } from '../stores/bodyweight'
 import { todayISO, localDateKey, setDayKey, formatHistoryDate } from '../lib/dates'
 import { useToday } from '../lib/today'
 import { dailyLatestBodyweight } from '../lib/bodyweightExport'
+import ChartAreaFill from '../components/ChartAreaFill.vue'
 import type { BodyweightEntry } from '../stores/bodyweight'
 import { useAnalytics } from '../composables/useAnalytics'
 import { useWeightUnit } from '../composables/useWeightUnit'
@@ -604,7 +609,7 @@ const {
   W, H, PAD_L, PAD_R, PAD_T, chartH,
   minVal, maxVal, midVal,
   points: basePoints,
-  linePoints, gridYs,
+  linePoints, areaPoints, gridYs,
   shouldShowLabel, valueToY, formatDate, formatAxisDate, readoutBox,
 } = useSVGTimeSeries(graphEntries, {
   timeRange: periodTimeRange,

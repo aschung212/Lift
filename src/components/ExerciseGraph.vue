@@ -65,18 +65,18 @@
       />
 
       <!-- Area fill under line -->
-      <polygon :points="areaPoints" class="wtGArea" />
+      <ChartAreaFill :points="areaPoints" />
 
       <!-- Line -->
       <polyline :points="linePoints" class="wtGLine" />
 
       <!-- Dots -->
       <circle
-        v-for="p in points"
+        v-for="p in dottedPoints"
         :key="'dot-' + p.date"
         :cx="p.x"
         :cy="p.y"
-        :r="p.isPR ? 5 : 3.5"
+        :r="p.isPR ? 5 : 3"
         :class="p.isPR ? 'wtGDotPR' : 'wtGDot'"
       />
 
@@ -159,6 +159,7 @@ import { usePRBaseline } from '../composables/usePRBaseline'
 import { useSVGTimeSeries, type TimeSeriesEntry } from '../composables/useSVGTimeSeries'
 import { useChartScrubber } from '../composables/useChartScrubber'
 import { detectPlateau } from '../lib/plateau'
+import ChartAreaFill from './ChartAreaFill.vue'
 import type { Exercise } from '../stores/workout'
 import { effectiveSetWeight } from '../lib/bodyweightLoad'
 import { localDateKey } from '../lib/dates'
@@ -375,6 +376,17 @@ const points = computed(() => {
     e1rm: p.value,
     isPR: p.date === prDate,
   }))
+})
+
+/** Past this many sessions the dots run together and hide the line. */
+const MAX_DOTS = 12
+
+// A long history keeps only the two dots that say something: the record, and
+// where the lifter is now. Every point is still reachable by scrubbing.
+const dottedPoints = computed(() => {
+  const pts = points.value
+  if (pts.length <= MAX_DOTS) return pts
+  return pts.filter((p, i) => p.isPR || i === pts.length - 1)
 })
 
 // Only the ticks that show are rendered: one hidden <text> per session, each

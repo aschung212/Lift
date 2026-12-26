@@ -146,9 +146,9 @@ describe('CalendarView', () => {
   })
 
   describe('header and navigation', () => {
-    it('renders the Training Calendar title', () => {
+    it('renders the Calendar title', () => {
       const wrapper = mountCalendar()
-      expect(wrapper.find('.calTitle').text()).toBe('Training Calendar')
+      expect(wrapper.find('.calTitle').text()).toBe('Calendar')
     })
 
     // LIFT-856: each top-level view needs a single page-level <h1> so screen-reader
@@ -158,7 +158,7 @@ describe('CalendarView', () => {
       const h1s = wrapper.findAll('h1')
       expect(h1s.length).toBe(1)
       expect(h1s[0].classes()).toContain('calTitle')
-      expect(h1s[0].text()).toBe('Training Calendar')
+      expect(h1s[0].text()).toBe('Calendar')
     })
 
     it('shows Year, Month, and Week view toggle buttons', () => {
@@ -572,7 +572,7 @@ describe('CalendarView', () => {
 
       const wrapper = mountCalendar()
       expect(wrapper.find('.calCellPR').exists()).toBe(true)
-      expect(wrapper.find('.calCellPR').text()).toContain('🏆')
+      expect(wrapper.find('.calCellPR .prIcon').exists()).toBe(true)
     })
   })
 

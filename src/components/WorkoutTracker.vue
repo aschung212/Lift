@@ -9,13 +9,21 @@
         · {{ prsThisWeek }} {{ prsThisWeek === 1 ? 'PR' : 'PRs' }} this week
       </p>
       <!-- Weekly training goal indicator -->
-      <div v-if="weeklyGoalInfo" :class="['wtWeeklyGoal', { wtWeeklyGoalMet: weeklyGoalInfo.met, wtWeeklyGoalAtRisk: weeklyGoalInfo.atRisk }]">
+      <div v-if="weeklyGoalInfo" :class="['wtWeeklyGoal', { wtWeeklyGoalMet: weeklyGoalInfo.met, wtWeeklyGoalAtRisk: streakAtRisk }]">
         <!-- Flame icon (streak) -->
         <svg class="wtWeeklyGoalIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14 0-5.5 3-7 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.5-2.5 1.5-3.5l1 1Z"/></svg>
         <span class="wtWeeklyGoalText">
           <template v-if="weeklyGoalInfo.met">Goal hit — {{ weeklyGoalInfo.trained }}/{{ weeklyGoalInfo.target }} days</template>
-          <template v-else-if="weeklyGoalInfo.atRisk">Streak at risk — {{ weeklyGoalInfo.trained }}/{{ weeklyGoalInfo.target }} days</template>
+          <template v-else-if="streakAtRisk">Streak at risk — {{ weeklyGoalInfo.trained }}/{{ weeklyGoalInfo.target }} days</template>
           <template v-else>{{ weeklyGoalInfo.trained }}/{{ weeklyGoalInfo.target }} days this week</template>
+        </span>
+        <!-- The same count as the text, drawn: one pip per day of the goal. -->
+        <span class="wtWeeklyGoalPips" aria-hidden="true">
+          <span
+            v-for="n in weeklyGoalInfo.target"
+            :key="n"
+            :class="['wtWeeklyGoalPip', { wtWeeklyGoalPipDone: n <= weeklyGoalInfo.trained }]"
+          ></span>
         </span>
         <span
           v-if="weekStreak >= 1"
@@ -208,8 +216,8 @@
               <div class="wtExerciseTopLine">
                 <span class="wtExerciseName">{{ exercise.name }}</span>
                 <span v-if="rowMetaByExercise[exercise.id]?.isNewPRBadge" class="wtExerciseNewPR">
-                  <span class="wtExerciseNewPRIcon" aria-hidden="true">🏆</span>
-                  <span>NEW PR</span>
+                  <PrIcon :size="12" />
+                  <span>New PR</span>
                 </span>
               </div>
               <div class="wtExerciseMetaLine">
@@ -717,7 +725,7 @@
             @keydown.space.prevent="loadBodyweightOnlyTarget"
           >
             <span class="repMaxResultLabel">{{ prTargetLabel }}</span>
-            <span class="repMaxResultValue">Bodyweight × {{ reps }} 🏆</span>
+            <span class="repMaxResultValue">Bodyweight × {{ reps }} <PrIcon :size="20" /></span>
             <span class="repMaxPersonalBest">Bodyweight alone at {{ reps }} rep{{ reps === 1 ? '' : 's' }} beats {{ isRecentBaseline ? 'your recent best' : 'your best' }} — no added weight needed</span>
             <span class="repMaxPersonalBest">Tap to set added weight</span>
           </div>
@@ -731,7 +739,7 @@
             @keydown.space.prevent="loadSinglePRTargetRep"
           >
             <span class="repMaxResultLabel">{{ prTargetLabel }}</span>
-            <span class="repMaxResultValue">{{ typedLoadLabel }} × 1 🏆</span>
+            <span class="repMaxResultValue">{{ typedLoadLabel }} × 1 <PrIcon :size="20" /></span>
             <span class="repMaxPersonalBest">Any rep at this weight is a {{ isRecentBaseline ? 'new recent best' : 'new PR' }}</span>
             <span class="repMaxPersonalBest">Tap to set reps</span>
           </div>
@@ -1044,6 +1052,7 @@ import {
 import { computeWeeklyGoal } from '../lib/weeklyGoal'
 import ExerciseDetailModal from '../views/ExerciseDetailModal.vue'
 import RestTimerContent from './RestTimerContent.vue'
+import PrIcon from './PrIcon.vue'
 import WorkoutTimeline from './WorkoutTimeline.vue'
 import EditExerciseModal, { type EditExerciseSave } from './EditExerciseModal.vue'
 import TagManagerModal from './TagManagerModal.vue'
@@ -1080,7 +1089,7 @@ const baselineBestLabel = computed(() => (isRecentBaseline.value ? 'Recent best'
 const prTargetLabel = computed(() =>
   isRecentBaseline.value ? 'To Beat Your Recent Best' : 'To Beat Your Est. 1RM',
 )
-const prBadgeLabel = computed(() => (isRecentBaseline.value ? 'New recent best! 🏆' : 'New PR! 🏆'))
+const prBadgeLabel = computed(() => (isRecentBaseline.value ? 'New recent best!' : 'New PR!'))
 // Rest timer controller — all timer state and logic extracted into composable
 const timerCtrl = useRestTimerController(
   () => { skipToNextSet() },
@@ -1277,6 +1286,9 @@ const weeklyGoalInfo = computed(() =>
  * mirror it into the header. 0 → hidden (no streak to lose yet).
  */
 const weekStreak = computed(() => progressionStore.streakWeeks)
+
+/** Only a streak that exists can be at risk: a new account has none to lose. */
+const streakAtRisk = computed(() => weekStreak.value >= 1 && !!weeklyGoalInfo.value?.atRisk)
 
 /**
  * Per-row presentation data for the main exercise list: last set summary,

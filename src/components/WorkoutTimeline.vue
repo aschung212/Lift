@@ -57,8 +57,8 @@
             >+1</span>
             <span v-if="entry.set.rpe" class="wtTimelineRPE">RPE {{ entry.set.rpe }}</span>
             <span class="wtTimelineE1RM">~{{ displayWeight(entry.set.estimated1RM) }}</span>
-            <span v-if="timelinePRMap[entry.set.id] === 'pr'" class="wtTimelineBadge" aria-label="Personal record">🏆</span>
-            <span v-else-if="timelinePRMap[entry.set.id] === 'repPR'" class="wtTimelineBadge" aria-label="Rep personal record">🔥</span>
+            <span v-if="timelinePRMap[entry.set.id] === 'pr'" class="wtTimelineBadge"><PrIcon label="Personal record" /></span>
+            <span v-else-if="timelinePRMap[entry.set.id] === 'repPR'" class="wtTimelineBadge wtTimelineBadgeRep"><PrIcon kind="rep" label="Rep personal record" /></span>
           </button>
           <div v-if="activeSetId === entry.set.id" class="wtSetActions">
             <button class="wtSetBtn" @click="emit('edit-set', entry.exerciseId, entry.set)" aria-label="Edit set">Edit</button>
@@ -76,6 +76,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import type { Exercise, WorkoutSet } from '../stores/workout'
+import PrIcon from './PrIcon.vue'
 import { useWeightUnit } from '../composables/useWeightUnit'
 import { buildWarmupSetIds } from '../lib/classifyWarmupSets'
 import { formatSetLoad } from '../lib/bodyweightLoad'

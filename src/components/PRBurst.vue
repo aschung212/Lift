@@ -4,7 +4,7 @@
 
   - Dim + radial-overlay backdrop (vignette + gold accent radial)
   - SVG ring echoes that expand from r=0
-  - Eyebrow "🏆 PERSONAL RECORD"
+  - Eyebrow "PERSONAL RECORD" with the trophy icon
   - Large delta "+XX lbs" (84px / 800)
   - Subtitle "oldE1RM → newE1RM lbs e1RM"
   - Chip "Exercise · weight × reps"
@@ -36,7 +36,7 @@
 
       <div class="prBurstContent">
         <div v-if="payload?.isFirstPR" class="prBurstFirstBadge">Your First</div>
-        <div class="prBurstEyebrow">🏆 Personal Record</div>
+        <div class="prBurstEyebrow"><PrIcon :size="14" /> Personal Record</div>
         <div class="prBurstDelta">+{{ deltaDisplay }} {{ unit }}</div>
         <div class="prBurstSubtitle">
           <span class="prBurstSubtitleOld">{{ oldDisplay }}</span>
@@ -75,6 +75,7 @@
 import { computed, watch, nextTick, ref, onMounted, defineAsyncComponent } from 'vue'
 import { usePRBurst } from '../composables/usePRBurst'
 import { useModal } from '../composables/useModal'
+import PrIcon from './PrIcon.vue'
 import { useWeightUnit } from '../composables/useWeightUnit'
 import { useAnalytics } from '../composables/useAnalytics'
 import type { SessionSummary } from '../lib/sessionSummary'
@@ -207,25 +208,12 @@ watch(visible, async (v) => {
 .prBurstBackdrop {
   position: absolute;
   inset: 0;
+  /* The theme's own page color, not a black scrim: the text here uses theme
+     tokens, and a light theme's dark text on black could not be read. */
   background:
-    radial-gradient(ellipse 90% 70% at 50% 48%, var(--accent-subtle, rgba(212, 175, 55, 0.12)) 0%, transparent 70%),
-    radial-gradient(ellipse 120% 120% at 50% 48%, transparent 35%, rgba(0, 0, 0, 0.85) 100%),
-    rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(8px) saturate(0.7) brightness(0.35);
-  -webkit-backdrop-filter: blur(8px) saturate(0.7) brightness(0.35);
+    radial-gradient(ellipse 90% 70% at 50% 48%, var(--accent-subtle) 0%, transparent 70%),
+    var(--bg-primary);
   pointer-events: none;
-}
-
-/* Reduce Transparency (LIFT-680): swap the blur for a near-opaque dim so the
-   celebration still reads but the busy app behind it isn't shown through glass. */
-@media (prefers-reduced-transparency: reduce) {
-  .prBurstBackdrop {
-    background:
-      radial-gradient(ellipse 90% 70% at 50% 48%, var(--accent-subtle, rgba(212, 175, 55, 0.12)) 0%, transparent 70%),
-      rgba(0, 0, 0, 0.92);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
 }
 
 .prBurstRings {
@@ -266,10 +254,9 @@ watch(visible, async (v) => {
 }
 
 .prBurstEyebrow {
-  font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, monospace;
   font-size: var(--font-caption2);
   font-weight: 700;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--accent);
   margin-bottom: 16px;
@@ -295,6 +282,8 @@ watch(visible, async (v) => {
   font-variant-numeric: tabular-nums;
   margin-bottom: 24px;
 }
+
+.prBurstSubtitleUnit { margin-left: 4px; }
 
 .prBurstSubtitleNew {
   color: var(--accent);
@@ -346,10 +335,9 @@ watch(visible, async (v) => {
   right: 0;
   bottom: calc(44px + env(safe-area-inset-bottom, 0px));
   text-align: center;
-  font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, monospace;
-  font-size: 0.625rem;
+  font-size: var(--font-caption2);
   font-weight: 500;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
 }

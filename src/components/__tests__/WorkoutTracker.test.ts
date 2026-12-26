@@ -370,6 +370,21 @@ describe('WorkoutTracker', () => {
   })
 
   describe('consecutive-week streak badge (LIFT-1109)', () => {
+    // A brand-new account used to open on "Streak at risk" late in the week.
+    it('never warns about a streak that does not exist yet', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-06-21T12:00:00')) // Sunday, the last day of the week
+      try {
+        mockProgressionState.weeklyTarget = 7
+        mockState.exercises = []
+        mockProgressionState.streakWeeks = 0
+        expect(mountTracker().find('.wtWeeklyGoal').text()).not.toMatch(/at risk/i)
+        mockProgressionState.streakWeeks = 2
+        expect(mountTracker().find('.wtWeeklyGoal').text()).toMatch(/at risk/i)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
 
     it('is hidden when the streak is zero, while the weekly goal still shows', () => {
       mockProgressionState.streakWeeks = 0
@@ -702,13 +717,13 @@ describe('WorkoutTracker', () => {
       expect(setRows[0].text()).toContain('lbs')
     })
 
-    it('highlights the PR set with a trophy emoji', async () => {
+    it('highlights the PR set with the trophy icon', async () => {
       const wrapper = mountTracker()
       await wrapper.findAll('.wtExerciseRow')[0].trigger('click')
       await wrapper.vm.$nextTick()
 
       expect(wrapper.findAll('.wtSetRowPR').length).toBeGreaterThan(0)
-      expect(wrapper.find('.wtSetPR').text()).toContain('🏆')
+      expect(wrapper.find('.wtSetPR .prIcon').exists()).toBe(true)
     })
 
     it('groups sets by date headers', async () => {
@@ -2565,7 +2580,7 @@ describe('WorkoutTracker', () => {
         await openPullupModal(wrapper)
         // +60 on a 160 lb lifter is a 220 lb single, past the 216 PR.
         await wrapper.find(ADDED_FIELD).setValue('60')
-        expect(valueOf(wrapper)).toBe('+60 lbs × 1 🏆')
+        expect(valueOf(wrapper)).toBe('+60 lbs × 1')
 
         // A lifter who has put on 10 lb since their best single: bodyweight
         // alone now beats it, and the card used to call that "0 lbs × 1".
@@ -2576,7 +2591,7 @@ describe('WorkoutTracker', () => {
         const bwOnly = mountTracker()
         await openPullupModal(bwOnly)
         await bwOnly.find(ADDED_FIELD).setValue('0')
-        expect(valueOf(bwOnly)).toBe('Bodyweight × 1 🏆')
+        expect(valueOf(bwOnly)).toBe('Bodyweight × 1')
       })
 
       it('counts a bodyweight-only set as the best at its rep count, and names it', async () => {

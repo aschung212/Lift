@@ -39,7 +39,7 @@
       </div>
       <div class="heatmapScrollArea" ref="scrollArea">
         <!-- Month labels -->
-        <div class="heatmapMonthRow">
+        <div class="heatmapMonthRow" :style="{ gridTemplateColumns: `repeat(${totalWeeks}, 12px)` }">
           <span
             v-for="m in monthLabels"
             :key="m.label + m.offset"
@@ -208,7 +208,7 @@ const monthLabels = computed(() => {
 
   for (let m = 0; m < 12; m++) {
     const firstOfMonth = new Date(props.year, m, 1)
-    const dayOfYear = Math.floor((firstOfMonth.getTime() - jan1.value.getTime()) / 86400000)
+    const dayOfYear = Math.round((firstOfMonth.getTime() - jan1.value.getTime()) / 86400000)
     const col = Math.floor((dayOfYear + jan1Dow.value) / 7) + 1
     labels.push({ label: MONTHS[m], col, offset: m })
   }
