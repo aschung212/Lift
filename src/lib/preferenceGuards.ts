@@ -84,6 +84,7 @@ export interface ExperienceFlags {
   prCelebrations: boolean
   /** Allow haptic feedback on taps, PRs, and timer end. */
   haptics: boolean
+  sounds: boolean
   /** Keep the screen awake during rest timer and set logging. */
   screenWakeLock: boolean
   /** Show a browser notification when the rest timer completes while the app is backgrounded. */
@@ -93,6 +94,7 @@ export interface ExperienceFlags {
 export const DEFAULT_EXPERIENCE: ExperienceFlags = {
   prCelebrations: true,
   haptics: true,
+  sounds: true,
   screenWakeLock: true,
   restTimerNotification: true,
 }
@@ -111,6 +113,7 @@ export function sanitizeExperienceFlags(value: unknown): ExperienceFlags {
   return {
     prCelebrations: boolOr(value.prCelebrations, DEFAULT_EXPERIENCE.prCelebrations, 'prCelebrations'),
     haptics: boolOr(value.haptics, DEFAULT_EXPERIENCE.haptics, 'haptics'),
+    sounds: boolOr(value.sounds, DEFAULT_EXPERIENCE.sounds, 'sounds'),
     screenWakeLock: boolOr(value.screenWakeLock, DEFAULT_EXPERIENCE.screenWakeLock, 'screenWakeLock'),
     restTimerNotification: boolOr(value.restTimerNotification, DEFAULT_EXPERIENCE.restTimerNotification, 'restTimerNotification'),
   }

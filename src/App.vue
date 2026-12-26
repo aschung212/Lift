@@ -129,7 +129,7 @@
         <div
           id="main-content"
           ref="tabContentEl"
-          class="tabContent"
+          :class="['tabContent', tabEnterClass]"
           tabindex="-1"
           role="tabpanel"
           :aria-labelledby="`tab-${activeTab}`"
@@ -627,6 +627,9 @@ const launchRestAction = takeRestTimerLaunchAction()
 // ── Tab routing (supports PWA manifest shortcuts via ?tab= param) ─────
 // The scrollable tab-content element, used to preserve per-tab scroll offset.
 const tabContentEl = ref<HTMLElement | null>(null)
+// Which way the incoming tab slides (index.css "Tab switch"). Empty until the
+// first switch, so a cold start paints without waiting on an animation.
+const tabEnterClass = ref('')
 const { activeTab, switchTab } = useTabRouting({
   scrollContainer: tabContentEl,
   // Runs on every tap (including the active tab) — dismiss the settings sheet.
@@ -636,6 +639,8 @@ const { activeTab, switchTab } = useTabRouting({
     // the panel content swaps via v-if with no native focus move, so screen
     // readers would otherwise hear nothing.
     const label = TAB_DEFS.find(t => t.id === to)?.label ?? to
+    const position = (id: string) => TAB_DEFS.findIndex(t => t.id === id)
+    tabEnterClass.value = position(to) > position(from) ? 'tabEnterNext' : 'tabEnterPrev'
     viewAnnouncement.value = `${label} view`
     tabSwitch(from, to)
     checkForSWUpdate()
@@ -693,7 +698,11 @@ const tabIndicatorStyle = computed(() => {
   const widthPct = 100 / count
   return {
     width: `calc(${widthPct}% - 8px)`,
-    left: `calc(${widthPct * idx}% + 4px)`,
+    left: '4px',
+    // The pill is one tab minus 8px wide, so a tab's stride is 100% + 8px.
+    // Transform rather than `left`: the pill carries a backdrop-filter, and
+    // moving it by layout repaints the blur every frame.
+    transform: `translateX(calc(${100 * idx}% + ${8 * idx}px))`,
   }
 })
 

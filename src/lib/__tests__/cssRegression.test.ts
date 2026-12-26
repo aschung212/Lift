@@ -1896,3 +1896,57 @@ describe('worded loads are sized for the fixed share canvas (#1385)', () => {
     expect(offenders, offenders.join('\n')).toEqual([])
   })
 })
+
+describe('motion', () => {
+  const srcRoot = resolve(__dirname, '../..')
+  const vueFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e =>
+    e.isDirectory() ? vueFiles(resolve(dir, e.name)) : e.name.endsWith('.vue') ? [resolve(dir, e.name)] : [])
+  const token = (name: string) => Number(css.match(new RegExp(`${name}:\\s*(\\d+)ms`))?.[1])
+
+  // Derived, not listed: a new modal that skips the wrapper would snap shut
+  // while every sibling animates, and nothing behavioural would notice.
+  it('every conditional .repMaxOverlay leaves through <Transition name="overlay">', () => {
+    let seen = 0
+    const bare: string[] = []
+    for (const file of vueFiles(srcRoot)) {
+      const src = readFileSync(file, 'utf-8').replace(/<!--[\s\S]*?-->/g, '')
+      for (const m of src.matchAll(/<div\b[^>]*\bclass="repMaxOverlay\b[^>]*>/g)) {
+        if (!/\bv-if=/.test(m[0])) continue
+        seen++
+        if (!/<Transition name="overlay">\s*$/.test(src.slice(0, m.index))) bare.push(relative(srcRoot, file))
+      }
+    }
+    expect(seen).toBeGreaterThanOrEqual(8)
+    expect(bare).toEqual([])
+  })
+
+  it('a leaving overlay lets taps through, and outlives its panel', () => {
+    const overlay = getRuleLines('.repMaxOverlay.overlay-leave-active')
+    expect(overlay).toContain('pointer-events: none;')
+    for (const sel of [
+      '.repMaxOverlay.overlay-leave-active',
+      '.repMaxOverlay.overlay-leave-active > *',
+      '.repMaxOverlay.overlay-leave-active > .repMaxModal.logSetSheet',
+    ]) {
+      expect(getRuleLines(sel).find(l => l.startsWith('animation:')), sel).toContain('var(--dur-exit)')
+    }
+    expect(token('--dur-exit')).toBeGreaterThan(0)
+    expect(token('--dur-exit')).toBeLessThan(token('--dur-enter'))
+  })
+
+  it('shared sheet and exit keyframes never animate `transform`, which the swipe gesture owns (LIFT-1463)', () => {
+    for (const name of ['sheetSlideUp', 'sheetSlideDown', 'panelOut']) {
+      const frames = getKeyframes(name)
+      expect(frames, name).not.toBe('')
+      expect(frames, name).not.toMatch(/\btransform\s*:/)
+      expect(css.split(`@keyframes ${name} {`).length - 1, `${name} defined once`).toBe(1)
+    }
+  })
+
+  it('the tab pill and the rest-timer bar move on the compositor, not through layout', () => {
+    for (const sel of ['.tabIndicator', '.wtRestBarProgress']) {
+      const transition = getRuleLines(sel).find(l => l.startsWith('transition:'))
+      expect(transition, sel).toMatch(/^transition: transform /)
+    }
+  })
+})

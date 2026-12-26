@@ -140,7 +140,7 @@ describe('usePreferencesStore', () => {
       const stored = JSON.parse(localStorageMock.getItem('user-preferences')!)
       expect(stored.features).toEqual({ workouts: true, calendar: true, weight: true })
       expect(stored.experience).toEqual({
-        prCelebrations: true, haptics: true, screenWakeLock: true, restTimerNotification: true,
+        prCelebrations: true, haptics: true, sounds: true, screenWakeLock: true, restTimerNotification: true,
       })
       expect(stored.filters).toEqual({ warmupThreshold: 0.75 })
     })
@@ -151,7 +151,7 @@ describe('usePreferencesStore', () => {
       store._applyPreferences(JSON.parse(CORRUPT_BLOB))
       expect(store.features).toEqual({ workouts: true, calendar: true, weight: true })
       expect(store.experience).toEqual({
-        prCelebrations: true, haptics: true, screenWakeLock: true, restTimerNotification: true,
+        prCelebrations: true, haptics: true, sounds: true, screenWakeLock: true, restTimerNotification: true,
       })
       expect(store.filters).toEqual({ warmupThreshold: 0.75 })
     })
@@ -161,7 +161,7 @@ describe('usePreferencesStore', () => {
       // user's settings on the way through.
       const good = JSON.stringify({
         features: { workouts: true, calendar: false, weight: true },
-        experience: { prCelebrations: false, haptics: false, screenWakeLock: true, restTimerNotification: false },
+        experience: { prCelebrations: false, haptics: false, sounds: false, screenWakeLock: true, restTimerNotification: false },
         filters: { warmupThreshold: 0.85 },
       })
       localStorageMock.setItem('user-preferences', good)

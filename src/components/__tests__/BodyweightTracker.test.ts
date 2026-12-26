@@ -8,6 +8,8 @@ const localStorageMock = getLocalStorageMock()
 vi.mock('../../composables/useAnalytics', () => mockAnalytics())
 vi.mock('../../composables/useTheme', () => mockTheme())
 vi.mock('../../composables/useWeightUnit', () => mockWeightUnit())
+const { mockConfirmSave } = vi.hoisted(() => ({ mockConfirmSave: vi.fn() }))
+vi.mock('../../composables/useSaveFeedback', () => ({ useSaveFeedback: () => ({ confirmSave: mockConfirmSave }) }))
 vi.mock('../../stores/progression', () => ({
   useProgressionStore: () => ({
     progressionEnabled: false,
@@ -365,6 +367,15 @@ describe('BodyweightTracker', () => {
 
       expect(wrapper.find('.repMaxBtnCalc').text()).toBe('Save')
       expect(wrapper.find('.repMaxBtnClose').text()).toBe('Cancel')
+    })
+
+    it('confirms a saved weigh-in once', async () => {
+      const wrapper = mountTracker()
+      await wrapper.find('.wtLogBtn').trigger('click')
+      await wrapper.find('.repMaxModal input[type="number"]').setValue('180')
+      mockConfirmSave.mockClear()
+      await wrapper.find('.repMaxBtnCalc').trigger('click')
+      expect(mockConfirmSave).toHaveBeenCalledTimes(1)
     })
 
     it('disables save when weight is empty', async () => {

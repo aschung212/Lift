@@ -299,7 +299,7 @@
 
 
   <!-- Log / Edit Set Modal -->
-  <Teleport to="body">
+  <Teleport to="body"><Transition name="overlay">
     <div v-if="showModal" class="repMaxOverlay logSetOverlay" @click.self="onOverlayClick" @keydown.escape="closeModal">
       <div ref="logSheetEl" class="repMaxModal logSetSheet" :class="{ logSetSheetForm: !timerCtrl.timerActive.value }" :style="logSwipe.dragStyle()" @click.self="timerCtrl.editingPresets.value = false" role="dialog" aria-modal="true" aria-labelledby="log-modal-title">
         <div ref="logSheetHandleEl" class="logSetSheetHandle" aria-hidden="true"></div>
@@ -961,6 +961,9 @@
           <div class="repMaxActions">
             <button class="repMaxBtn repMaxBtnCalc" :disabled="!canSave" @click="saveSet">
               {{ isEditMode ? 'Save Changes' : (selectedExerciseId === '__new__' && !hasSetData ? 'Add Exercise' : (ghostArmed && nextRung ? ghostSaveLabel : 'Save')) }}
+              <span v-if="saveTick > 0" :key="saveTick" class="saveTick" aria-hidden="true" @animationend.self="saveTick = 0">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+              </span>
             </button>
             <button class="repMaxBtn repMaxBtnClose" @click="closeModal">{{ isEditMode ? 'Cancel' : 'Done' }}</button>
           </div>
@@ -968,7 +971,7 @@
         </template>
       </div>
     </div>
-  </Teleport>
+  </Transition></Teleport>
 
 
   <!-- Edit Exercise Modal (extracted to EditExerciseModal.vue) -->
@@ -1025,7 +1028,7 @@
     @click="openRestTimer"
   >
     <template v-if="timerCtrl.timerActive.value">
-      <div class="wtRestBarProgress" :style="{ width: (timerCtrl.timerProgress.value * 100) + '%' }"></div>
+      <div class="wtRestBarProgress" :style="{ transform: `scaleX(${timerCtrl.timerProgress.value})` }"></div>
       <svg class="wtRestBarIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
       <span class="wtRestBarTime">{{ timerCtrl.timerDisplay.value }}</span>
       <span class="wtRestBarLabel">remaining</span>
@@ -1037,11 +1040,13 @@
   </button>
 
   <Teleport to="body">
-    <WorkoutCompleteView
-      v-if="workoutCompleteSummary"
-      :summary="workoutCompleteSummary"
-      @close="workoutCompleteDate = null"
-    />
+    <Transition name="overlay">
+      <WorkoutCompleteView
+        v-if="workoutCompleteSummary"
+        :summary="workoutCompleteSummary"
+        @close="workoutCompleteDate = null"
+      />
+    </Transition>
   </Teleport>
 </template>
 
@@ -1064,6 +1069,8 @@ import { useUndoToast } from '../composables/useUndoToast'
 import { useSwipeToDismiss } from '../composables/useSwipeToDismiss'
 import { useModal } from '../composables/useModal'
 import { useHaptics } from '../composables/useHaptics'
+import { useSound } from '../composables/useSound'
+import { useSaveFeedback } from '../composables/useSaveFeedback'
 import { usePRBaseline } from '../composables/usePRBaseline'
 import { useSetLogCeremony } from '../composables/useSetLogCeremony'
 import { useProgressionStore } from '../stores/progression'
@@ -1104,6 +1111,8 @@ const { currentTheme } = useTheme()
 const { restTimerEnabled } = useRestTimer()
 const { weightUnit, displayWeight, toLbs } = useWeightUnit()
 const { impactLight } = useHaptics()
+const { playSound } = useSound()
+const { confirmSave } = useSaveFeedback()
 const { prBaselineDate, strengthBaselineMode } = usePRBaseline()
 
 // Labels that name the baseline in force (#1272). Every "best" the log sheet
@@ -1279,6 +1288,7 @@ const workoutCompleteSummary = computed(() => {
 function openWorkoutComplete() {
   workoutCompleteDate.value = todayISO()
   impactLight()
+  playSound('success')
   logEvent('workout_complete_view_opened', { sets: setsLoggedToday.value })
 }
 
@@ -1433,6 +1443,11 @@ function formatTimeAgo(iso: string): string {
 // ── Log / Edit modal state ────────────────────────────────────────
 const weightInputEl = ref<HTMLInputElement | null>(null)
 const showModal = ref(false)
+/**
+ * Bumped per logged set to play the check over the Save button; doubles as its
+ * `:key` so back-to-back saves restart it. 0 = nothing to show.
+ */
+const saveTick = ref(0)
 
 const editingSet = ref<{ exerciseId: string; setId: string } | null>(null)
 const selectedExerciseId = ref('')
@@ -1449,6 +1464,7 @@ function fillFromLastSession(set: { weight: number; reps: number }, index: numbe
   weightStr.value = String(displayWeight(set.weight))
   repsStr.value = String(set.reps)
   lastSessionUsed.value = { ...lastSessionUsed.value, [index]: true }
+  impactLight()
 }
 
 // ── Intensity lens: PR/1RM-anchored weight × reps table (#770) ─────
@@ -2721,6 +2737,7 @@ function closeModal() {
     lastLogDate.value = date.value
   }
   showModal.value = false
+  saveTick.value = 0
   timerCtrl.editingPresets.value = false
   setLogAnnouncement.value = ''
   editingSet.value = null
@@ -3034,6 +3051,7 @@ function saveSet() {
   if (isEditMode.value && editingSet.value && weight.value !== null && reps.value !== null) {
     const editExId = editingSet.value.exerciseId
     const editSetId = editingSet.value.setId
+    confirmSave()
     store.updateSet(editExId, editSetId, toLbs(weight.value), reps.value, date.value, selectedRPE.value, attemptedNextRep.value)
     logEvent('set_edit')
     // `bodyweightFoldLbs` carries the edited set's own captured bodyweight
@@ -3145,6 +3163,9 @@ function saveSet() {
         },
         ceremonyBefore,
       )
+      // An auto-started rest timer replaces the form, and is its own
+      // confirmation; leaving a tick pending would replay it on return.
+      if (!timerCtrl.timerActive.value) saveTick.value++
       // Clear fields and stay on the modal for the next set
       plateNumpadOverride.value = false
       selectedRPE.value = null

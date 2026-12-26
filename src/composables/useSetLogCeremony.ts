@@ -35,6 +35,7 @@ import { useWorkoutStore, type WorkoutSet } from '../stores/workout'
 import { useProgressionStore } from '../stores/progression'
 import { useAnalytics } from './useAnalytics'
 import { useHaptics } from './useHaptics'
+import { useSound, type SoundName } from './useSound'
 import { useTheme } from './useTheme'
 import { useWeightUnit } from './useWeightUnit'
 import { useRestTimer } from './useRestTimer'
@@ -56,10 +57,23 @@ import {
   decideSetCeremony,
   hasCelebratedFirstSet,
   markFirstSetCelebrated,
+  type SetCelebration,
   type SetCeremonyDecision,
   type SetCeremonyGoal,
   type SetCeremonyHaptic,
 } from '../lib/setCeremony'
+
+/**
+ * The one sound per celebration. Total over the union, so a new lane has to
+ * choose. Like the haptic it reflects what the lifter earned, not whether a
+ * surface was drawn; Settings → Sounds is its only opt-out.
+ */
+const CELEBRATION_SOUND: Record<SetCelebration, SoundName> = {
+  pr: 'pr',
+  'first-set': 'success',
+  goal: 'success',
+  none: 'save',
+}
 
 /** Facts that only exist before the set is written. */
 export interface SetCeremonySnapshot {
@@ -105,6 +119,7 @@ export function useSetLogCeremony(host: SetLogCeremonyHost): UseSetLogCeremonyRe
   const progressionStore = useProgressionStore()
   const { logEvent } = useAnalytics()
   const { impactLight, impactHeavy, notifySuccess } = useHaptics()
+  const { playSound } = useSound()
   const { currentTheme } = useTheme()
   const { weightUnit, displayWeight } = useWeightUnit()
   const { restTimerEnabled, restTimerAutoStart } = useRestTimer()
@@ -270,6 +285,7 @@ export function useSetLogCeremony(host: SetLogCeremonyHost): UseSetLogCeremonyRe
 
     _present(decision, input, before)
     _fireHaptic(decision.haptic)
+    playSound(CELEBRATION_SOUND[decision.celebration])
 
     if (restTimerEnabled.value && restTimerAutoStart.value) {
       host.startRestTimer()

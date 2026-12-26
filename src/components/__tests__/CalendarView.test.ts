@@ -9,6 +9,8 @@ const localStorageMock = getLocalStorageMock()
 
 vi.mock('../../composables/useAnalytics', () => mockAnalytics())
 vi.mock('../../composables/useWeightUnit', () => mockWeightUnit())
+const { mockConfirmSave } = vi.hoisted(() => ({ mockConfirmSave: vi.fn() }))
+vi.mock('../../composables/useSaveFeedback', () => ({ useSaveFeedback: () => ({ confirmSave: mockConfirmSave }) }))
 vi.mock('../../composables/usePRBaseline', () => ({
   usePRBaseline: () => ({
     prBaselineDate: { value: null },
@@ -138,6 +140,7 @@ describe('CalendarView', () => {
     exercises = []
     bodyweightLbs = null
     mockLogSet.mockClear()
+    mockConfirmSave.mockClear()
     localStorageMock.clear()
   })
 
@@ -917,6 +920,7 @@ describe('CalendarView', () => {
       expect(saveBtn(wrapper).attributes('disabled')).toBeUndefined()
       await saveBtn(wrapper).trigger('click')
       expect(mockLogSet).toHaveBeenCalledWith('ex-1', 0, 12, expect.any(String))
+      expect(mockConfirmSave).toHaveBeenCalled()
     })
 
     it('estimates the folded load, matching what logSet stores', async () => {

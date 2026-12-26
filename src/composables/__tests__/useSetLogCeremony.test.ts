@@ -16,6 +16,7 @@ import { FIRST_SET_CELEBRATED_KEY } from '../../lib/setCeremony'
  */
 
 const hoisted = vi.hoisted(() => ({
+  playSound: vi.fn(),
   logEvent: vi.fn(),
   impactLight: vi.fn(),
   impactHeavy: vi.fn(),
@@ -28,6 +29,7 @@ const hoisted = vi.hoisted(() => ({
 }))
 
 vi.mock('../useAnalytics', () => ({ useAnalytics: () => ({ logEvent: hoisted.logEvent }) }))
+vi.mock('../useSound', () => ({ useSound: () => ({ playSound: hoisted.playSound }) }))
 vi.mock('../useHaptics', () => ({
   useHaptics: () => ({
     impactLight: hoisted.impactLight,
@@ -202,6 +204,18 @@ describe('useSetLogCeremony', () => {
     expect(hapticCalls()).toEqual(['success'])
     expect(hoisted.notifySuccess).toHaveBeenCalledTimes(1)
     expect(hoisted.impactLight).not.toHaveBeenCalled()
+  })
+
+  // ── Sound: exactly one per save, chosen by the same decision as the haptic ──
+
+  it.each([
+    ['none', 'save', () => run()],
+    ['pr', 'pr', () => run({ wasPR: true })],
+    ['first-set', 'success', () => { seedExercise([]); return run() }],
+    ['goal', 'success', () => { seedMetWeeklyGoal(); return run() }],
+  ] as const)('a "%s" save plays exactly one sound: %s', (celebration, sound, save) => {
+    expect(save().decision.celebration).toBe(celebration)
+    expect(hoisted.playSound.mock.calls).toEqual([[sound]])
   })
 
   it('a first PR adds the heavier emphasis and its analytics event', () => {

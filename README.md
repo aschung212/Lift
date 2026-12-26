@@ -135,7 +135,8 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 
 ### UI & Experience
 - Bottom tab bar with sliding liquid glass indicator (when glass mode is on)
-- Tab animation on switch
+- Directional tab transitions, and modals that animate closed as well as open (all off under Reduce Motion)
+- Save confirmation on the button itself, with soft synthesized sounds for saves, finished workouts and PRs (Settings → Sounds)
 - 10 themes with visual preview dots: Eternal, Origin, Fortitude, Intensity, Flow, Stability, Luck, Focus, Energy, Love
 - Light / Auto / Dark mode — auto follows system `prefers-color-scheme`
 - Liquid Glass mode — frosted glass cards, tab bar, and modals with per-theme ambient mesh gradients

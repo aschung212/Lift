@@ -683,6 +683,17 @@
   --space-6:  24px;
   --space-8:  32px;
 
+  /* Motion. One vocabulary for every entrance and exit, so surfaces read as one
+     system. Exits are shorter than entrances: the user has already decided to
+     leave, so the animation must never be something they wait for. Animate only
+     opacity / translate / scale / transform — they stay on the compositor. */
+  --dur-fast:   150ms;  /* inline reveals, state changes */
+  --dur-exit:   180ms;  /* anything leaving */
+  --dur-enter:  250ms;  /* modals, sheets, tab content */
+  --ease-out:   cubic-bezier(0.2, 0, 0, 1);  /* arriving — decelerate */
+  --ease-in:    cubic-bezier(0.4, 0, 1, 1);  /* leaving — accelerate */
+  --ease-move:  cubic-bezier(0.4, 0, 0.2, 1); /* moving between two resting places */
+
   /* Font family tokens — used by share cards and other surfaces that need explicit
      font-family references. The body element uses these by default; --ff-mono is
      used for stat callouts and labels, --ff-display for headline numbers. */
@@ -1118,6 +1129,7 @@ button, [role="tab"], [role="switch"], a {
 .tabContent {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   padding-top: 12px;
@@ -1130,6 +1142,32 @@ button, [role="tab"], [role="switch"], a {
     into view rather than tucking under the glass bar.
   */
   scroll-padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 100px);
+}
+
+/* ─── Tab switch ─────────────────────────────────────────────────────────── */
+/*
+  The incoming tab arrives from the side its tab-bar button is on, matching the
+  indicator pill sliding underneath. App.vue sets the class only on a switch,
+  never at launch, so the first paint is not held behind a fade. KeepAlive
+  re-inserts the cached DOM, and re-insertion is what restarts the animation.
+  The rest bar is fixed chrome, not tab content, so it stays put.
+*/
+@keyframes tabEnterNext {
+  from { opacity: 0; translate: 12px 0; }
+  to   { opacity: 1; translate: 0 0; }
+}
+
+@keyframes tabEnterPrev {
+  from { opacity: 0; translate: -12px 0; }
+  to   { opacity: 1; translate: 0 0; }
+}
+
+.tabContent.tabEnterNext > :not(.wtRestBar) {
+  animation: tabEnterNext var(--dur-enter) var(--ease-out);
+}
+
+.tabContent.tabEnterPrev > :not(.wtRestBar) {
+  animation: tabEnterPrev var(--dur-enter) var(--ease-out);
 }
 
 html.modal-open .tabContent {
@@ -1179,7 +1217,7 @@ html.modal-open .tabContent {
   border: none;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1), width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform var(--dur-enter) var(--ease-move);
   pointer-events: none;
   z-index: 0;
 }
@@ -1807,9 +1845,12 @@ html.theme-fading .settingsSheet {
   padding: 0 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
 }
 
+/* `translate`, not `transform`: every sheet using these is bound to
+   useSwipeToDismiss's inline `transform`, which a running transform animation
+   would override (LIFT-1463). This way the drag and the slide add up. */
 @keyframes sheetSlideUp {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
+  from { translate: 0 100%; }
+  to   { translate: 0 0; }
 }
 
 .settingsSheetClosing {
@@ -1817,8 +1858,8 @@ html.theme-fading .settingsSheet {
 }
 
 @keyframes sheetSlideDown {
-  from { transform: translateY(0); }
-  to { transform: translateY(100%); }
+  from { translate: 0 0; }
+  to   { translate: 0 100%; }
 }
 
 /* ── Drag handle for swipe-to-dismiss sheets ── */
@@ -2521,8 +2562,12 @@ html.theme-fading .settingsSheet {
   left: 0;
   top: 0;
   bottom: 0;
+  width: 100%;
   background: var(--accent-subtle);
-  transition: width 1s linear;
+  /* scaleX, not width: this runs for the whole rest period, and a width
+     transition would lay out and paint every frame of it. */
+  transform-origin: left;
+  transition: transform 1s linear;
   pointer-events: none;
 }
 
@@ -3497,7 +3542,7 @@ html.theme-fading .settingsSheet {
     rather than modalScaleIn because the element is bound to
     useSwipeToDismiss's dragStyle() — see that keyframe's comment.
   */
-  animation: draggablePanelIn 0.25s cubic-bezier(0.2, 0, 0, 1);
+  animation: draggablePanelIn var(--dur-enter) var(--ease-out);
 }
 
 .wtDetailHeader {
@@ -4239,7 +4284,7 @@ html.theme-fading .settingsSheet {
   max-width: 380px;
   text-align: left;
   transition: background-color 0.2s, border-color 0.2s;
-  animation: modalScaleIn 0.25s cubic-bezier(0.2, 0, 0, 1);
+  animation: modalScaleIn var(--dur-enter) var(--ease-out);
 }
 
 /* ─── Log-set bottom sheet (05-logset-platecalc.png) ─────────────────── */
@@ -4265,7 +4310,7 @@ html.theme-fading .settingsSheet {
   padding: 16px var(--sheet-pad-x) calc(24px + env(safe-area-inset-bottom, 0px));
   border-radius: 24px 24px 0 0;
   border-bottom: none;
-  animation: sheetSlideUp 0.28s cubic-bezier(0.2, 0, 0, 1);
+  animation: sheetSlideUp var(--dur-enter) var(--ease-out);
 }
 
 /*
@@ -4344,13 +4389,41 @@ html.theme-fading .settingsSheet {
 
 .logSetSheetHandle:active { cursor: grabbing; }
 
-@keyframes sheetSlideUp {
-  from { transform: translateY(100%); }
-  to   { transform: translateY(0); }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .repMaxModal.logSetSheet { animation: none; }
+}
+
+/* ─── Modal exit animations ──────────────────────────────────────────────── */
+/*
+  Every `.repMaxOverlay` is wrapped in <Transition name="overlay">. The entrance
+  stays a plain CSS animation on the base rules above; only the exit needs Vue,
+  because the element has to outlive its `v-if`. Vue waits for the animation on
+  the OVERLAY, so the panel's exit must never run longer than it.
+
+  A leaving overlay is already closed as far as the app is concerned, so it must
+  not swallow the next tap.
+*/
+@keyframes overlayFadeOut {
+  from { opacity: 1; }
+  to   { opacity: 0; }
+}
+
+@keyframes panelOut {
+  from { opacity: 1; scale: 1; }
+  to   { opacity: 0; scale: 0.96; }
+}
+
+.repMaxOverlay.overlay-leave-active {
+  pointer-events: none;
+  animation: overlayFadeOut var(--dur-exit) var(--ease-in) forwards;
+}
+
+.repMaxOverlay.overlay-leave-active > * {
+  animation: panelOut var(--dur-exit) var(--ease-in) forwards;
+}
+
+.repMaxOverlay.overlay-leave-active > .repMaxModal.logSetSheet {
+  animation: sheetSlideDown var(--dur-exit) var(--ease-in) forwards;
 }
 
 /* ─── WEIGHT + REPS cards (inside the log-set sheet) ───────────────────── */
@@ -6270,10 +6343,63 @@ html.theme-fading .settingsSheet {
   border: none;
   border-radius: 10px;
   cursor: pointer;
-  transition: opacity 0.15s;
+  transition: opacity 0.15s, transform 0.1s;
 }
 
 .repMaxBtn:active { opacity: 0.8; }
+.repMaxBtn:not(:disabled):active { transform: scale(0.98); }
+
+/*
+  Save confirmation. The log sheet stays open after a save with its fields
+  cleared, so the button that was tapped answers: a check draws over it, holds,
+  then fades to reveal the next label. Purely visual (the live region announces
+  the set) and never in the way: taps pass through to the button beneath.
+*/
+.repMaxBtnCalc {
+  position: relative;
+  overflow: hidden;
+}
+
+.saveTick {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--text-on-accent);
+  pointer-events: none;
+  animation: saveTickHold 0.7s linear forwards;
+}
+
+.saveTick path {
+  stroke-dasharray: 1;
+  animation: saveTickDraw var(--dur-enter) var(--ease-out) backwards;
+}
+
+@keyframes saveTickHold {
+  0%, 70% { opacity: 1; }
+  100%    { opacity: 0; }
+}
+
+@keyframes saveTickDraw {
+  from { stroke-dashoffset: 1; }
+  to   { stroke-dashoffset: 0; }
+}
+
+/* ─── Inline reveals ─────────────────────────────────────────────────────── */
+/* Content that expands in place on a tap. It fades and settles from above
+   rather than animating height, which would lay out the list every frame. */
+@keyframes revealIn {
+  from { opacity: 0; translate: 0 -4px; }
+  to   { opacity: 1; translate: 0 0; }
+}
+
+.wtSetActions,
+.wtSessionPlanList,
+.wtArchivedList {
+  animation: revealIn var(--dur-fast) var(--ease-out);
+}
 
 .repMaxBtnCalc {
   background: var(--accent);
@@ -8267,7 +8393,7 @@ html.theme-fading .settingsSheet {
   padding: 24px 32px;
   width: 100%;
   max-width: 340px;
-  animation: modalScaleIn 0.25s cubic-bezier(0.2, 0, 0, 1);
+  animation: modalScaleIn var(--dur-enter) var(--ease-out);
 }
 
 .kbTitle {
@@ -8396,7 +8522,7 @@ html.theme-fading .settingsSheet {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  animation: modalScaleIn 0.25s cubic-bezier(0.2, 0, 0, 1);
+  animation: modalScaleIn var(--dur-enter) var(--ease-out);
 }
 
 .legalHeader {
@@ -8465,7 +8591,7 @@ html.theme-fading .settingsSheet {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  animation: modalScaleIn 0.25s cubic-bezier(0.2, 0, 0, 1);
+  animation: modalScaleIn var(--dur-enter) var(--ease-out);
 }
 
 .syncSheetHead {
@@ -8619,7 +8745,7 @@ html.theme-fading .settingsSheet {
   width: 100%;
   max-width: 280px;
   text-align: center;
-  animation: modalScaleIn 0.25s cubic-bezier(0.2, 0, 0, 1);
+  animation: modalScaleIn var(--dur-enter) var(--ease-out);
 }
 
 .confirmMessage {

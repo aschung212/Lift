@@ -1,5 +1,5 @@
 <template>
-  <Teleport to="body">
+  <Teleport to="body"><Transition name="overlay">
     <div v-if="open" class="repMaxOverlay" @click.self="emit('close')" @keydown.escape="emit('close')">
       <div class="repMaxModal" role="dialog" aria-modal="true" aria-labelledby="tag-manager-title">
         <h2 id="tag-manager-title">Manage Tags</h2>
@@ -63,7 +63,7 @@
         </div>
       </div>
     </div>
-  </Teleport>
+  </Transition></Teleport>
 </template>
 
 <script setup lang="ts">

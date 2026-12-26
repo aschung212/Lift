@@ -1,5 +1,5 @@
 <template>
-  <Teleport to="body">
+  <Teleport to="body"><Transition name="overlay">
     <div v-if="exercise" class="repMaxOverlay" @click.self="emit('close')" @keydown.escape="emit('close')">
       <div class="repMaxModal" role="dialog" aria-modal="true" aria-labelledby="edit-exercise-title">
         <h2 id="edit-exercise-title">Edit Exercise</h2>
@@ -250,7 +250,7 @@
         </div>
       </div>
     </div>
-  </Teleport>
+  </Transition></Teleport>
 </template>
 
 <script lang="ts">

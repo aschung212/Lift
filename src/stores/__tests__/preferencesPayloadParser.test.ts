@@ -54,7 +54,7 @@ function defaultPayload(): Payload {
 const CUSTOM: Payload = {
   features: { workouts: true, calendar: false, weight: true },
   weightGoal: { direction: 'maintain', loseTarget: 170, gainTarget: null, maintainMin: 175, maintainMax: 180 },
-  experience: { prCelebrations: false, haptics: false, screenWakeLock: true, restTimerNotification: false },
+  experience: { prCelebrations: false, haptics: false, sounds: false, screenWakeLock: true, restTimerNotification: false },
   filters: { warmupThreshold: 0.6 },
   prBaselineDate: '2026-03-02',
   strengthBaselineMode: 'recent',

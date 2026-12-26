@@ -292,7 +292,7 @@
   </Teleport>
 
   <!-- Log Set Modal -->
-  <Teleport to="body">
+  <Teleport to="body"><Transition name="overlay">
     <div v-if="logModalOpen" class="repMaxOverlay" @click.self="closeLogModal" @keydown.escape="closeLogModal">
       <div class="repMaxModal" role="dialog" aria-modal="true" aria-labelledby="cal-modal-title">
         <h2 id="cal-modal-title">{{ store.exercises.find(e => e.id === logModal.exerciseId)?.name || 'Log a Set' }}</h2>
@@ -343,7 +343,7 @@
         </div>
       </div>
     </div>
-  </Teleport>
+  </Transition></Teleport>
 </template>
 
 <script setup lang="ts">
@@ -354,6 +354,7 @@ import { useAnalytics } from '../composables/useAnalytics'
 import { useWeightUnit } from '../composables/useWeightUnit'
 import { usePRBaseline } from '../composables/usePRBaseline'
 import { useModal } from '../composables/useModal'
+import { useSaveFeedback } from '../composables/useSaveFeedback'
 import { useTagVolume } from '../composables/useTagVolume'
 import { useTagVolumeTrend } from '../composables/useTagVolumeTrend'
 import { useTagRecovery } from '../composables/useTagRecovery'
@@ -883,10 +884,13 @@ const canSaveLog = computed(() => {
   return !!exerciseId && isLoggableWeight(weight, logModalExercise.value) && reps !== null && reps >= 1
 })
 
+const { confirmSave } = useSaveFeedback()
+
 function saveLog() {
   if (!canSaveLog.value) return
   const { exerciseId, weight, reps, date } = logModal.value
   if (weight === null || reps === null) return
+  confirmSave()
   store.logSet(exerciseId, toLbs(weight), reps, date)
   logEvent('set_log', { source: 'calendar' })
   closeLogModal()

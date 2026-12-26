@@ -236,7 +236,7 @@
   </div>
 
   <!-- Log / Edit Modal -->
-  <Teleport to="body">
+  <Teleport to="body"><Transition name="overlay">
     <div v-if="showModal" class="repMaxOverlay" @click.self="closeModal" @keydown.escape="closeModal">
       <div class="repMaxModal" role="dialog" aria-modal="true" aria-labelledby="bw-modal-title">
         <h2 id="bw-modal-title">{{ editing ? 'Edit Weight' : 'Log Weight' }}</h2>
@@ -280,7 +280,7 @@
         </div>
       </div>
     </div>
-  </Teleport>
+  </Transition></Teleport>
 </template>
 
 <script setup lang="ts">
@@ -295,6 +295,7 @@ import { useWeightUnit } from '../composables/useWeightUnit'
 import { useUndoToast } from '../composables/useUndoToast'
 import { useBodyweightExport } from '../composables/useBodyweightExport'
 import { useModal } from '../composables/useModal'
+import { useSaveFeedback } from '../composables/useSaveFeedback'
 import { usePreferencesStore } from '../stores/preferences'
 import { useXPCeremony } from '../composables/useXPCeremony'
 
@@ -360,10 +361,12 @@ function closeModal() {
   date.value = todayISO()
 }
 
+const { confirmSave } = useSaveFeedback()
 const canSave = computed(() => weight.value !== null && weight.value > 0)
 
 function save() {
   if (!canSave.value || weight.value === null) return
+  confirmSave()
   if (editing.value) {
     store.updateEntry(editing.value, toLbs(weight.value), date.value)
     logEvent('bodyweight_edit')

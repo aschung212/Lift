@@ -1,5 +1,5 @@
 <template>
-  <Teleport to="body">
+  <Teleport to="body"><Transition name="overlay">
     <div v-if="exercise" class="repMaxOverlay" @click.self="close" @keydown.escape="close">
       <div class="wtDetailModal" ref="sheetEl" :style="swipe.dragStyle()" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
         <div class="sheetDragHandle" ref="handleEl" aria-hidden="true"><span class="sheetDragPill"></span></div>
@@ -143,7 +143,7 @@
         </div>
       </div>
     </div>
-  </Teleport>
+  </Transition></Teleport>
 </template>
 
 <script setup lang="ts">

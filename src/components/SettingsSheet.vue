@@ -165,6 +165,21 @@
           </div>
           <div class="settingsRow">
             <div class="settingsLabelGroup">
+              <span id="settings-sounds-label" class="settingsLabel">Sounds</span>
+              <span class="settingsHint">Saves, PRs, finished workouts</span>
+            </div>
+            <button
+              :class="['glassToggle', { on: prefs.experience.sounds }]"
+              @click="toggleExperience('sounds')"
+              role="switch"
+              :aria-checked="prefs.experience.sounds"
+              aria-labelledby="settings-sounds-label"
+            >
+              <span class="glassToggleThumb"></span>
+            </button>
+          </div>
+          <div class="settingsRow">
+            <div class="settingsLabelGroup">
               <span id="settings-celebrations-label" class="settingsLabel">Celebrations</span>
               <span class="settingsHint">PR bursts & weekly goal hits</span>
             </div>
@@ -1659,7 +1674,7 @@ function setMode(mode: 'light' | 'dark' | 'auto') {
   logEvent('mode_toggle', { mode })
 }
 
-function toggleExperience(key: 'prCelebrations' | 'haptics' | 'screenWakeLock' | 'restTimerNotification') {
+function toggleExperience(key: 'prCelebrations' | 'haptics' | 'sounds' | 'screenWakeLock' | 'restTimerNotification') {
   const next = !prefs.experience[key]
   prefs.setExperienceFlag(key, next)
   logEvent('experience_toggle', { key, enabled: next })

@@ -160,7 +160,7 @@ afterEach(() => {
 const ACCOUNT_PREFERENCES = {
   features: { workouts: true, calendar: true, weight: false },
   weightGoal: { direction: 'gain', loseTarget: null, gainTarget: 185, maintainMin: null, maintainMax: null },
-  experience: { prCelebrations: false, haptics: false, screenWakeLock: true, restTimerNotification: true },
+  experience: { prCelebrations: false, haptics: false, sounds: false, screenWakeLock: true, restTimerNotification: true },
   filters: { warmupThreshold: 0.7 },
   prBaselineDate: '2026-06-01',
   strengthBaselineMode: 'recent',

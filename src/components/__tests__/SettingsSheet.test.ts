@@ -191,7 +191,7 @@ const mockSetWarmupThreshold = vi.fn()
 const mockSetIntensityPresets = vi.fn((v: number[]) => { mockPrefs.intensityPresets = v })
 const mockSetWeightGoalDirection = vi.fn((dir: string) => { mockPrefs.weightGoal.direction = dir })
 const mockPrefs = reactive({
-  experience: { haptics: true, prCelebrations: true, screenWakeLock: true, restTimerNotification: true },
+  experience: { haptics: true, sounds: true, prCelebrations: true, screenWakeLock: true, restTimerNotification: true },
   features: { workouts: true, calendar: true, weight: true } as Record<string, boolean>,
   enabledCount: 3,
   filters: { warmupThreshold: 0.75 },
@@ -342,7 +342,7 @@ describe('SettingsSheet', () => {
     mockWeightUnit.value = 'lbs'
     mockRestTimerEnabled.value = false
     mockRestTimerAutoStart.value = false
-    mockPrefs.experience = { haptics: true, prCelebrations: true, screenWakeLock: true, restTimerNotification: true }
+    mockPrefs.experience = { haptics: true, sounds: true, prCelebrations: true, screenWakeLock: true, restTimerNotification: true }
     mockPrefs.features = { workouts: true, calendar: true, weight: true }
     mockPrefs.enabledCount = 3
     mockPrefs.intensityPresets = [50, 70, 80, 90, 100]
@@ -509,6 +509,12 @@ describe('SettingsSheet', () => {
       await toggle.trigger('click')
       expect(mockSetExperienceFlag).toHaveBeenCalledWith('haptics', false)
       expect(mockLogEvent).toHaveBeenCalledWith('experience_toggle', { key: 'haptics', enabled: false })
+    })
+
+    it('flips sounds off through the store, independently of haptics', async () => {
+      const wrapper = mountSheet()
+      await wrapper.find('button[aria-labelledby="settings-sounds-label"]').trigger('click')
+      expect(mockSetExperienceFlag.mock.calls).toEqual([['sounds', false]])
     })
 
     it('flips PR celebrations off through the store', async () => {

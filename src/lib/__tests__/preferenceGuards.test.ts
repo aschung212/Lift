@@ -80,9 +80,9 @@ describe('preferenceGuards (LIFT-1493)', () => {
   describe('sanitizeExperienceFlags', () => {
     it('keeps well-formed flags', () => {
       expect(sanitizeExperienceFlags({
-        prCelebrations: false, haptics: false, screenWakeLock: true, restTimerNotification: false,
+        prCelebrations: false, haptics: false, sounds: false, screenWakeLock: true, restTimerNotification: false,
       })).toEqual({
-        prCelebrations: false, haptics: false, screenWakeLock: true, restTimerNotification: false,
+        prCelebrations: false, haptics: false, sounds: false, screenWakeLock: true, restTimerNotification: false,
       })
     })
 

@@ -44,6 +44,12 @@ import * as weightUnitMockModule from '../../composables/useWeightUnit'
 const setMockUnit = (u: 'lbs' | 'kg') =>
   (weightUnitMockModule as unknown as { __setMockUnit: (u: 'lbs' | 'kg') => void }).__setMockUnit(u)
 vi.mock('../../composables/useRestTimer', () => mockRestTimer())
+const { mockPlaySound, mockImpactLight } = vi.hoisted(() => ({ mockPlaySound: vi.fn(), mockImpactLight: vi.fn() }))
+vi.mock('../../composables/useSound', () => ({ useSound: () => ({ playSound: mockPlaySound }) }))
+vi.mock('../../composables/useHaptics', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../composables/useHaptics')>()
+  return { ...actual, useHaptics: () => ({ ...actual.useHaptics(), impactLight: mockImpactLight }) }
+})
 // Mutable container so gym-filter tests (#961) can drive the synced gym list.
 // `reactive` keeps the mock faithful to the real Pinia store: adding a gym has
 // to invalidate `allGyms` so newly created gyms render without a remount —
@@ -57,7 +63,7 @@ const mockAddGym = vi.fn((name: string) => {
 })
 vi.mock('../../stores/preferences', () => ({
   usePreferencesStore: () => ({
-    experience: { prCelebrations: true, haptics: true, screenWakeLock: true },
+    experience: { prCelebrations: true, haptics: true, sounds: true, screenWakeLock: true },
     filters: { warmupThreshold: 0.75 },
     intensityPresets: [50, 70, 80, 90, 100],
     get gyms() { return mockPrefsState.gyms },
@@ -1066,6 +1072,28 @@ describe('WorkoutTracker', () => {
       expect(mockLogSet).toHaveBeenCalledWith('ex-1', 185, 5, expect.any(String), expect.objectContaining({}))
     })
 
+    it('answers a save on the button itself, and clears once the tick has played', async () => {
+      const wrapper = mountTracker()
+      await wrapper.findAll('.wtExerciseLogBtn')[0].trigger('click')
+      expect(wrapper.find('.saveTick').exists()).toBe(false)
+
+      await wrapper.find('input[aria-label="Weight"]').setValue('185')
+      await wrapper.find('input[aria-label="Reps"]').setValue('5')
+      await wrapper.find('.repMaxBtn.repMaxBtnCalc').trigger('click')
+
+      const tick = wrapper.find('.repMaxBtnCalc .saveTick')
+      expect(tick.exists()).toBe(true)
+      // Decorative: the live region is what announces the save.
+      expect(tick.attributes('aria-hidden')).toBe('true')
+
+      // The check's own draw animation ends first and bubbles; it must not
+      // cut the hold short.
+      await tick.find('path').trigger('animationend')
+      expect(wrapper.find('.saveTick').exists()).toBe(true)
+      await tick.trigger('animationend')
+      expect(wrapper.find('.saveTick').exists()).toBe(false)
+    })
+
     // LIFT-1148: the log-set modal stays open with cleared fields after a save,
     // so a sighted user sees the emptied form as confirmation but a screen-reader
     // user gets no feedback. A polite live region inside the modal announces the
@@ -1574,7 +1602,10 @@ describe('WorkoutTracker', () => {
       expect(wrapper.find('.wtPrevSessionLabel').text()).toContain('Last session')
       const chips = wrapper.findAll('.wtPrevSessionChip')
       expect(chips).toHaveLength(2)
+      mockImpactLight.mockClear()
       await chips[0].trigger('click')
+      // Same tap feedback as the routine rungs beside it (#1487).
+      expect(mockImpactLight).toHaveBeenCalledTimes(1)
       expect((wrapper.find('input[aria-label="Weight"]').element as HTMLInputElement).value).toBe('185')
       expect((wrapper.find('input[aria-label="Reps"]').element as HTMLInputElement).value).toBe('5')
     })
