@@ -227,17 +227,17 @@ import { useWorkoutStore } from '../stores/workout'
 import { useSwipeToDismiss } from '../composables/useSwipeToDismiss'
 import { useFocusTrap } from '../composables/useFocusTrap'
 import { useModal } from '../composables/useModal'
-import GymManagerModal from './GymManagerModal.vue'
-import ExerciseManagerModal from './ExerciseManagerModal.vue'
-import SettingsNavRow from './SettingsNavRow.vue'
-import ThemeSettings from '../views/settings/ThemeSettings.vue'
-import GoalSettings from '../views/settings/GoalSettings.vue'
-import RecordSettings from '../views/settings/RecordSettings.vue'
-import LoggingSettings from '../views/settings/LoggingSettings.vue'
-import TabsFeedbackSettings from '../views/settings/TabsFeedbackSettings.vue'
-import DataSettings from '../views/settings/DataSettings.vue'
-import SupportSettings from '../views/settings/SupportSettings.vue'
-import AccountSettings from '../views/settings/AccountSettings.vue'
+import GymManagerModal from '../components/GymManagerModal.vue'
+import ExerciseManagerModal from '../components/ExerciseManagerModal.vue'
+import SettingsNavRow from '../components/SettingsNavRow.vue'
+import ThemeSettings from './settings/ThemeSettings.vue'
+import GoalSettings from './settings/GoalSettings.vue'
+import RecordSettings from './settings/RecordSettings.vue'
+import LoggingSettings from './settings/LoggingSettings.vue'
+import TabsFeedbackSettings from './settings/TabsFeedbackSettings.vue'
+import DataSettings from './settings/DataSettings.vue'
+import SupportSettings from './settings/SupportSettings.vue'
+import AccountSettings from './settings/AccountSettings.vue'
 import { useGymActions } from '../composables/useGymActions'
 
 const props = defineProps<{
@@ -513,6 +513,6 @@ function setMode(mode: 'light' | 'dark' | 'auto') {
 // the e2e build's dev surface, mirroring that gate.
 const DevToolsGroup =
   import.meta.env.DEV || import.meta.env.VITE_E2E === 'true'
-    ? defineAsyncComponent(() => import('../views/DevToolsGroup.vue'))
+    ? defineAsyncComponent(() => import('./DevToolsGroup.vue'))
     : null
 </script>

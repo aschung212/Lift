@@ -63,9 +63,9 @@ const SURFACES = [
   },
   {
     id: 'Settings dev tools (#1425)',
-    host: 'components/SettingsSheet.vue',
+    host: 'views/SettingsSheet.vue',
     component: 'views/DevToolsGroup.vue',
-    importSpecifier: "import('../views/DevToolsGroup.vue')",
+    importSpecifier: "import('./DevToolsGroup.vue')",
     markers: ['devToolsGrid', 'Reset Onboarding'],
   },
 ] as const

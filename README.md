@@ -392,14 +392,16 @@ shell.
 │   └── generate-launch-screens.js  # Renders themed iOS launch PNGs (pure Node, no deps)
 ├── src/
 │   ├── components/
-│   │   ├── WorkoutTracker.vue   # Exercise list, detail modal, log/edit modal, rest timer, tags
 │   │   ├── ExerciseGraph.vue    # Per-exercise SVG line chart (time-proportional)
+│   │   ├── ErrorBoundary.vue    # Global error handler with fallback UI
+│   │   └── __tests__/           # Component tests (159 tests)
+│   ├── views/                   # Screens that use the stores
+│   │   ├── WorkoutTracker.vue   # Exercise list, detail modal, log/edit modal, rest timer, tags
+│   │   ├── SettingsSheet.vue    # Settings list and its pages
 │   │   ├── CalendarView.vue     # Monthly/weekly calendar, PR map, set detail, tag filtering
 │   │   ├── BodyweightTracker.vue # Weight log, period stats, SVG chart, low/high badges
 │   │   ├── AuthScreen.vue       # Email/password + Google sign-in
-│   │   ├── ErrorBoundary.vue    # Global error handler with fallback UI
 │   │   ├── OnboardingScreen.vue # Welcome flow with 3 entry paths
-│   │   └── __tests__/           # Component tests (159 tests)
 │   ├── composables/
 │   │   ├── useTheme.ts              # Themes, mode (light/auto/dark), glass toggle, rest timer toggle
 │   │   ├── useAuth.ts               # Supabase session, OAuth + email auth, store init on sign-in

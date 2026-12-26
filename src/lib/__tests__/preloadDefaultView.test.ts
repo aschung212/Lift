@@ -28,8 +28,8 @@ function makeBundle(): FakeBundle {
       facadeModuleId: null,
       isDynamicEntry: true,
       moduleIds: [
-        '/repo/src/components/WorkoutTracker.vue?vue&type=script&setup=true&lang.ts',
-        '/repo/src/components/WorkoutTracker.vue',
+        '/repo/src/views/WorkoutTracker.vue?vue&type=script&setup=true&lang.ts',
+        '/repo/src/views/WorkoutTracker.vue',
       ],
     },
     'assets/CalendarView-cafe01.js': {
@@ -67,7 +67,7 @@ describe('vite-plugin-preload-default-view', () => {
     const bundle: FakeBundle = {
       'assets/WorkoutTracker-deadbeef.js': {
         type: 'chunk',
-        facadeModuleId: '/repo/src/components/WorkoutTracker.vue',
+        facadeModuleId: '/repo/src/views/WorkoutTracker.vue',
       },
     }
     expect(findDefaultViewChunk(bundle)).toBe('assets/WorkoutTracker-deadbeef.js')
@@ -79,7 +79,7 @@ describe('vite-plugin-preload-default-view', () => {
         type: 'chunk',
         facadeModuleId: null,
         isDynamicEntry: false,
-        moduleIds: ['/repo/src/components/WorkoutTracker.vue'],
+        moduleIds: ['/repo/src/views/WorkoutTracker.vue'],
       },
     }
     expect(findDefaultViewChunk(bundle)).toBeUndefined()
@@ -95,7 +95,7 @@ describe('vite-plugin-preload-default-view', () => {
     const bundle: FakeBundle = {
       'assets/WorkoutTracker-deadbeef.css': {
         type: 'asset',
-        facadeModuleId: '/repo/src/components/WorkoutTracker.vue',
+        facadeModuleId: '/repo/src/views/WorkoutTracker.vue',
       },
     }
     expect(findDefaultViewChunk(bundle)).toBeUndefined()

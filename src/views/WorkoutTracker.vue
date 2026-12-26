@@ -987,7 +987,7 @@ import { buildSessionPlan, type SessionPlanItem } from '../lib/sessionPlan'
 import { todayISO, setDayKey, formatShortDate, formatHistoryDate, daysBetweenISO } from '../lib/dates'
 import { useToday } from '../lib/today'
 
-const WorkoutCompleteView = defineAsyncComponent(() => import('./WorkoutCompleteView.vue'))
+const WorkoutCompleteView = defineAsyncComponent(() => import('../components/WorkoutCompleteView.vue'))
 import type { Exercise, WorkoutSet, UsualLadderRung } from '../stores/workout'
 
 import { useAnalytics } from '../composables/useAnalytics'
@@ -1009,15 +1009,15 @@ import {
   isBodyweightOnlyLoad,
 } from '../lib/bodyweightLoad'
 import { computeWeeklyGoal } from '../lib/weeklyGoal'
-import ExerciseDetailModal from '../views/ExerciseDetailModal.vue'
-import RestTimerContent from './RestTimerContent.vue'
-import PrIcon from './PrIcon.vue'
-import WorkoutTimeline from './WorkoutTimeline.vue'
-import EditExerciseModal, { type EditExerciseSave } from './EditExerciseModal.vue'
-import TagManagerModal from './TagManagerModal.vue'
-import GymManagerModal from './GymManagerModal.vue'
-import ExercisePickerModal from './ExercisePickerModal.vue'
-import SessionPlanCard from './SessionPlanCard.vue'
+import ExerciseDetailModal from './ExerciseDetailModal.vue'
+import RestTimerContent from '../components/RestTimerContent.vue'
+import PrIcon from '../components/PrIcon.vue'
+import WorkoutTimeline from '../components/WorkoutTimeline.vue'
+import EditExerciseModal, { type EditExerciseSave } from '../components/EditExerciseModal.vue'
+import TagManagerModal from '../components/TagManagerModal.vue'
+import GymManagerModal from '../components/GymManagerModal.vue'
+import ExercisePickerModal from '../components/ExercisePickerModal.vue'
+import SessionPlanCard from '../components/SessionPlanCard.vue'
 import { useGymActions } from '../composables/useGymActions'
 import { isTextEntry, isTouchPrimary } from '../lib/textEntry'
 import { ladderChipScrollLeft } from '../lib/ladderScroll'

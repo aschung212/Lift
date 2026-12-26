@@ -18,7 +18,7 @@ import { refreshToday } from '../../lib/today'
 import { searchExerciseDatabase } from '../../lib/exerciseDatabase'
 import { runComponentAxe } from '../../__tests__/axeHelper'
 import { getLocalStorageMock, mockAnalytics, mockTheme, mockWeightUnit, mockRestTimer } from '../../__tests__/helpers'
-import EditExerciseModal from '../EditExerciseModal.vue'
+import EditExerciseModal from '../../components/EditExerciseModal.vue'
 
 const localStorageMock = getLocalStorageMock()
 
@@ -84,7 +84,7 @@ vi.mock('../../stores/progression', () => ({
   }),
 }))
 // Mock ExerciseGraph (heavy SVG child)
-vi.mock('../ExerciseGraph.vue', () => ({
+vi.mock('../../components/ExerciseGraph.vue', () => ({
   default: { name: 'ExerciseGraph', template: '<div class="mock-graph" />' }
 }))
 

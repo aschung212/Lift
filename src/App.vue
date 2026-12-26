@@ -243,7 +243,7 @@ import GoalCelebration from './components/GoalCelebration.vue'
 // Lazy-load tab content — split into separate chunks for faster initial load
 import SkeletonLoader from './components/SkeletonLoader.vue'
 const WorkoutTracker = defineAsyncComponent({
-  loader: () => import('./components/WorkoutTracker.vue'),
+  loader: () => import('./views/WorkoutTracker.vue'),
   loadingComponent: SkeletonLoader,
   delay: 100,
 })
@@ -260,7 +260,7 @@ const BodyweightTracker = defineAsyncComponent({
 // Settings is reachable only behind a tap and pulls in the import and
 // export code many users never need — split it (and its transitive deps) into an on-demand
 // chunk, gated by v-if="settingsOpen" so the chunk isn't fetched until first open.
-const SettingsSheet = defineAsyncComponent(() => import('./components/SettingsSheet.vue'))
+const SettingsSheet = defineAsyncComponent(() => import('./views/SettingsSheet.vue'))
 const PasswordResetSheet = defineAsyncComponent(() => import('./views/PasswordResetSheet.vue'))
 // AI Review sheet — reached only from the Calendar-tab top-bar button, so its
 // chunk (and the export/profile UI it pulls in) loads on first open.
