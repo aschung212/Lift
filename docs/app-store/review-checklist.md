@@ -40,7 +40,7 @@ take; "Open" names the issue.
       generated, gitignored native tree, so no CI run can stand in for them
 - [ ] Airplane mode on the phone: the installed build still opens and logs a set (a
       dev-server origin looks fine on the wifi it was built on and fails everywhere else)
-- [ ] Supabase Reset Password template carries `{{ .Token }}` (or "Forgot password" in the app cannot complete)
+- [x] Supabase Reset Password template carries `{{ .Token }}` (or "Forgot password" in the app cannot complete)
 
 ## If rejected
 
