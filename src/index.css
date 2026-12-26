@@ -882,6 +882,7 @@ button, [role="tab"], [role="switch"], a {
   gap: 12px;
 }
 .previewToggle {
+  flex-shrink: 0;
   font-size: var(--font-caption2);
   font-weight: 600;
   font-family: inherit;

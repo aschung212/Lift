@@ -28,6 +28,10 @@
           Session expired — sign in again to resume syncing
           <button class="previewToggle" @click="handleSignOut">Sign in</button>
         </div>
+        <div v-if="isStorageFull" class="previewBanner storageFullBanner" role="status">
+          Storage is full on this device. Export your data to keep a copy.
+          <button class="previewToggle" @click="openExport">Export</button>
+        </div>
         <button v-if="hasSampleData" class="sampleBanner" @click="clearSampleData">
           Viewing sample data — Tap to clear and start fresh
         </button>
@@ -78,7 +82,7 @@
           <div class="appTopBarLeft">
             <button
               class="settingsGearBtn"
-              @click="settingsOpen ? closeSettings() : (settingsOpen = true)"
+              @click="settingsOpen ? closeSettings() : openSettings()"
               title="Settings"
               aria-label="Settings"
             >
@@ -184,7 +188,7 @@
       <PasswordResetSheet v-if="passwordRecoveryPending" @close="clearPasswordRecovery" />
 
       <!-- Settings bottom sheet (extracted to SettingsSheet.vue) -->
-      <SettingsSheet v-if="settingsOpen" ref="settingsSheetRef" v-model="settingsOpen" @sign-out="handleSignOut" />
+      <SettingsSheet v-if="settingsOpen" ref="settingsSheetRef" v-model="settingsOpen" :initial-page="settingsPage" @sign-out="handleSignOut" />
 
       <!-- AI Review sheet (entry: Calendar-tab top-bar button) -->
       <CoachSheet v-if="coachOpen" @close="coachOpen = false" />
@@ -269,7 +273,7 @@ import { connectThemeStore } from './composables/useTheme'
 import { useProgressionStore } from './stores/progression'
 import { useProgressionCatchUp } from './composables/useProgressionCatchUp'
 import { requestPersistentStorage } from './lib/durableStorage'
-import { recoverStoreData } from './lib/storePersistence'
+import { isStorageFull, recoverStoreData } from './lib/storePersistence'
 import { guardedReload } from './lib/reloadGuard'
 import { useAuth } from './composables/useAuth'
 import { useAnalytics } from './composables/useAnalytics'
@@ -420,6 +424,14 @@ function updateOnlineStatus() {
 updateOnlineStatus()
 
 const settingsOpen = ref(false)
+const settingsPage = ref<'data'>()
+function openSettings(page?: 'data') {
+  settingsPage.value = page
+  settingsOpen.value = true
+}
+function openExport() {
+  openSettings('data')
+}
 // SettingsSheet is an async component, so a `typeof`-based InstanceType would
 // resolve to the loader wrapper, not the SFC. It only exposes closeSettings(),
 // so type the ref by the exposed surface we actually call.
@@ -460,7 +472,7 @@ function closeSettings() {
   // the ref is still null while its chunk is in flight and stays null forever if
   // that chunk fails to resolve (offline, or a stale hash after a deploy). The
   // bare `?.` here meant `settingsOpen` stayed true with nothing rendered, and
-  // since the gear reads `settingsOpen ? closeSettings() : (settingsOpen = true)`
+  // since the gear reads `settingsOpen ? closeSettings() : openSettings()`
   // it could never reach the open branch again — settings was dead until reload.
   if (sheet) sheet.closeSettings()
   else settingsOpen.value = false
