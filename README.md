@@ -137,6 +137,7 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 
 ### UI & Experience
 - Bottom tab bar with sliding liquid glass indicator (when glass mode is on)
+- Swipe left or right on a tab to move to the next one
 - Directional tab transitions, and modals that animate closed as well as open (all off under Reduce Motion)
 - Save confirmation on the button itself, with soft synthesized sounds for saves, finished workouts and PRs (Settings → Sounds)
 - 10 themes with visual preview dots: Eternal, Origin, Fortitude, Intensity, Flow, Stability, Luck, Focus, Energy, Love
