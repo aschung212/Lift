@@ -144,6 +144,20 @@ describe('WorkoutTimeline set load (LIFT-1373)', () => {
   })
 })
 
+describe('WorkoutTimeline warmup switch (#1275)', () => {
+  it('appears only once there is a set to hide', async () => {
+    const wrapper = mountTimeline([])
+    expect(wrapper.text()).toContain('No sets logged yet.')
+    expect(wrapper.find('.wtWarmupToggle').exists()).toBe(false)
+    expect(wrapper.find('.wtTimelineLogBtn').exists()).toBe(true)
+
+    await wrapper.setProps({
+      exercises: [{ id: 'ex-1', name: 'Bench Press', tags: [], sets: [makeSet({})] }],
+    })
+    expect(wrapper.find('.wtWarmupToggle').exists()).toBe(true)
+  })
+})
+
 describe('WorkoutTimeline history', () => {
   it('names the year on a day from an earlier one', () => {
     const year = new Date().getFullYear()

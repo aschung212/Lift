@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { shallowRef, triggerRef, reactive, defineComponent, nextTick } from 'vue'
-import { mount, VueWrapper, enableAutoUnmount } from '@vue/test-utils'
+import { mount, flushPromises, VueWrapper, enableAutoUnmount } from '@vue/test-utils'
 import { useModal } from '../../composables/useModal'
 
 // Unmount every wrapper after each test. Without this, a tracker that was
@@ -1629,6 +1629,34 @@ describe('WorkoutTracker', () => {
       expect(wrapper.find('.repMaxModal').exists()).toBe(true)
       expect((wrapper.find('input[aria-label="Weight"]').element as HTMLInputElement).value).toBe('')
       expect((wrapper.find('input[aria-label="Reps"]').element as HTMLInputElement).value).toBe('')
+    })
+
+    it.each([[true, 0], [false, 1]])('ghost save with touch=%s focuses the weight field %s times', async (touch, times) => {
+      // On a phone that focus raises the keyboard over the chips tapped next.
+      const media = vi.spyOn(window, 'matchMedia')
+        .mockReturnValue({ matches: touch, addEventListener: () => {}, removeEventListener: () => {} } as unknown as MediaQueryList)
+      mockGetUsualLadder.mockReturnValue(benchLadder())
+      const wrapper = mountTracker()
+      await openBenchModal(wrapper)
+      const focused: (string | null)[] = []
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+        .mockImplementation(function (this: HTMLElement) { focused.push(this.getAttribute('aria-label')) })
+      await wrapper.find('.repMaxBtn.repMaxBtnCalc').trigger('click')
+      await wrapper.vm.$nextTick()
+      expect(mockLogSet).toHaveBeenCalled()
+      await flushPromises()
+      expect(focused.filter(label => label === 'Weight')).toHaveLength(times)
+      focus.mockRestore()
+      media.mockRestore()
+    })
+
+    it('reads the decimal comma the iOS keypad types in many regions', async () => {
+      const wrapper = mountTracker()
+      await openBenchModal(wrapper)
+      await wrapper.find('input[aria-label="Weight"]').setValue('82,5')
+      await wrapper.find('input[aria-label="Reps"]').setValue('5')
+      await wrapper.find('.repMaxBtn.repMaxBtnCalc').trigger('click')
+      expect(mockLogSet).toHaveBeenCalledWith('ex-1', 82.5, 5, expect.any(String), expect.anything())
     })
 
     it('a double-tap on ghost Save logs exactly one set (re-arm cooldown)', async () => {
@@ -3690,6 +3718,17 @@ describe('WorkoutTracker', () => {
       await wrapper.vm.$nextTick()
 
       expect(wrapper.find('.wtViewToggleBtn.active').text()).toBe('Timeline')
+    })
+
+    it('locks the page behind the quick-log picker and closes it on Escape (#1380)', async () => {
+      const wrapper = mountTracker()
+      exposed(wrapper).openTimelineLogModal()
+      await wrapper.vm.$nextTick()
+      expect(document.documentElement.classList.contains('modal-open')).toBe(true)
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('#timeline-picker-title').exists()).toBe(false)
+      expect(document.documentElement.classList.contains('modal-open')).toBe(false)
     })
 
     it('exposes openTimelineLogModal to open the exercise picker from both views', async () => {

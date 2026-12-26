@@ -1,0 +1,49 @@
+name: Supabase keep-alive
+
+# Supabase pauses a Free Plan project after about a week of low database
+# activity. That took production down from 2026-11-25 to 2026-12-26 (#1651).
+# Its docs say a few real queries a day are typically enough, but not that they
+# are guaranteed to be: only a paid plan rules pausing out. Delete this file if
+# the project moves to one.
+# https://supabase.com/docs/guides/platform/free-project-pausing
+#
+# A failure posts to Slack, because it means production's backend is down.
+# GitHub switches off schedules in a public repo after 60 days with no repo
+# activity; re-enable it from the Actions tab if that happens.
+
+on:
+  schedule:
+    - cron: '17 1,7,13,19 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          node-version: 24
+
+      - name: Read a table in production
+        run: node scripts/ping-production-supabase.mjs
+
+      - name: Notify Slack
+        if: failure()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          payload=$(jq -n --arg url "$RUN_URL" '{text: "🔴 *Production Supabase did not answer*\nSign-in and sync may be down. The project may be paused.\nRun: <\($url)|View logs>"}')
+          curl -sS --fail -X POST "$SLACK_WEBHOOK_URL" -H 'Content-Type: application/json' -d "$payload"

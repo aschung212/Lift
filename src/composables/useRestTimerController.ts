@@ -1,4 +1,5 @@
 import { ref, computed, watch, type Ref, type ComputedRef } from 'vue'
+import { isTouchPrimary } from '../lib/textEntry'
 import { usePreferencesStore } from '../stores/preferences'
 import { useNotification, useBackgroundTracker, REST_TIMER_NOTIFICATION_ACTIONS } from './useNotification'
 import { useRestTimer } from './useRestTimer'
@@ -118,7 +119,8 @@ export function useRestTimerController(
 
   // ── Watchers ──────────────────────────────────────────────────
   watch(editingPresets, (v) => {
-    if (v) setTimeout(() => presets.presetInputEl.value?.focus(), 0)
+    // Not on touch: the keyboard would cover the presets this screen lists.
+    if (v && !isTouchPrimary()) setTimeout(() => presets.presetInputEl.value?.focus(), 0)
   })
 
   // ── Timer interval ────────────────────────────────────────────

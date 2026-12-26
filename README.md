@@ -145,6 +145,7 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 - Service worker update prompt — "New version available" banner with one-tap update
 - Keyboard shortcuts for power users — press `?` to view the shortcut help dialog
 - CSV and JSON data export from settings
+- CSV import of Strong, Hevy and Logbook exports — the imported history syncs to every device like anything logged in the app, uploaded in a few bulk requests
 - Apple Health-compatible bodyweight CSV export from the Weight tab (share sheet → Files / AirDrop / Health importer apps)
 - Active tab persisted across sessions
 - All touch targets meet iOS 44pt minimum
@@ -290,6 +291,8 @@ npm run preview  # preview production build locally
 Push to GitHub, connect to [Vercel](https://vercel.com), and add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as environment variables in the Vercel dashboard. Enable Google as an OAuth provider in Supabase and add your Vercel domain to the allowed redirect URLs. Set up custom SMTP (Authentication → Emails) before anyone else signs up: the built-in sender only delivers to the project's own team. For password resets, add `{{ .Token }}` to the **Reset Password** email template (Authentication → Email Templates): the app verifies that 6-digit code in place, which is the only reset path that works inside the native build (the emailed link only completes in the browser that requested it).
 
 Production is **not** deployed by Vercel's git integration: `vercel.json` sets `git.deploymentEnabled: { master: false }`, and CI's `deploy-production` job builds and deploys after `migrate-db` has applied the schema, so new code never reaches users ahead of the column it reads. PR branches still get git-integration previews as usual. That job needs three repository secrets — `VERCEL_TOKEN` (create at <https://vercel.com/account/tokens>) plus `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` (the `orgId`/`projectId` in `.vercel/project.json` after running `vercel link`). Without them nothing reaches production, so the job fails fast and says exactly that.
+
+Supabase pauses a Free Plan project after about a week of low activity, which takes sign-in, sync and deploys down until it is resumed from the [dashboard](https://supabase.com/dashboard). The `Supabase keep-alive` workflow reads one table four times a day to prevent that, and posts to Slack if production doesn't answer.
 
 ### Native iOS build (Capacitor)
 
