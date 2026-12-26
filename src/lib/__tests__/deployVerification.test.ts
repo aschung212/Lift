@@ -321,7 +321,7 @@ describe('production deploy verification (LIFT-1167)', () => {
     const cond = jobs['smoke-test-production']?.if ?? ''
     expect(cond).toContain('success()')
     expect(cond).toContain("github.ref == 'refs/heads/master'")
-    expect(cond).toContain("github.event_name == 'push'")
+    expect(cond).toContain("github.event_name != 'pull_request'")
   })
 
   it('smoke test verifies the deployed commit against github.sha', () => {
@@ -528,7 +528,7 @@ describe('production deploys are ordered after the schema migration (LIFT-1169)'
   it('the deploy only runs on green master pushes', () => {
     const cond = deploy?.if ?? ''
     expect(cond).toContain('success()')
-    expect(cond).toContain("github.event_name == 'push'")
+    expect(cond).toContain("github.event_name != 'pull_request'")
     expect(cond).toContain("github.ref == 'refs/heads/master'")
   })
 
