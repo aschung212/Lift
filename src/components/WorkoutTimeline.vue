@@ -15,6 +15,7 @@
          span IS the accessible name — with no aria-label beside it the two
          cannot drift (WCAG 2.5.3). -->
     <button
+      v-if="timelineSets.length > 0"
       :class="['wtWarmupToggle', { wtWarmupToggleActive: hideWarmups }]"
       @click="hideWarmups = !hideWarmups"
       role="switch"
