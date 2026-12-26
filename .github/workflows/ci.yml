@@ -332,6 +332,7 @@ jobs:
 
           echo "js_bytes=$TOTAL_JS" >> "$GITHUB_OUTPUT"
           echo "css_bytes=$TOTAL_CSS" >> "$GITHUB_OUTPUT"
+          echo "budget_bytes=$BUDGET" >> "$GITHUB_OUTPUT"
           echo "JS bundle size: $(( TOTAL_JS / 1024 )) KB (budget: $(( BUDGET / 1024 )) KB)"
           echo "CSS bundle size: $(( TOTAL_CSS / 1024 )) KB"
 
@@ -358,8 +359,7 @@ jobs:
             const fs = require('fs');
             const jsBytes = parseInt('${{ steps.bundle.outputs.js_bytes }}', 10);
             const cssBytes = parseInt('${{ steps.bundle.outputs.css_bytes }}', 10);
-            // Keep in sync with BUDGET in the "Measure bundle sizes" step above.
-            const budget = 696320;
+            const budget = parseInt('${{ steps.bundle.outputs.budget_bytes }}', 10);
 
             let body = '## 📦 Bundle Size Report\n\n';
 
