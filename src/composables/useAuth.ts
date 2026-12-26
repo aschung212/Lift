@@ -9,6 +9,7 @@ import { resetXPCeremony } from '../composables/xpCeremonyUI'
 import { useUndoToast } from '../composables/useUndoToast'
 import { syncQueue } from '../lib/syncQueue'
 import { deleteAllIDB } from '../lib/durableStorage'
+import { clearCachedResponses } from '../lib/cachedResponses'
 import { localDataOwner } from '../lib/accountRowRead'
 import { onForegroundResume } from '../lib/foregroundResume'
 import { logError } from '../lib/logger'
@@ -695,6 +696,8 @@ function resetStores(): void {
   // Its Undo holds the deleted row and would put it back into the wiped stores
   // for whoever signs in next (#1532).
   useUndoToast().destroy()
+  // Not awaited: the callers are synchronous on purpose, and it never rejects.
+  void clearCachedResponses()
 }
 
 /**
@@ -923,6 +926,9 @@ async function deleteAccount(): Promise<void> {
   // blocked by another open tab was indistinguishable from one that completed
   // and the previous user's backup survived on a shared device.
   await deleteAllIDB()
+
+  // Awaited here, unlike in resetStores: "deleted" must be true once this returns.
+  await clearCachedResponses()
 
   // Sign out (clears auth session)
   await signOut()
