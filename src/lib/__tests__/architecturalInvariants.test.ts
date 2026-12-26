@@ -1006,6 +1006,99 @@ describe('Invariant: RLS enabled on every Supabase table (LIFT-1130)', () => {
   })
 })
 
+// ── Invariant: a client may only execute a definer function that is about itself ──
+// Guard: SECURITY DEFINER functions run past row level security, and every
+// function in `public` is callable over PostgREST by whoever may execute it.
+// Supabase's default privileges grant that to anon and authenticated by name.
+// So a definer function is safe to leave client-callable only when it takes its
+// user from auth.uid() AND touches no table that clients are kept out of
+// entirely (RLS on, no policy at all): such a table is the server's own
+// bookkeeping, and a function writing it for a client hands that over.
+// Everything else has to be revoked from both roles.
+
+interface DefinerFunction {
+  name: string
+  body: string
+}
+
+/** The SECURITY DEFINER functions left standing once every migration has run. */
+function definerFunctions(sql: string): DefinerFunction[] {
+  const live = new Map<string, DefinerFunction>()
+  const re = new RegExp(
+    `drop\\s+function\\s+(?:if\\s+exists\\s+)?${SCHEMA}(\\w+)|` +
+    `create\\s+(?:or\\s+replace\\s+)?function\\s+${SCHEMA}(\\w+)([\\s\\S]*?)\\$\\$([\\s\\S]*?)\\$\\$`, 'gi')
+  let m: RegExpExecArray | null
+  while ((m = re.exec(sql)) !== null) {
+    const name = (m[1] ?? m[2]).toLowerCase()
+    live.delete(name)
+    if (!m[1] && /security\s+definer/i.test(m[3])) live.set(name, { name, body: m[4] })
+  }
+  return [...live.values()]
+}
+
+/** Whether anon or authenticated can still execute `fn`, by its last grant or revoke. */
+function isClientExecutable(sql: string, fn: string): boolean {
+  const state: Record<string, boolean> = { anon: true, authenticated: true }
+  const re = new RegExp(
+    `(grant|revoke)\\s+(?:all|execute)\\s+on\\s+function\\s+${SCHEMA}${fn}\\s*\\([^)]*\\)\\s+(?:to|from)\\s+([^;]+);`, 'gi')
+  let m: RegExpExecArray | null
+  while ((m = re.exec(sql)) !== null) {
+    for (const role of m[2].toLowerCase().split(',').map(r => r.trim())) {
+      if (role in state) state[role] = m[1].toLowerCase() === 'grant'
+    }
+  }
+  return state.anon || state.authenticated
+}
+
+/** Tables with RLS on and no policy, i.e. closed to clients altogether. */
+function serverOnlyTables(sql: string): string[] {
+  const withPolicy = new Set(policyStatements(sql).map(p => p.table))
+  return [...rlsEnabledTables(sql)].filter(t => !withPolicy.has(t))
+}
+
+function definerViolations(sql: string): string[] {
+  const closed = serverOnlyTables(sql)
+  return definerFunctions(sql).filter(fn => isClientExecutable(sql, fn.name)).flatMap((fn) => {
+    const touched = closed.filter(t => new RegExp(`\\b${t}\\b`, 'i').test(fn.body))
+    return [
+      ...(/auth\.uid\(\)/i.test(fn.body) ? [] : [`${fn.name}: client-executable but not scoped to auth.uid()`]),
+      ...touched.map(t => `${fn.name}: client-executable but touches ${t}, which clients have no access to`),
+    ]
+  })
+}
+
+describe('Invariant: client-executable SECURITY DEFINER functions stay in their lane', () => {
+  const files = readdirSync(MIGRATIONS_DIR).filter(f => f.endsWith('.sql')).sort()
+  const read = (names: string[]) =>
+    stripSqlComments(names.map(f => readFileSync(join(MIGRATIONS_DIR, f), 'utf-8')).join('\n'))
+
+  it('holds once every migration has run', () => {
+    const sql = read(files)
+    expect(definerFunctions(sql).map(f => f.name)).toEqual(
+      expect.arrayContaining(['claim_coach_request', 'record_coach_usage', 'delete_user_account']))
+    expect(serverOnlyTables(sql)).toContain('coach_global_spend')
+    expect(definerViolations(sql)).toEqual([])
+  })
+
+  it('flags the coach functions as they stood before they became server-only', () => {
+    const before = read(files.filter(f => f < '20261226'))
+    expect(definerViolations(before).map(v => v.split(':')[0])).toEqual(['claim_coach_request', 'record_coach_usage'])
+  })
+
+  it('flags a revoke that names only public', () => {
+    const sql = `create function peek(p uuid) returns void language sql security definer as $$ select 1 $$;
+      revoke all on function peek(uuid) from public;`
+    expect(definerViolations(sql)).toHaveLength(1)
+    expect(definerViolations(sql.replace('from public', 'from public, anon, authenticated'))).toEqual([])
+  })
+
+  it('the RLS re-assertion names every table that existed when it was written', () => {
+    const file = files.find(f => f.endsWith('_reassert_row_level_security.sql'))!
+    const listed = /foreach t in array array\[([\s\S]*?)\]/.exec(read([file]))![1].match(/\w+/g)!
+    expect([...listed].sort()).toEqual(createdTables(read(files.filter(f => f < file))).sort())
+  })
+})
+
 // ── Invariant: account deletion covers every user-scoped table (LIFT-1225) ──
 // Guard: deleteAccount()'s table list was written on 2026-04-05 against the
 // seven tables that existed then. The AI-Coach migration (2026-06-27) added
