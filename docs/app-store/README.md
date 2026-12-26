@@ -11,14 +11,25 @@ under #216 are live.
 | 2 | Native project committed: icon, launch screen, privacy manifest, iPhone-only, export-compliance key, version stamping | done | #1429 | `ios/`, `scripts/configure-ios.mjs` |
 | 3 | Password reset in the app; native sign-in without Google | done | #1431 | `src/views/AuthScreen.vue`, `useAuth` |
 | 4 | Privacy Policy + Terms at public URLs | done | #1432 | `/legal/privacy.html`, `/legal/terms.html` (source: `src/lib/legalCopy.ts`) |
-| 5 | Supabase "Reset Password" email template includes `{{ .Token }}` | Aaron | pending | Supabase → Authentication → Email Templates |
-| 6 | App Store Connect record: name, category, privacy URL, App Privacy answers | Aaron | pending | [listing.md](listing.md), [app-privacy.md](app-privacy.md) |
-| 7 | Screenshots (6.9-inch) | Aaron | pending | [listing.md → Screenshots](listing.md#screenshots) |
-| 8 | Archive + upload; TestFlight internal, then external with a public link | Aaron (runbook here) | pending | [testflight.md](testflight.md) |
-| 9 | Review checklist + submit | Aaron | pending | [review-checklist.md](review-checklist.md) |
+| 5 | Custom SMTP configured in Supabase, so sign-up confirmation and reset emails reach people outside the project team | Aaron | check | [Before anyone else uses it](#before-anyone-else-uses-it) |
+| 6 | Supabase "Reset Password" email template includes `{{ .Token }}` | Aaron | pending | Supabase → Authentication → Email Templates |
+| 7 | App Store Connect record: name, category, URLs, App Privacy answers, age rating, medical-device and EU trader declarations | Aaron | pending | [listing.md](listing.md), [app-privacy.md](app-privacy.md) |
+| 8 | Screenshots | Aaron | pending | [listing.md → Screenshots](listing.md#screenshots) |
+| 9 | Archive + upload with Xcode 26 or later; TestFlight internal, then external with a public link | Aaron (runbook here) | pending | [testflight.md](testflight.md) |
+| 10 | Review checklist + submit | Aaron | pending | [review-checklist.md](review-checklist.md) |
 
 Not required for v1, tracked separately: native Google sign-in (#1426) and Sign in with
 Apple (#542) ship together; Apple Health edits/deletions (#1422); HealthKit read (#543).
+
+## Before anyone else uses it
+
+This applies to the web app as much as the App Store build. Supabase's built-in email
+sender [only delivers to addresses on the project's own team, a couple of messages an hour](https://supabase.com/docs/guides/auth/auth-smtp).
+Until custom SMTP is set (Supabase → Authentication → Emails → SMTP Settings), a friend who
+signs up with email never gets the confirmation, and nobody outside the team can reset a
+password. The setting is not in this repo, so check it by hand: sign up with an address
+that is not on the Supabase team and wait for the email. Google sign-in on the web and
+"Continue without an account" do not depend on it.
 
 ## Things that are the same everywhere (do not retype)
 
@@ -26,8 +37,9 @@ Apple (#542) ship together; Apple Health edits/deletions (#1422); HealthKit read
 - Production site: `https://spa-rho-sandy.vercel.app` (CLAUDE.md is the source; never guess it).
 - Privacy policy URL: `https://spa-rho-sandy.vercel.app/legal/privacy.html`.
 - Terms URL: `https://spa-rho-sandy.vercel.app/legal/terms.html`.
-- Support URL: `https://github.com/aschung212/Lift/issues` (or the site).
-- Contact email: `aaronschung@gmail.com` (the address the privacy policy names).
+- Support URL: `https://spa-rho-sandy.vercel.app/legal/support.html` (source: `SUPPORT_PAGE` in `src/lib/legalCopy.ts`).
+  GitHub Issues needs an account, and guideline 1.5 asks for an easy way to make contact.
+- Contact email: `aschung212@gmail.com` (the address the privacy policy names).
 - Version: `MARKETING_VERSION` comes from `package.json` (`1.0.0`); the build number is the
   commit count and is stamped by `npm run cap:build`. Bump `package.json` for a new store
   version; archive from `master`.

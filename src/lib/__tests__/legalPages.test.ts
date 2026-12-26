@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import legalPagesPlugin, { renderLegalPage, LEGAL_PAGE_PATHS } from '../../../vite-plugin-legal-pages'
-import { LEGAL_DOCUMENTS, LEGAL_UPDATED, LEGAL_CONTACT_EMAIL, PRIVACY_POLICY } from '../legalCopy'
+import legalPagesPlugin, { renderLegalPage, renderSupportPage, LEGAL_PAGE_PATHS } from '../../../vite-plugin-legal-pages'
+import { LEGAL_DOCUMENTS, LEGAL_UPDATED, LEGAL_CONTACT_EMAIL, PRIVACY_POLICY, SUPPORT_PAGE } from '../legalCopy'
 
 /**
  * #537: the public Privacy Policy / Terms pages App Store Connect points at
@@ -38,6 +38,16 @@ describe('renderLegalPage (#537)', () => {
     expect(renderLegalPage('privacy')).toContain(`href="/${LEGAL_DOCUMENTS.terms.path}"`)
     expect(renderLegalPage('terms')).toContain(`href="/${LEGAL_DOCUMENTS.privacy.path}"`)
     expect(renderLegalPage('privacy')).toContain('href="/"')
+  })
+})
+
+describe('renderSupportPage (App Review 1.5)', () => {
+  it('gives a contact address and carries every answer, with no revision date', () => {
+    const html = renderSupportPage()
+    expect(html).toContain(LEGAL_CONTACT_EMAIL)
+    for (const { term } of SUPPORT_PAGE.sections.flatMap(s => s.items ?? [])) expect(html).toContain(term)
+    expect(html).not.toContain('Last updated')
+    expect(html).toContain(`href="/${LEGAL_DOCUMENTS.privacy.path}"`)
   })
 })
 
@@ -86,12 +96,12 @@ describe('the Privacy Policy says what the app actually does', () => {
 })
 
 describe('legalPagesPlugin', () => {
-  it('emits both pages at the paths the policy URL and the SPA-fallback exclusion assume', () => {
+  it('emits every page at the paths the policy URL and the SPA-fallback exclusion assume', () => {
     const emitted: Array<{ fileName: string; source: string }> = []
     const plugin = legalPagesPlugin()
     const generateBundle = plugin.generateBundle as unknown as (this: { emitFile: (f: { type: string; fileName: string; source: string }) => void }) => void
     generateBundle.call({ emitFile: (f) => emitted.push({ fileName: f.fileName, source: f.source }) })
-    expect(emitted.map(e => e.fileName).sort()).toEqual(['legal/privacy.html', 'legal/terms.html'])
+    expect(emitted.map(e => e.fileName).sort()).toEqual(['legal/privacy.html', 'legal/support.html', 'legal/terms.html'])
     expect(LEGAL_PAGE_PATHS.privacy).toBe('legal/privacy.html')
     expect(emitted.find(e => e.fileName === 'legal/privacy.html')!.source).toContain('Privacy Policy')
     expect(plugin.apply).toBe('build')
