@@ -291,6 +291,8 @@ Push to GitHub, connect to [Vercel](https://vercel.com), and add `VITE_SUPABASE_
 
 Production is **not** deployed by Vercel's git integration: `vercel.json` sets `git.deploymentEnabled: { master: false }`, and CI's `deploy-production` job builds and deploys after `migrate-db` has applied the schema, so new code never reaches users ahead of the column it reads. PR branches still get git-integration previews as usual. That job needs three repository secrets — `VERCEL_TOKEN` (create at <https://vercel.com/account/tokens>) plus `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` (the `orgId`/`projectId` in `.vercel/project.json` after running `vercel link`). Without them nothing reaches production, so the job fails fast and says exactly that.
 
+Supabase pauses a Free Plan project after about a week of low activity, which takes sign-in, sync and deploys down until it is resumed from the [dashboard](https://supabase.com/dashboard). The `Supabase keep-alive` workflow reads one table four times a day to prevent that, and posts to Slack if production doesn't answer.
+
 ### Native iOS build (Capacitor)
 
 The PWA is wrapped with [Capacitor 8](https://capacitorjs.com) for the App Store. The
