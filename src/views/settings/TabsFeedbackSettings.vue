@@ -1,20 +1,18 @@
 <template>
   <div>
     <div class="settingsGroup">
-      <div class="settingsHeader">Visible tabs</div>
-      <div
-        v-for="tab in TAB_DEFS"
-        :key="tab.id"
-        class="settingsRow"
-      >
-        <span :id="'settings-feature-' + tab.id + '-label'" class="settingsLabel">{{ tab.label }}</span>
+      <div class="settingsHeader">Tabs</div>
+      <div class="settingsRow">
+        <div class="settingsLabelGroup">
+          <span id="settings-feature-weight-label" class="settingsLabel">Weight tab</span>
+          <span class="settingsHint">Turning it off keeps your weigh-ins</span>
+        </div>
         <button
-          :class="['glassToggle', { on: prefs.features[tab.id] }]"
-          @click="toggleFeature(tab.id)"
-          :disabled="prefs.features[tab.id] && prefs.enabledCount <= 1"
+          :class="['glassToggle', { on: prefs.features.weight }]"
+          @click="toggleWeightTab"
           role="switch"
-          :aria-checked="prefs.features[tab.id]"
-          :aria-labelledby="'settings-feature-' + tab.id + '-label'"
+          :aria-checked="prefs.features.weight"
+          aria-labelledby="settings-feature-weight-label"
         >
           <span class="glassToggleThumb"></span>
         </button>
@@ -34,6 +32,21 @@
           role="switch"
           :aria-checked="prefs.experience.haptics"
           aria-labelledby="settings-haptics-label"
+        >
+          <span class="glassToggleThumb"></span>
+        </button>
+      </div>
+      <div class="settingsRow">
+        <div class="settingsLabelGroup">
+          <span id="settings-sounds-label" class="settingsLabel">Sounds</span>
+          <span class="settingsHint">Saves, PRs, finished workouts</span>
+        </div>
+        <button
+          :class="['glassToggle', { on: prefs.experience.sounds }]"
+          @click="toggleExperience('sounds')"
+          role="switch"
+          :aria-checked="prefs.experience.sounds"
+          aria-labelledby="settings-sounds-label"
         >
           <span class="glassToggleThumb"></span>
         </button>
@@ -66,15 +79,9 @@ const prefs = usePreferencesStore()
 const { logEvent } = useAnalytics()
 const { toggleExperience } = useExperienceToggle()
 
-function toggleFeature(featureId: string) {
-  prefs.toggleFeature(featureId)
-  logEvent('feature_toggle', { feature: featureId, enabled: prefs.features[featureId] })
+// Workouts and Calendar are the app, so only the Weight tab can be hidden.
+function toggleWeightTab() {
+  prefs.toggleFeature('weight')
+  logEvent('feature_toggle', { feature: 'weight', enabled: prefs.features.weight })
 }
-
-// ── Tab definitions (for feature toggles) ──────────────────────
-const TAB_DEFS = [
-  { id: 'workouts', label: 'Workouts' },
-  { id: 'calendar', label: 'Calendar' },
-  { id: 'weight', label: 'Weight' },
-]
 </script>

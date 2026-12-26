@@ -1,5 +1,5 @@
 import { computed, watch, type Ref, type ComputedRef } from 'vue'
-import { loadThemeCSS, preloadThemeCSS } from '../lib/themeLoader'
+import { loadThemeCSS } from '../lib/themeLoader'
 import { usePreferencesStore } from '../stores/preferences'
 import {
   THEMES, THEME_PREVIEWS, THEME_META_COLORS,
@@ -15,23 +15,12 @@ export type { WeightUnit } from '../lib/themes'
 /** Whether we're running in a browser (not SSR / Node test without JSDOM). */
 const isBrowser = typeof document !== 'undefined'
 
-/** Track whether we're in a preview (non-persisted) state */
-let previewing = false
-
 function applyTheme(id: ThemeId): void {
   if (!isBrowser) return
   document.documentElement.setAttribute('data-theme', id)
   loadThemeCSS(id)
   updateMetaColor()
   localStorage.setItem('app-theme', id)
-}
-
-/** Apply theme visually without persisting to localStorage. */
-function applyPreview(id: ThemeId): void {
-  if (!isBrowser) return
-  document.documentElement.setAttribute('data-theme', id)
-  loadThemeCSS(id)
-  updateMetaColor()
 }
 
 function getSystemMode(): 'dark' | 'light' {
@@ -129,7 +118,7 @@ export function connectThemeStore(): void {
   // single source of truth.
   applyTheme(prefs.theme)
   applyMode(prefs.colorMode)
-  watch(() => prefs.theme, (id) => { if (!previewing) applyTheme(id) })
+  watch(() => prefs.theme, (id) => applyTheme(id))
   watch(() => prefs.colorMode, (mode) => applyMode(mode))
 
   // Re-resolve auto mode on OS scheme change (moved here from initTheme so it can
@@ -139,55 +128,12 @@ export function connectThemeStore(): void {
   })
 }
 
-/**
- * Progression store accessor — set lazily after Pinia is initialized.
- * Uses a getter function so it always reads current Pinia state.
- */
-let _getProgressionStore: (() => { progressionEnabled: boolean; starterConfirmed: boolean; unlockedThemes: { id: ThemeId }[] }) | null = null
-
-/** Connect the progression store. Call once after Pinia is ready. */
-export function connectProgressionStore(getter: () => { progressionEnabled: boolean; starterConfirmed: boolean; unlockedThemes: { id: ThemeId }[] }): void {
-  _getProgressionStore = getter
-}
-
-/** Themes available without progression enabled */
-const FREE_THEMES: ThemeId[] = ['pearl']
-
-/** Starter themes available during trial period */
-const STARTER_THEME_IDS: ThemeId[] = ['fire', 'water', 'luck']
-
-/**
- * Check if a theme is unlocked.
- * Without progression: Pearl + any previously unlocked themes.
- * With progression (trial): Pearl + all starters.
- * With progression (confirmed): based on XP unlocks.
- */
-function isThemeUnlocked(id: ThemeId): boolean {
-  if (!_getProgressionStore) return FREE_THEMES.includes(id)
-
-  const store = _getProgressionStore()
-
-  if (!store.progressionEnabled) {
-    return FREE_THEMES.includes(id) || store.unlockedThemes.some(t => t.id === id)
-  }
-
-  // Trial period: all starters unlocked until confirmed
-  if (!store.starterConfirmed && STARTER_THEME_IDS.includes(id)) return true
-
-  return store.unlockedThemes.some(t => t.id === id)
-}
-
 export interface UseThemeReturn {
   currentTheme: Ref<ThemeId>
   THEMES: typeof THEMES
   THEME_PREVIEWS: typeof THEME_PREVIEWS
   colorMode: Ref<ColorMode>
   resolvedMode: ComputedRef<'dark' | 'light'>
-  selectTheme: (id: ThemeId) => boolean
-  previewTheme: (id: ThemeId) => void
-  revertPreview: () => void
-  isThemeUnlocked: (id: ThemeId) => boolean
-  preloadThemeCSS: typeof preloadThemeCSS
 }
 
 export function useTheme(): UseThemeReturn {
@@ -212,35 +158,8 @@ export function useTheme(): UseThemeReturn {
     colorMode.value === 'auto' ? getSystemMode() : colorMode.value
   )
 
-  /**
-   * Select a theme — persists only if unlocked.
-   * Returns true if the theme was applied and persisted.
-   */
-  function selectTheme(id: ThemeId): boolean {
-    if (!isThemeUnlocked(id)) return false
-    currentTheme.value = id
-    return true
-  }
-
-  /**
-   * Preview a locked theme — applies visually but doesn't persist.
-   * Call revertPreview() to restore the real theme.
-   */
-  function previewTheme(id: ThemeId): void {
-    previewing = true
-    applyPreview(id)
-  }
-
-  /** Revert to the persisted theme after previewing. */
-  function revertPreview(): void {
-    if (!previewing) return
-    previewing = false
-    applyPreview(currentTheme.value)
-  }
-
   return {
     // Theme selection + color mode
     currentTheme, THEMES, THEME_PREVIEWS, colorMode, resolvedMode,
-    selectTheme, previewTheme, revertPreview, isThemeUnlocked, preloadThemeCSS,
   }
 }

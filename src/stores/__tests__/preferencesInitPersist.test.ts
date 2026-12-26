@@ -63,7 +63,7 @@ import { syncQueue } from '../../lib/syncQueue'
 
 /** A complete remote row — `features` is the gate init() checks before adopting. */
 const REMOTE_ROW = {
-  features: { workouts: true, calendar: false, weight: true },
+  features: { workouts: true, calendar: true, weight: false },
   theme: 'water',
   colorMode: 'light',
   weightUnit: 'kg',
@@ -74,7 +74,6 @@ const REMOTE_ROW = {
   // fixture used to carry now sanitizes to `'default'` on adopt and would
   // assert the wrong round trip. Keep fixtures on values the app can render —
   // corrupt input has its own suite (preferencesAppearanceSanitizing).
-  appIcon: 'water',
   gyms: ['Remote Gym'],
   intensityPresets: [60, 80],
   prBaselineDate: '2026-01-15',
@@ -112,7 +111,6 @@ describe('LIFT-1243 preferences init() persists through the single write path', 
       // Fields the remote row omits still come from state, at their defaults.
       weightGoal: expect.any(Object),
       experience: expect.any(Object),
-      filters: expect.any(Object),
       coachProfile: expect.any(Object),
       // #1272 — a remote row written before the strength-baseline mode existed
       // must adopt the defaults, not drop the keys: a blob missing them would
@@ -209,7 +207,6 @@ describe('LIFT-1243 preferences init() persists through the single write path', 
       // `features` is also init()'s adoption gate, and a string passes it.
       features: 'abc',
       experience: { prCelebrations: 'false' },
-      filters: { warmupThreshold: '0.75' },
       theme: 'water',
     }
 
@@ -218,15 +215,12 @@ describe('LIFT-1243 preferences init() persists through the single write path', 
 
     // 1. It does not reach state.
     expect(store.features).toEqual({ workouts: true, calendar: true, weight: true })
-    expect(store.enabledCount).toBe(3)
     expect(store.experience.prCelebrations).toBe(true)
-    expect(store.filters.warmupThreshold).toBe(0.75)
     // The rest of the row is still adopted — the guard rejects fields, not rows.
     expect(store.theme).toBe('water')
 
     // 2. It does not reach this device's localStorage.
     expect(storedBlob().features).toEqual({ workouts: true, calendar: true, weight: true })
-    expect(storedBlob().filters).toEqual({ warmupThreshold: 0.75 })
 
     // 3. And it is not written back to the server on the next real change,
     //    which is the hop that would have spread it to every other device.
@@ -238,7 +232,6 @@ describe('LIFT-1243 preferences init() persists through the single write path', 
         row: expect.objectContaining({
           preferences: expect.objectContaining({
             features: { workouts: true, calendar: true, weight: true },
-            filters: { warmupThreshold: 0.75 },
           }),
         }),
       }),

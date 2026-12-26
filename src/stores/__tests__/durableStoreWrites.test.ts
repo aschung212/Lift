@@ -4,7 +4,7 @@
  * The durable write journal (LIFT-706) only engages when a caller passes a
  * `SyncDescriptor`; descriptor-less callers silently keep the legacy
  * in-memory-only behavior. For a long time only `workout.ts` passed one, so a
- * bodyweight entry / XP credit / settings change made offline was lost outright
+ * bodyweight entry / weekly goal change / settings change made offline was lost outright
  * if the app closed before the 1s flush — and, after LIFT-1229, had no durable
  * record to retain when its retries were exhausted either. Unlike sets, none of
  * these three tables has a reconciliation pass to recover the write later.
@@ -180,6 +180,7 @@ describe('durable journal coverage for bodyweight / preferences / progression (L
     store.addEntry(182.4, '2026-08-27')
 
     // Journaled the instant the user acted — before any flush attempt.
+    await Promise.resolve()
     expect(journaledDescriptors()).toEqual([{ table: 'bodyweight_entries', op: 'upsert' }])
 
     await exhaustRetriesOffline()
@@ -204,6 +205,7 @@ describe('durable journal coverage for bodyweight / preferences / progression (L
     fakeSupabase.reset()
 
     store.deleteEntry(id)
+    await Promise.resolve()
     expect(journaledDescriptors()).toEqual([{ table: 'bodyweight_entries', op: 'update' }])
 
     await exhaustRetriesOffline()
@@ -221,6 +223,7 @@ describe('durable journal coverage for bodyweight / preferences / progression (L
     store.weightUnit = 'kg'
     store._persist()
 
+    await Promise.resolve()
     expect(journaledDescriptors()).toEqual([{ table: 'user_preferences', op: 'upsert' }])
 
     await exhaustRetriesOffline()
@@ -235,11 +238,12 @@ describe('durable journal coverage for bodyweight / preferences / progression (L
     expect(upserts[0].options).toEqual({ onConflict: 'user_id' })
   })
 
-  it('recovers an XP credit made while offline on the next launch', async () => {
+  it('recovers a weekly goal change made while offline on the next launch', async () => {
     const store = useProgressionStore()
     signedInHavingReadRow(store)
-    store.creditSetXP('s1', 50)
+    store.setInitialWeeklyTarget(5)
 
+    await Promise.resolve()
     expect(journaledDescriptors()).toEqual([{ table: 'user_progression', op: 'upsert' }])
 
     await exhaustRetriesOffline()
@@ -247,7 +251,7 @@ describe('durable journal coverage for bodyweight / preferences / progression (L
 
     const upserts = fakeSupabase.calls.filter(c => c.table === 'user_progression')
     expect(upserts).toHaveLength(1)
-    expect(upserts[0].data).toMatchObject({ user_id: 'u1', total_xp: 50 })
+    expect(upserts[0].data).toMatchObject({ user_id: 'u1', weekly_target: 5 })
   })
 
   // LIFT-1321: the three tests above only prove recovery because "offline" is
@@ -276,6 +280,7 @@ describe('durable journal coverage for bodyweight / preferences / progression (L
     await vi.advanceTimersByTimeAsync(1000)
 
     expect(syncStatus.value).not.toBe('synced')
+    await Promise.resolve()
     expect(journaledDescriptors()).toEqual([{ table: 'user_preferences', op: 'upsert' }])
   })
 
@@ -325,17 +330,17 @@ describe('durable journal coverage for bodyweight / preferences / progression (L
     expect(upserts[0].data).toMatchObject({ user_id: 'u1', weight: 182.4 })
   })
 
-  it('recovers an XP credit on reconnect', async () => {
+  it('recovers a weekly goal change on reconnect', async () => {
     const store = useProgressionStore()
     signedInHavingReadRow(store)
-    store.creditSetXP('s1', 50)
+    store.setInitialWeeklyTarget(5)
 
     await exhaustRetriesOffline()
     await reconnectAndReplay()
 
     const upserts = fakeSupabase.calls.filter(c => c.table === 'user_progression')
     expect(upserts).toHaveLength(1)
-    expect(upserts[0].data).toMatchObject({ user_id: 'u1', total_xp: 50 })
+    expect(upserts[0].data).toMatchObject({ user_id: 'u1', weekly_target: 5 })
   })
 
   it('clearing the sample entries enqueues and journals nothing (LIFT-1527)', async () => {

@@ -7,10 +7,10 @@
  * composable encodes that policy and is the single gate in front of the native
  * StoreKit call:
  *
- *   - prompt only at high-satisfaction moments (a new PR, a theme unlock, or a
- *     workout-count milestone)
+ *   - prompt only at high-satisfaction moments (a new PR, or a workout-count
+ *     milestone)
  *   - at most 3 prompts per rolling 365 days
- *   - at least 14 days between prompts, so two unlocks in one session can't
+ *   - at least 14 days between prompts, so two PRs in one session can't
  *     double-prompt
  *   - never on web (no review API exists) — `requestNativeReview` no-ops there
  *
@@ -23,7 +23,7 @@ import { isNative } from '../lib/platform'
 import { logError } from '../lib/logger'
 
 /** The satisfaction moments at which a review may be requested. */
-export type ReviewMoment = 'pr' | 'theme_unlock' | 'workout_milestone'
+export type ReviewMoment = 'pr' | 'workout_milestone'
 
 const STORAGE_KEY = 'app-review-history'
 const MAX_PROMPTS_PER_YEAR = 3

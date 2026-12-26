@@ -38,10 +38,6 @@ vi.mock('../../../composables/useModal', () => ({
   useModal: () => ({ open: vi.fn(), close: vi.fn() }),
 }))
 
-vi.mock('../../../composables/useSupporter', () => ({
-  useSupporter: () => ({ isSupporter: ref(false) }),
-}))
-
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function makeSummary(overrides: Partial<SessionSummary> = {}): SessionSummary {
@@ -59,7 +55,6 @@ function makeSummary(overrides: Partial<SessionSummary> = {}): SessionSummary {
     weekVolume: [0, 0, 12000, 0, 0, 0, 0],
     priorWeekVolume: 10000,
     streak: 3,
-    progress: null,
     unitLabel: 'lbs',
     ...overrides,
   }
@@ -138,14 +133,14 @@ describe('SharePickerSheet share-funnel analytics (#712)', () => {
     // the user's pick back to the first thumbnail. The watch is keyed on the
     // card ids for exactly this.
     const total = wrapper.findAll('.spThumb').length
-    expect(total).toBeGreaterThan(2)
-    await wrapper.findAll('.spThumb')[2].trigger('click')
-    expect(wrapper.get('.spCount').text()).toBe(`3 / ${total}`)
+    expect(total).toBeGreaterThan(1)
+    await wrapper.findAll('.spThumb')[1].trigger('click')
+    expect(wrapper.get('.spCount').text()).toBe(`2 / ${total}`)
 
     await wrapper.setProps({ subject: { kind: 'session', summary: makeSummary() } })
     await flushPromises()
 
-    expect(wrapper.get('.spCount').text()).toBe(`3 / ${total}`)
+    expect(wrapper.get('.spCount').text()).toBe(`2 / ${total}`)
   })
 })
 

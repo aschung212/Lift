@@ -19,8 +19,7 @@ vi.mock('../../lib/syncQueue', () => ({
 }))
 
 // Module no longer runs side effects at import — safe to import directly.
-import { useTheme, initTheme, THEMES, THEME_PREVIEWS, connectProgressionStore, connectThemeStore } from '../useTheme'
-import { useProgressionStore } from '../../stores/progression'
+import { useTheme, initTheme, THEMES, THEME_PREVIEWS, connectThemeStore } from '../useTheme'
 import { usePreferencesStore } from '../../stores/preferences'
 
 describe('useTheme', () => {
@@ -200,111 +199,6 @@ describe('useTheme', () => {
       expect(surface.restTimerEnabled).toBeUndefined()
       expect(surface.restTimerAutoStart).toBeUndefined()
       expect(surface.setRestTimerEnabled).toBeUndefined()
-    })
-  })
-
-  describe('theme lock/unlock', () => {
-    beforeEach(() => {
-      setActivePinia(createPinia())
-      connectProgressionStore(() => useProgressionStore())
-    })
-
-    it('only Pearl unlocked when progression is not enabled', () => {
-      expect(theme.isThemeUnlocked('pearl')).toBe(true)
-      expect(theme.isThemeUnlocked('fire')).toBe(false)
-      expect(theme.isThemeUnlocked('eternal')).toBe(false)
-    })
-
-    it('choosing a starter activates progression with trial period', () => {
-      const store = useProgressionStore()
-      store.setStarterTheme('fire')
-      expect(store.progressionEnabled).toBe(true)
-      expect(theme.isThemeUnlocked('pearl')).toBe(true)
-      // Trial period: all starters unlocked
-      expect(theme.isThemeUnlocked('fire')).toBe(true)
-      expect(theme.isThemeUnlocked('water')).toBe(true)
-      expect(theme.isThemeUnlocked('luck')).toBe(true)
-      // Non-starters still locked
-      expect(theme.isThemeUnlocked('eternal')).toBe(false)
-    })
-
-    it('pearl is always unlocked when progression is enabled', () => {
-      const store = useProgressionStore()
-      store.progressionEnabled = true
-      store.unlockedThemes = [{ id: 'pearl', unlockedAt: '2026-01-01' }]
-      expect(theme.isThemeUnlocked('pearl')).toBe(true)
-    })
-
-    it('locked theme returns false when starter is confirmed', () => {
-      const store = useProgressionStore()
-      store.progressionEnabled = true
-      store.starterConfirmed = true
-      store.unlockedThemes = [{ id: 'pearl', unlockedAt: '2026-01-01' }, { id: 'fire', unlockedAt: '2026-01-01' }]
-      expect(theme.isThemeUnlocked('fire')).toBe(true)
-      expect(theme.isThemeUnlocked('water')).toBe(false) // no longer in trial
-      expect(theme.isThemeUnlocked('eternal')).toBe(false)
-    })
-
-    it('previously unlocked themes stay available when progression is disabled', () => {
-      const store = useProgressionStore()
-      store.progressionEnabled = false
-      store.unlockedThemes = [{ id: 'pearl', unlockedAt: '2026-01-01' }, { id: 'fire', unlockedAt: '2026-01-01' }]
-
-      expect(theme.isThemeUnlocked('pearl')).toBe(true)
-      expect(theme.isThemeUnlocked('fire')).toBe(true)
-      expect(theme.isThemeUnlocked('eternal')).toBe(false)
-    })
-
-    it('selectTheme persists an unlocked theme', () => {
-      const store = useProgressionStore()
-      store.progressionEnabled = true
-      store.unlockedThemes = [{ id: 'pearl', unlockedAt: '2026-01-01' }, { id: 'fire', unlockedAt: '2026-01-01' }]
-
-      const result = theme.selectTheme('fire')
-      expect(result).toBe(true)
-      expect(theme.currentTheme.value).toBe('fire')
-    })
-
-    it('selectTheme rejects a locked theme', () => {
-      const store = useProgressionStore()
-      store.progressionEnabled = true
-      store.unlockedThemes = [{ id: 'pearl', unlockedAt: '2026-01-01' }]
-
-      const prev = theme.currentTheme.value
-      const result = theme.selectTheme('eternal')
-      expect(result).toBe(false)
-      expect(theme.currentTheme.value).toBe(prev)
-    })
-
-    it('previewTheme applies CSS without persisting', async () => {
-      theme.currentTheme.value = 'pearl'
-      await nextTick()
-      localStorageMock.setItem.mockClear()
-
-      theme.previewTheme('fire')
-      expect(document.documentElement.getAttribute('data-theme')).toBe('fire')
-      // Should NOT have persisted 'fire' to localStorage after the preview
-      const themeCalls = localStorageMock.setItem.mock.calls.filter(
-        (c: unknown[]) => c[0] === 'app-theme'
-      )
-      expect(themeCalls.every((c: unknown[]) => c[1] !== 'fire')).toBe(true)
-    })
-
-    it('revertPreview restores the persisted theme', async () => {
-      theme.currentTheme.value = 'pearl'
-      await nextTick()
-
-      theme.previewTheme('fire')
-      expect(document.documentElement.getAttribute('data-theme')).toBe('fire')
-
-      theme.revertPreview()
-      expect(document.documentElement.getAttribute('data-theme')).toBe('pearl')
-    })
-
-    it('revertPreview is a no-op when not previewing', () => {
-      theme.currentTheme.value = 'pearl'
-      theme.revertPreview() // should not throw or change anything
-      expect(theme.currentTheme.value).toBe('pearl')
     })
   })
 })

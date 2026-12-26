@@ -158,21 +158,16 @@ describe('capacitor.config.ts iOS build scheme (#1442)', () => {
   })
 
   it('keeps the WebView origin at capacitor://localhost — server.iosScheme decides it, ios.scheme never did', async () => {
-    // The origin is a DIFFERENT option, and it is load-bearing in three places:
+    // The origin is a DIFFERENT option, and it is load-bearing in two places:
     // #1425's dev-surface gate (a hostname test is true under
-    // `capacitor://localhost`, which is why dev tools ship behind build mode),
-    // #1430's password reset (a PKCE link can never complete in this origin),
-    // and the CORS allow-list the native build has to pass. Leaving
-    // `server.iosScheme` unset is what makes all three true.
+    // `capacitor://localhost`, which is why dev tools ship behind build mode)
+    // and #1430's password reset (a PKCE link can never complete in this
+    // origin). Leaving `server.iosScheme` unset is what makes both true.
     const config = await loadConfig()
     expect(config.server?.iosScheme).toBeUndefined()
 
     const nativeOrigin = `${documentedDefault(declarations, 'server', 'iosScheme')}://localhost`
     expect(nativeOrigin).toBe('capacitor://localhost')
-    // The allow-list is hardcoded (it is a server function's CORS gate, not
-    // something that can read this config), so a Capacitor upgrade that moved
-    // the default origin has to be reconciled with it here.
-    expect(readFileSync(resolve(ROOT, 'api/coach.ts'), 'utf-8')).toContain(`'${nativeOrigin}'`)
   })
 })
 

@@ -164,6 +164,12 @@ describe('PWA manifest regression tests', () => {
       expect(viteConfig).toContain("'og-preview.html'")
     })
 
+    it('keeps icon-512.png out by both routes into the precache (#1114)', () => {
+      expect(viteConfig).toMatch(/globIgnores: \[[\s\S]*?'icon-512\.png'[\s\S]*?\]/)
+      // On by default, and it adds every manifest icon whatever the globs say.
+      expect(viteConfig).toContain('includeManifestIcons: false')
+    })
+
     it('has globIgnores array in workbox config', () => {
       expect(viteConfig).toContain('globIgnores:')
     })

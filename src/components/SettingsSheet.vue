@@ -1,7 +1,6 @@
 <template>
   <Teleport to="body">
-    <!-- Escape is stopped here so App.vue's global Escape shortcut (which closes
-         the whole sheet) can't also run: inside a page it means "back". -->
+    <!-- Escape means "back" inside a page and "close" on the root. -->
     <div v-if="modelValue" class="settingsOverlay" @click.self="closeSettings" @keydown.escape.stop="onEscape">
       <div class="settingsSheet" :ref="onSettingsSheetMounted" :style="settingsSwipe.dragStyle()" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div class="sheetDragHandle" ref="settingsHandleEl" aria-hidden="true"><span class="sheetDragPill"></span></div>
@@ -116,7 +115,7 @@
               ><path d="M6 9H4a2 2 0 0 1-2-2V5h4M18 9h2a2 2 0 0 0 2-2V5h-4"/><path d="M6 3h12v7a6 6 0 0 1-12 0z"/><path d="M12 16v5M8 21h8"/></SettingsNavRow>
               <SettingsNavRow
                 label="Logging"
-                value="Warmups, presets"
+                value="Screen, intensity presets"
                 data-settings-page="logging"
                 @click="openPage('logging')"
               ><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></SettingsNavRow>
@@ -126,13 +125,13 @@
               <div class="settingsHeader">App</div>
               <SettingsNavRow
                 label="Tabs &amp; Feedback"
-                value="Haptics, celebrations"
+                value="Haptics, sounds"
                 data-settings-page="tabs"
                 @click="openPage('tabs')"
               ><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 15h18M9 15v6M15 15v6"/></SettingsNavRow>
               <SettingsNavRow
                 label="Data &amp; Privacy"
-                value="Export, import, reports"
+                value="Export, import"
                 data-settings-page="data"
                 @click="openPage('data')"
               ><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.7-4 3-9 3s-9-1.3-9-3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"/></SettingsNavRow>
@@ -155,8 +154,8 @@
           </div>
 
           <div v-else :key="page ?? undefined" class="settingsPage">
-            <ThemeSettings v-if="page === 'theme'" @open-progression="openProgression" />
-            <GoalSettings v-else-if="page === 'goals'" :highlight-progression="highlightProgression" />
+            <ThemeSettings v-if="page === 'theme'" />
+            <GoalSettings v-else-if="page === 'goals'" />
             <RecordSettings v-else-if="page === 'records'" @confirm="showConfirm" />
             <LoggingSettings v-else-if="page === 'logging'" />
             <TabsFeedbackSettings v-else-if="page === 'tabs'" />
@@ -218,11 +217,8 @@ import { ref, computed, watch, nextTick, onUnmounted, defineAsyncComponent, type
 import { useTheme } from '../composables/useTheme'
 import { useWeightUnit } from '../composables/useWeightUnit'
 import { useRestTimer } from '../composables/useRestTimer'
-import type { ThemeId } from '../lib/themes'
 import { usePRBaseline } from '../composables/usePRBaseline'
 import { useProgressionStore } from '../stores/progression'
-import { getAppIcon, resolveAppIconId } from '../lib/appIcons'
-import { setNativeAppIcon, isAppIconPluginAvailable } from '../lib/nativeAppIcon'
 import { useAuth } from '../composables/useAuth'
 import { useAnalytics } from '../composables/useAnalytics'
 import { useExperienceToggle } from '../composables/useExperienceToggle'
@@ -253,7 +249,7 @@ const emit = defineEmits<{
   'sign-out': []
 }>()
 
-const { currentTheme, THEMES, colorMode, isThemeUnlocked } = useTheme()
+const { currentTheme, THEMES, colorMode } = useTheme()
 const { restTimerEnabled, restTimerAutoStart } = useRestTimer()
 const { weightUnit } = useWeightUnit()
 const { prBaselineDate, prBaselineAnchor, strengthBaselineMode, recentBaselineWeeks } = usePRBaseline()
@@ -288,7 +284,6 @@ type SettingsPage = 'theme' | 'goals' | 'records' | 'logging' | 'tabs' | 'data' 
 const page = ref<SettingsPage | null>(null)
 const titleEl = ref<HTMLElement | null>(null)
 const scrollBodyEl = ref<HTMLElement | null>(null)
-const highlightProgression = ref(false)
 const hasNavigated = ref(false)
 let rootScrollTop = 0
 
@@ -315,7 +310,6 @@ const pageTitle = computed(() => {
 const currentThemeLabel = computed(() => THEMES.find(t => t.id === currentTheme.value)?.label ?? '')
 
 const goalsValue = computed(() => {
-  if (!progressionStore.progressionEnabled) return ''
   const days = progressionStore.pendingTargetChange ?? progressionStore.weeklyTarget
   return `${days} day${days === 1 ? '' : 's'} a week`
 })
@@ -345,7 +339,6 @@ async function openPage(next: SettingsPage) {
 async function goBack() {
   const from = page.value
   page.value = null
-  highlightProgression.value = false
   await nextTick()
   if (scrollBodyEl.value) scrollBodyEl.value.scrollTop = rootScrollTop
   scrollBodyEl.value
@@ -353,40 +346,11 @@ async function goBack() {
     ?.focus({ preventScroll: true })
 }
 
-/** A locked theme's prompt leads to the switch that unlocks it. */
-function openProgression() {
-  highlightProgression.value = true
-  void openPage('goals')
-}
-
 function onEscape() {
   if (page.value) void goBack()
   else closeSettings()
 }
 
-// ── Native app icon ────────────────────────────────────────────
-const unlockedThemeIds = computed<ThemeId[]>(() =>
-  THEMES.filter(t => isThemeUnlocked(t.id)).map(t => t.id)
-)
-
-// Keep the native OS icon in sync with the stored preference. Runs on mount
-// (immediate) so a preference synced from another device is applied, and on any
-// change — including reverting to the default icon if its theme was re-locked by
-// a progression/prestige reset (resolveAppIconId handles the fallback).
-if (isAppIconPluginAvailable()) {
-  watch(
-    () => [prefs.appIcon, unlockedThemeIds.value.join(',')] as const,
-    () => {
-      const resolved = resolveAppIconId(prefs.appIcon, unlockedThemeIds.value)
-      if (resolved !== prefs.appIcon) {
-        prefs.setAppIcon(resolved) // reverts a now-locked icon; re-triggers this watcher
-        return
-      }
-      void setNativeAppIcon(getAppIcon(resolved).nativeName)
-    },
-    { immediate: true }
-  )
-}
 // ── Swipe-to-dismiss for settings sheet ────────────────────────
 const settingsEl = ref<HTMLElement | null>(null)
 const settingsHandleEl = ref<HTMLElement | null>(null)
@@ -539,7 +503,7 @@ function setMode(mode: 'light' | 'dark' | 'auto') {
 // ── Dev tools (dev server + e2e builds only) ──────────────────────
 // Gated on BUILD MODE, never on hostname (#1425): the bundled Capacitor app is
 // served from capacitor://localhost, so the old localhost/LAN hostname test
-// rendered the XP-seeding / Clear-All-Data group on every native install,
+// rendered the Clear-All-Data group on every native install,
 // App Store build included. `import.meta.env.DEV` folds to false in every `vite build`,
 // the ternary drops the dynamic import, and the group's chunk is never emitted
 // — the LIFT-1123 shape AuthScreen uses for its dev sign-in button, pinned by

@@ -13,8 +13,8 @@
  * when it failed (offline, a 5xx, an expired token), the first settings change
  * upserted the default blob over the account's gyms, coach profile, weight unit,
  * presets and PR baseline, and every other device then adopted it remote-wins;
- * a committed set delete ran `removeSetXP`, whose whole-row upsert replaced the
- * account's XP history, streak history and theme unlocks.
+ * a progression push did the same to the account's weekly goal and streak
+ * history.
  *
  * So the stores hold their push until this module says the row has been read,
  * and replay what was held once it has. The record is persisted per store

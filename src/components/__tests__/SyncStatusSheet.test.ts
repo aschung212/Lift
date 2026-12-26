@@ -196,4 +196,19 @@ describe('SyncStatusSheet', () => {
     const results = await runComponentAxe(w.element)
     expect(results).toHaveNoViolations()
   })
+
+  it('forgets the last retry when it is reopened (#1568)', async () => {
+    syncStatus.value = 'error'
+    const first = mountSheet()
+    await nextTick()
+    const retry = first.findAll('button').find(b => /try again/i.test(b.text()))!
+    await retry.trigger('click')
+    await vi.waitFor(() => expect(first.text()).toContain('All changes synced.'))
+    first.unmount()
+
+    syncStatus.value = 'error'
+    const second = mountSheet()
+    await nextTick()
+    expect(second.text()).not.toContain('All changes synced.')
+  })
 })

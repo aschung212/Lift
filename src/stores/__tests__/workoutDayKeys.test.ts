@@ -14,8 +14,7 @@
  *   1. `workoutDates`, the canonical "days you trained" list behind streaks,
  *      the welcome-back gap and the install prompt.
  *   2. the `sinceDate` cutoff in `_computePRResult` (getExercisePR /
- *      getExercisePRSet), which disagreed with `filterSetsSinceBaseline` in
- *      setScoring.ts about the same question.
+ *      getExercisePRSet).
  *
  * These tests force a non-UTC process timezone because the default CI zone is
  * UTC, where both bugs are invisible — which is exactly why the suite never
@@ -24,7 +23,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { getLocalStorageMock } from '../../__tests__/helpers'
-import { filterSetsSinceBaseline } from '../../lib/setScoring'
 import type { Exercise, WorkoutSet } from '../workout'
 
 const localStorageMock = getLocalStorageMock()
@@ -120,20 +118,5 @@ describe('PR baseline cutoff day bucketing (LIFT-1247)', () => {
 
     expect(store.getExercisePR('ex-1', '2026-06-10')).toBe(315)
     expect(store.getExercisePRSet('ex-1', '2026-06-10')?.id).toBe('s-on')
-  })
-
-  it('agrees with filterSetsSinceBaseline on the same sets and baseline', async () => {
-    setTZ('America/Los_Angeles')
-    const sets = [
-      makeSet('s-stale', '2026-06-10T02:00:00.000Z', 300), // local Jun 9 → excluded
-      makeSet('s-a', '2026-06-10T23:59:09.000Z', 210),
-      makeSet('s-b', '2026-06-14T23:59:44.000Z', 250),
-    ]
-    const store = await storeWith(sets)
-
-    const scored = filterSetsSinceBaseline(sets, '2026-06-10')
-    const scoredBest = Math.max(...scored.map(s => s.estimated1RM))
-    expect(store.getExercisePR('ex-1', '2026-06-10')).toBe(scoredBest)
-    expect(scored.map(s => s.id)).toEqual(['s-a', 's-b'])
   })
 })

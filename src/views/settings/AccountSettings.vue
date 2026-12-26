@@ -85,8 +85,8 @@ const deleteError = ref('')
 // again immediately.
 const deleteActionLabel = computed(() => (isGuest.value ? 'Delete All Data' : 'Delete Account'))
 const deleteActionDesc = computed(() => (isGuest.value
-  ? 'This will permanently erase all your workout data, progression, and settings from this device. This action cannot be undone.'
-  : 'This will permanently delete your account and erase all your workout data, progression, and settings. You will not be able to sign back in. This action cannot be undone.'))
+  ? 'This will permanently erase all your workout data and settings from this device. This action cannot be undone.'
+  : 'This will permanently delete your account and erase all your workout data and settings. You will not be able to sign back in. This action cannot be undone.'))
 
 function showDeleteAccountConfirm() {
   deleteConfirmText.value = ''

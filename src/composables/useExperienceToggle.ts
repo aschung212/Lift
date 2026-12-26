@@ -1,7 +1,7 @@
 import { usePreferencesStore } from '../stores/preferences'
 import { useAnalytics } from './useAnalytics'
 
-export type ExperienceFlag = 'prCelebrations' | 'haptics' | 'screenWakeLock' | 'restTimerNotification'
+export type ExperienceFlag = 'prCelebrations' | 'haptics' | 'sounds' | 'screenWakeLock' | 'restTimerNotification'
 
 /** Flip one experience flag and log it. Its switches span several Settings pages. */
 export function useExperienceToggle(): { toggleExperience: (key: ExperienceFlag) => void } {

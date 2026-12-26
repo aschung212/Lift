@@ -47,37 +47,18 @@ vi.mock('../../composables/useAnalytics', () => ({
 // ── Theme (drives the Appearance section) ──────────────────────────
 const mockCurrentTheme = ref('eternal')
 const mockColorMode = ref<'light' | 'dark' | 'auto'>('dark')
-const mockSelectTheme = vi.fn(() => true)
-const mockPreviewTheme = vi.fn()
-const mockRevertPreview = vi.fn()
-/** Theme ids the mock reports as locked — empty (everything unlocked) unless a
- *  test needs the locked-theme preview overlay. */
-const mockLockedThemes = ref<string[]>([])
-const THEMES = [
-  { id: 'eternal', label: 'Eternal', icon: 'eternal' },
-  { id: 'pearl', label: 'Origin', icon: 'pearl' },
-  { id: 'midnight', label: 'Fortitude', icon: 'midnight' },
-  { id: 'fire', label: 'Intensity', icon: 'fire' },
-  { id: 'water', label: 'Flow', icon: 'water' },
-  { id: 'earth', label: 'Stability', icon: 'earth' },
-  { id: 'luck', label: 'Luck', icon: 'luck' },
-  { id: 'amethyst', label: 'Focus', icon: 'amethyst' },
-  { id: 'air', label: 'Energy', icon: 'air' },
-  { id: 'love', label: 'Love', icon: 'love' },
-]
-vi.mock('../../composables/useTheme', () => ({
-  useTheme: () => ({
-    currentTheme: mockCurrentTheme,
-    THEMES,
-    THEME_PREVIEWS: {},
-    colorMode: mockColorMode,
-    resolvedMode: ref('dark'),
-    selectTheme: mockSelectTheme,
-    previewTheme: mockPreviewTheme,
-    revertPreview: mockRevertPreview,
-    isThemeUnlocked: (id: string) => !mockLockedThemes.value.includes(id),
-  }),
-}))
+vi.mock('../../composables/useTheme', async () => {
+  const { THEMES, THEME_PREVIEWS } = await vi.importActual<typeof import('../../lib/themes')>('../../lib/themes')
+  return {
+    useTheme: () => ({
+      currentTheme: mockCurrentTheme,
+      THEMES,
+      THEME_PREVIEWS,
+      colorMode: mockColorMode,
+      resolvedMode: ref('dark'),
+    }),
+  }
+})
 
 // ── Weight unit (the Units segmented control) ──────────────────────
 const mockWeightUnit = ref<'lbs' | 'kg'>('lbs')
@@ -139,46 +120,16 @@ vi.mock('../../composables/usePRBaseline', () => ({
   }),
 }))
 
-// ── Progression store (kept disabled so the streak/starter machinery
-//    stays out of the way — the exposed surface still has to be present). ─
+// ── Progression store (weekly goal + streak) ───────────────────────
+const mockSetWeeklyTarget = vi.fn()
 const mockProgression = reactive({
-  progressionEnabled: false,
-  showProgression: false,
   streakWeeks: 0,
-  currentMultiplier: 1,
-  totalXP: 0,
-  nextUnlockThreshold: 5000,
-  progressPercent: 0,
-  xpToNextUnlock: 5000,
   weeklyTarget: 3,
   pendingTargetChange: null as number | null,
-  starterConfirmed: true,
-  starterTheme: 'fire',
-  unlockedThemes: [{ id: 'pearl', unlockedAt: '2026-01-01T00:00:00Z' }],
-  xpPerSet: {},
-  epoch: 1,
-  streakHistory: [] as unknown[],
-  bodyweightXPDates: [] as string[],
+  setWeeklyTarget: mockSetWeeklyTarget,
 })
-const mockSetShowProgression = vi.fn()
-const mockSetWeeklyTarget = vi.fn()
 vi.mock('../../stores/progression', () => ({
-  useProgressionStore: () => Object.assign(mockProgression, {
-    setShowProgression: mockSetShowProgression,
-    setWeeklyTarget: mockSetWeeklyTarget,
-    setStarterTheme: vi.fn(),
-    checkUnlocks: vi.fn().mockReturnValue([]),
-    evaluatePendingWeeks: vi.fn(),
-    _persist: vi.fn(),
-    _syncToSupabase: vi.fn(),
-  }),
-  // Inlined (not a top-level const) so the hoisted factory can reference it.
-  UNLOCK_TIERS: [
-    { level: 0, xpRequired: 0, themeId: 'pearl' },
-    { level: 1, xpRequired: 5000, themeId: null },
-    { level: 2, xpRequired: 15000, themeId: 'air' },
-    { level: 8, xpRequired: 1000000, themeId: 'eternal' },
-  ],
+  useProgressionStore: () => mockProgression,
 }))
 
 // ── Preferences store (owns most of the toggles under test) ────────
@@ -188,30 +139,24 @@ const mockSetExperienceFlag = vi.fn((key: string, val: boolean) => {
 const mockToggleFeature = vi.fn((id: string) => {
   ;(mockPrefs.features as Record<string, boolean>)[id] = !(mockPrefs.features as Record<string, boolean>)[id]
 })
-const mockSetWarmupThreshold = vi.fn()
 const mockSetIntensityPresets = vi.fn((v: number[]) => { mockPrefs.intensityPresets = v })
 const mockSetWeightGoalDirection = vi.fn((dir: string) => { mockPrefs.weightGoal.direction = dir })
 const mockPrefs = reactive({
-  experience: { haptics: true, prCelebrations: true, screenWakeLock: true, restTimerNotification: true },
+  experience: { haptics: true, sounds: true, prCelebrations: true, screenWakeLock: true, restTimerNotification: true },
   features: { workouts: true, calendar: true, weight: true } as Record<string, boolean>,
-  enabledCount: 3,
-  filters: { warmupThreshold: 0.75 },
   intensityPresets: [50, 70, 80, 90, 100] as number[],
   gyms: [] as string[],
   weightGoal: { direction: 'maintain', maintainMin: null, maintainMax: null, loseTarget: null, gainTarget: null } as Record<string, unknown>,
   hasAnyGoalValue: false,
   currentTarget: null as number | null,
   prBaselineDate: null as string | null,
-  appIcon: 'default',
   setExperienceFlag: mockSetExperienceFlag,
   toggleFeature: mockToggleFeature,
-  setWarmupThreshold: mockSetWarmupThreshold,
   setIntensityPresets: mockSetIntensityPresets,
   setWeightGoalDirection: mockSetWeightGoalDirection,
   setTargetForDirection: vi.fn(),
   setMaintainRange: vi.fn(),
   clearAllGoalValues: vi.fn(),
-  setAppIcon: vi.fn(),
 })
 vi.mock('../../stores/preferences', () => ({
   usePreferencesStore: () => mockPrefs,
@@ -253,10 +198,7 @@ vi.mock('../../composables/useAuth', () => ({
   useAuth: () => ({ user: mockUser, isGuest: mockIsGuest, deleteAccount: mockDeleteAccount }),
 }))
 
-// ── XP ceremony, app share, gym actions — no-op surfaces ───────────
-vi.mock('../../composables/useXPCeremony', () => ({
-  useXPCeremony: () => ({ celebrateUnlocks: vi.fn() }),
-}))
+// ── App share, gym actions — no-op surfaces ────────────────────────
 const mockShareApp = vi.fn().mockResolvedValue({ kind: 'shared' })
 vi.mock('../../composables/useAppShare', () => ({
   useAppShare: () => ({ shareApp: mockShareApp, isSharing: ref(false), lastError: ref(null) }),
@@ -280,20 +222,11 @@ vi.mock('../../composables/useFocusTrap', () => ({
   useFocusTrap: () => ({ activate: mockTrapActivate, deactivate: vi.fn() }),
 }))
 
-// ── Native/icon/IDB side-effect libs (import-guarded) ──────────────
-// The app-icon picker is gated on the native AppIcon plugin being REGISTERED,
-// not on isNative (#1423): the Swift half does not exist yet, so a picker that
-// rendered on every native build was a dead control. Tests flip this flag.
-const mockAppIconPluginAvailable = { value: false }
-const mockSetNativeAppIcon = vi.fn()
+// ── Native side-effect libs (import-guarded) ──────────────
 const mockPlatform = vi.hoisted(() => ({ native: false }))
 vi.mock('../../lib/platform', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/platform')>()),
   get isNative() { return mockPlatform.native },
-}))
-vi.mock('../../lib/nativeAppIcon', () => ({
-  setNativeAppIcon: (...args: unknown[]) => mockSetNativeAppIcon(...args),
-  isAppIconPluginAvailable: () => mockAppIconPluginAvailable.value,
 }))
 
 // ── Apple Health sync (#1420) — the native-only group ────────────────
@@ -315,7 +248,6 @@ const mockHealthSync = {
 }
 vi.mock('../../composables/useHealthSync', () => ({ useHealthSync: () => mockHealthSync }))
 vi.mock('../../lib/durableStorage', () => ({ clearIDB: vi.fn() }))
-vi.mock('../../composables/xpCeremonyUI', () => ({ showXPToast: vi.fn() }))
 
 import SettingsSheet from '../SettingsSheet.vue'
 
@@ -337,10 +269,8 @@ function mountSheet(open = true, options: { attachTo?: HTMLElement } = {}): VueW
       stubs: {
         Teleport: true,
         LegalSheet: LegalSheetStub,
-        ThemeStatsSheet: true,
         GymManagerModal: GymManagerModalStub,
         ExerciseManagerModal: ExerciseManagerModalStub,
-        StarterPickerFlow: true,
       },
     },
   })
@@ -360,21 +290,20 @@ describe('SettingsSheet', () => {
     mockWeightUnit.value = 'lbs'
     mockRestTimerEnabled.value = false
     mockRestTimerAutoStart.value = false
-    mockPrefs.experience = { haptics: true, prCelebrations: true, screenWakeLock: true, restTimerNotification: true }
+    mockPrefs.experience = { haptics: true, sounds: true, prCelebrations: true, screenWakeLock: true, restTimerNotification: true }
     mockPrefs.features = { workouts: true, calendar: true, weight: true }
-    mockPrefs.enabledCount = 3
     mockPrefs.intensityPresets = [50, 70, 80, 90, 100]
     mockPrefs.gyms = []
     mockWorkoutStore.exercises = []
     mockWorkoutStore.allTags = []
     mockPrefs.weightGoal = { direction: 'maintain', maintainMin: null, maintainMax: null, loseTarget: null, gainTarget: null }
-    mockProgression.progressionEnabled = false
+    mockProgression.weeklyTarget = 3
+    mockProgression.pendingTargetChange = null
     mockPrBaselineAnchor.value = null
     mockStrengthBaselineMode.value = 'lifetime'
     mockRecentBaselineWeeks.value = 8
     mockUser.value = null
     mockIsGuest.value = false
-    mockLockedThemes.value = []
     vi.clearAllMocks()
   })
 
@@ -424,11 +353,11 @@ describe('SettingsSheet', () => {
       }
       expect(headers).toEqual({
         theme: ['Themes'],
-        goals: ['Weight Goal', 'XP & Themes'],
+        goals: ['Training days', 'Weight Goal'],
         records: ['Your best'],
-        logging: ['While training', 'Warmup sets', 'Intensity Presets'],
-        tabs: ['Visible tabs', 'Feedback'],
-        data: ['Data', 'Training report', 'Privacy'],
+        logging: ['While training', 'Intensity Presets'],
+        tabs: ['Tabs', 'Feedback'],
+        data: ['Data', 'Privacy'],
         support: ['Support'],
         account: ['Danger Zone'],
       })
@@ -487,7 +416,6 @@ describe('SettingsSheet', () => {
 
     it('shows current values on the root rows', async () => {
       signIn()
-      mockProgression.progressionEnabled = true
       const wrapper = mountSheet()
       const value = (page: string) => wrapper.find(`[data-settings-page="${page}"] .settingsNavValue`).text()
       expect(value('theme')).toBe('Eternal')
@@ -524,27 +452,18 @@ describe('SettingsSheet', () => {
     })
   })
 
-  // #1334: the only revert was a 3s timer that outlived the sheet, so closing
-  // mid-preview left the whole app in a locked theme until it fired.
-  describe('locked-theme preview ends with the page (#1334)', () => {
-    it.each(['back', 'teardown'])('reverts on %s, and the timer never fires late', async exit => {
-      vi.useFakeTimers()
-      try {
-        mockLockedThemes.value = ['fire']
-        const wrapper = await mountPage('theme')
-        await wrapper.find('button[aria-label="Intensity theme — locked"]').trigger('click')
-        expect(mockPreviewTheme).toHaveBeenCalledWith('fire')
-        expect(mockRevertPreview).not.toHaveBeenCalled()
-
-        if (exit === 'back') await wrapper.find('.settingsNavBack').trigger('click')
-        else wrapper.unmount()
-        expect(mockRevertPreview).toHaveBeenCalledTimes(1)
-        vi.advanceTimersByTime(5000)
-        expect(mockRevertPreview).toHaveBeenCalledTimes(1)
-        expect(document.documentElement.classList.contains('theme-fading')).toBe(false)
-      } finally {
-        vi.useRealTimers()
+  describe('themes', () => {
+    it('offers all ten themes, each selectable without unlocking anything', async () => {
+      const wrapper = await mountPage('theme')
+      const swatches = wrapper.findAll('.themePreview')
+      expect(swatches).toHaveLength(10)
+      const applied = new Set<string>()
+      for (const swatch of swatches) {
+        expect(swatch.attributes('disabled')).toBeUndefined()
+        await swatch.trigger('click')
+        applied.add(mockCurrentTheme.value)
       }
+      expect(applied.size).toBe(10)
     })
   })
 
@@ -589,89 +508,6 @@ describe('SettingsSheet', () => {
     })
   })
 
-  /**
-   * LIFT-1305 — both progression prompts on the Theme page are controls:
-   * they lead to and highlight the Progression toggle. Both shipped as a bare
-   * `@click` on a `<div>`/`<p>` (one with an inline `cursor:pointer`), so they
-   * presented as interactive to a sighted mouse user and were unreachable to
-   * everyone driving the app from a keyboard or switch control — a Level A
-   * failure of WCAG 2.1.1 on the only in-app pointer to the setting that
-   * unlocks the themes the user is looking at.
-   */
-  describe('progression prompts are keyboard-operable (LIFT-1305)', () => {
-    const realScrollIntoView = Element.prototype.scrollIntoView
-    let scrollSpy: ReturnType<typeof vi.fn>
-
-    beforeEach(() => {
-      scrollSpy = vi.fn()
-      Element.prototype.scrollIntoView = scrollSpy
-    })
-    afterEach(() => {
-      Element.prototype.scrollIntoView = realScrollIntoView
-    })
-
-    /** Both prompts open the page that owns the Progression row and pulse it. */
-    async function assertScrolledToToggle(wrapper: VueWrapper) {
-      await flushPromises()
-      expect(wrapper.find('#settings-title').text()).toBe('Goals')
-      expect(scrollSpy).toHaveBeenCalled()
-      expect(wrapper.find('.settingsRowHighlight').exists()).toBe(true)
-    }
-
-    // Progression off and nothing being previewed → the <p> hint renders.
-    it.each(['enter', 'space'] as const)(
-      'activates the "enable Progression" hint with %s',
-      async key => {
-        const wrapper = await mountPage('theme')
-        const hint = wrapper.find('.badgeEnableHint')
-        expect(hint.exists()).toBe(true)
-        expect(hint.attributes('role')).toBe('button')
-        expect(hint.attributes('tabindex')).toBe('0')
-
-        await hint.trigger(`keydown.${key}`)
-        await assertScrolledToToggle(wrapper)
-      },
-    )
-
-    it.each(['enter', 'space'] as const)(
-      'activates the locked-theme preview overlay with %s',
-      async key => {
-        mockLockedThemes.value = ['fire']
-        const wrapper = await mountPage('theme')
-        // Previewing a locked theme with progression off swaps the "XP to
-        // unlock" read-out for the tappable "Enable Progression" prompt.
-        await wrapper.find('button[aria-label="Intensity theme — locked"]').trigger('click')
-        await wrapper.vm.$nextTick()
-
-        const overlay = wrapper.find('.badgePreviewOverlayAction')
-        expect(overlay.text()).toContain('Enable Progression')
-        expect(overlay.attributes('role')).toBe('button')
-        expect(overlay.attributes('tabindex')).toBe('0')
-        // The cursor moved out of an inline style and into the class.
-        expect(overlay.attributes('style')).toBeUndefined()
-
-        await overlay.trigger(`keydown.${key}`)
-        await assertScrolledToToggle(wrapper)
-      },
-    )
-
-    // The XP read-out shown when progression IS on does nothing, so it must not
-    // claim to be a button or take a tab stop.
-    it('leaves the non-interactive XP read-out out of the tab order', async () => {
-      mockLockedThemes.value = ['fire']
-      mockProgression.progressionEnabled = true
-      const wrapper = await mountPage('theme')
-      await wrapper.find('button[aria-label="Intensity theme — locked"]').trigger('click')
-      await wrapper.vm.$nextTick()
-
-      const overlay = wrapper.find('.badgePreviewOverlay')
-      expect(overlay.text()).toContain('XP to unlock')
-      expect(overlay.classes()).not.toContain('badgePreviewOverlayAction')
-      expect(overlay.attributes('role')).toBeUndefined()
-      expect(overlay.attributes('tabindex')).toBeUndefined()
-    })
-  })
-
   describe('experience toggles', () => {
     it('flips a haptics toggle through the preferences store', async () => {
       const wrapper = await mountPage('tabs')
@@ -681,6 +517,12 @@ describe('SettingsSheet', () => {
       await toggle.trigger('click')
       expect(mockSetExperienceFlag).toHaveBeenCalledWith('haptics', false)
       expect(mockLogEvent).toHaveBeenCalledWith('experience_toggle', { key: 'haptics', enabled: false })
+    })
+
+    it('flips sounds off through the store, independently of haptics', async () => {
+      const wrapper = await mountPage('tabs')
+      await wrapper.find('button[aria-labelledby="settings-sounds-label"]').trigger('click')
+      expect(mockSetExperienceFlag.mock.calls).toEqual([['sounds', false]])
     })
 
     it('flips PR celebrations off through the store', async () => {
@@ -697,28 +539,12 @@ describe('SettingsSheet', () => {
   })
 
   describe('feature toggles', () => {
-    it('toggles a feature tab through the preferences store', async () => {
+    it('offers a switch for the Weight tab only', async () => {
       const wrapper = await mountPage('tabs')
-      await wrapper.find('button[aria-labelledby="settings-feature-calendar-label"]').trigger('click')
-      expect(mockToggleFeature).toHaveBeenCalledWith('calendar')
-    })
-
-    it('disables the last-enabled feature toggle to guarantee one tab stays on', async () => {
-      mockPrefs.features = { workouts: true, calendar: false, weight: false }
-      mockPrefs.enabledCount = 1
-      const wrapper = await mountPage('tabs')
-      const workoutsToggle = wrapper.find('button[aria-labelledby="settings-feature-workouts-label"]')
-      expect(workoutsToggle.attributes('disabled')).toBeDefined()
-    })
-  })
-
-  describe('filters', () => {
-    it('writes the warmup threshold back to the store on range input', async () => {
-      const wrapper = await mountPage('logging')
-      const range = wrapper.find('input.settingsRange')
-      ;(range.element as HTMLInputElement).value = '60'
-      await range.trigger('input')
-      expect(mockSetWarmupThreshold).toHaveBeenCalledWith(0.6)
+      expect(wrapper.find('[aria-labelledby="settings-feature-workouts-label"]').exists()).toBe(false)
+      expect(wrapper.find('[aria-labelledby="settings-feature-calendar-label"]').exists()).toBe(false)
+      await wrapper.find('button[aria-labelledby="settings-feature-weight-label"]').trigger('click')
+      expect(mockToggleFeature).toHaveBeenCalledWith('weight')
     })
   })
 
@@ -841,6 +667,20 @@ describe('SettingsSheet', () => {
     })
   })
 
+  describe('weekly goal', () => {
+    it('steps the goal, and says when a staged change will reset the streak', async () => {
+      mockProgression.streakWeeks = 5
+      const wrapper = await mountPage('goals')
+      await wrapper.find('button[aria-label="Decrease weekly goal"]').trigger('click')
+      expect(mockSetWeeklyTarget).toHaveBeenCalledWith(2)
+
+      mockProgression.pendingTargetChange = 2
+      await nextTick()
+      expect(wrapper.find('.settingsWarning').text()).toContain('5-week streak will reset')
+      mockProgression.streakWeeks = 0
+    })
+  })
+
   describe('weight goal', () => {
     it('sets the goal direction through the store', async () => {
       const wrapper = await mountPage('goals')
@@ -851,19 +691,11 @@ describe('SettingsSheet', () => {
   })
 
   describe('data section', () => {
-    it('renders export, import, and report controls', async () => {
+    it('renders export and import controls', async () => {
       const wrapper = await mountPage('data')
       expect(wrapper.find('button[aria-label="Export data as CSV"]').exists()).toBe(true)
       expect(wrapper.find('button[aria-label="Export data as JSON"]').exists()).toBe(true)
       expect(wrapper.find('button[aria-label="Import workout data from CSV"]').exists()).toBe(true)
-      expect(wrapper.find('.exportBtnPrimary').text()).toBe('Generate training report')
-    })
-
-    it('switches the active report period on tap', async () => {
-      const wrapper = await mountPage('data')
-      await wrapper.find('button[aria-label="year training report"]').trigger('click')
-      // Re-query after the re-render — the held wrapper node goes stale.
-      expect(wrapper.find('button[aria-label="year training report"]').attributes('aria-pressed')).toBe('true')
     })
 
     // LIFT-1526: the handler used to build the import itself with
@@ -1270,7 +1102,6 @@ describe('SettingsSheet', () => {
       const note = wrapper.find('.settingsGroupNote')
       expect(note.exists()).toBe(true)
       const text = note.text()
-      expect(text).toContain('AI Coach')
       expect(text).toContain('sync server')
       // Reinforces the existing "no ads / no data sales" trust promise.
       expect(text).toMatch(/ad-free/i)
@@ -1284,28 +1115,6 @@ describe('SettingsSheet', () => {
   // useFocusTrap and never took the lock at all — the page stayed scrollable
   // behind it. It now goes through useModal, so it participates in the SAME
   // reference count as every other modal instead of owning a boolean.
-  describe('app icon picker gating (#1423)', () => {
-    afterEach(() => {
-      mockAppIconPluginAvailable.value = false
-      mockSetNativeAppIcon.mockClear()
-    })
-
-    it('does not render the picker, or touch the bridge, while the AppIcon plugin is absent', async () => {
-      const w = await mountPage('theme')
-      await nextTick()
-      expect(w.text()).not.toContain('App Icon')
-      expect(mockSetNativeAppIcon).not.toHaveBeenCalled()
-    })
-
-    it('renders the picker and applies the stored icon once the plugin is registered', async () => {
-      mockAppIconPluginAvailable.value = true
-      const w = await mountPage('theme')
-      await nextTick()
-      expect(w.text()).toContain('App Icon')
-      expect(mockSetNativeAppIcon).toHaveBeenCalled()
-    })
-  })
-
   describe('Apple Health sync (#1420)', () => {
     beforeEach(() => {
       mockHealthSync.isSupported = true
@@ -1469,7 +1278,7 @@ describe('SettingsSheet', () => {
     // The dev tools are a lazily-imported chunk (DevToolsGroup.vue) behind the
     // BUILD flag, the LIFT-1123 shape. They used to be an inline group behind a
     // localhost/LAN hostname test, and the bundled Capacitor app is served from
-    // capacitor://localhost — so every native install rendered Seed 80k XP /
+    // capacitor://localhost — so every native install rendered Reset Onboarding /
     // Clear All Data in a production bundle. happy-dom's hostname is localhost
     // too, which is why every test in this file mounted WITH the tools and none
     // could see the defect: a regression test here must flip the BUILD flag.
@@ -1485,7 +1294,7 @@ describe('SettingsSheet', () => {
       const w = mountSheet()
       await settle()
       expect(devTools(w).exists()).toBe(true)
-      expect(w.text()).toContain('Seed 80k XP')
+      expect(w.text()).toContain('Reset Onboarding')
     })
 
     it('a production build renders NO dev tools even though the hostname is localhost (the native shell)', async () => {
@@ -1497,7 +1306,7 @@ describe('SettingsSheet', () => {
       const w = mountSheet()
       await settle()
       expect(devTools(w).exists()).toBe(false)
-      expect(w.text()).not.toContain('Seed 80k XP')
+      expect(w.text()).not.toContain('Reset Onboarding')
       expect(w.text()).not.toContain('Clear All Data')
     })
 

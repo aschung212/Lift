@@ -48,18 +48,6 @@
     </div>
 
     <div class="settingsGroup">
-      <div class="settingsHeader">Training report</div>
-      <div class="settingsRow">
-        <div class="settingsSegment">
-          <button v-for="p in (['month', 'quarter', 'year'] as const)" :key="p" :class="['settingsSegmentBtn', { active: reportPeriod === p }]" :aria-label="`${p} training report`" :aria-pressed="reportPeriod === p" @click="reportPeriod = p">{{ p === 'quarter' ? 'Quarter' : p === 'year' ? 'Year' : 'Month' }}</button>
-        </div>
-      </div>
-      <div class="settingsRow">
-        <button class="exportBtn exportBtnPrimary settingsWideBtn" @click="generateReport">Generate training report</button>
-      </div>
-    </div>
-
-    <div class="settingsGroup">
       <div class="settingsHeader">Privacy</div>
       <div class="privacyTransparency" role="region" aria-label="Data transparency">
         <div class="privacyRow">
@@ -92,21 +80,17 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { useWeightUnit } from '../../composables/useWeightUnit'
 import { formatShortDate } from '../../lib/dates'
 import { useProgressionStore } from '../../stores/progression'
 import { useAuth } from '../../composables/useAuth'
 import { useAnalytics } from '../../composables/useAnalytics'
 import { hashUserId, buildJsonExport, buildCsvExport, downloadBlob } from '../../lib/dataExport'
-import { buildTrainingReport, type ReportPeriod } from '../../lib/trainingReport'
-import { renderReport, openReportWindow } from '../../lib/reportRenderer'
 import { importCSV } from '../../lib/csvImport'
 import { useWorkoutStore } from '../../stores/workout'
 import { useBodyweightStore } from '../../stores/bodyweight'
 import { useHealthSync } from '../../composables/useHealthSync'
 import LegalSheet from '../../components/LegalSheet.vue'
 
-const { weightUnit, displayWeight } = useWeightUnit()
 const progressionStore = useProgressionStore()
 const workoutStore = useWorkoutStore()
 const bodyweightStore = useBodyweightStore()
@@ -175,13 +159,8 @@ async function exportData(format: 'csv' | 'json') {
 
   if (format === 'json') {
     const data = buildJsonExport(metadata, workoutStore.exercises, bodyweightStore.sortedEntries, {
-      totalXP: progressionStore.totalXP,
-      epoch: progressionStore.epoch,
       streakWeeks: progressionStore.streakWeeks,
       weeklyTarget: progressionStore.weeklyTarget,
-      starterTheme: progressionStore.starterTheme,
-      unlockedThemes: progressionStore.unlockedThemes,
-      xpPerSet: progressionStore.xpPerSet,
     })
     downloadFile(`logbook-export-${timestamp}.json`, JSON.stringify(data, null, 2), 'application/json')
   } else {
@@ -193,22 +172,6 @@ async function exportData(format: 'csv' | 'json') {
 
 function downloadFile(filename: string, content: string, mimeType: string) {
   downloadBlob(new Blob([content], { type: mimeType }), filename)
-}
-
-// ── Training Report ─────────────────────────────────────────────
-const reportPeriod = ref<ReportPeriod>('month')
-
-function generateReport() {
-  const report = buildTrainingReport({
-    exercises: workoutStore.exercises,
-    bodyweight: bodyweightStore.sortedEntries,
-    period: reportPeriod.value,
-    toDisplayUnits: displayWeight,
-    unitLabel: weightUnit.value === 'kg' ? 'kg' : 'lbs',
-  })
-  const html = renderReport(report)
-  openReportWindow(html)
-  logEvent('training_report', { period: reportPeriod.value })
 }
 
 // ── CSV Import ──────────────────────────────────────────────────

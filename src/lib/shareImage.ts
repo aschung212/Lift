@@ -69,9 +69,8 @@ export async function renderNodeToBlob(node: HTMLElement, opts: ExportOptions): 
 }
 
 /**
- * Free-tier branding stamped onto share cards (issue #601). Supporters get
- * clean cards; everyone else gets this small mark in the corner. Keeping the
- * text and styling here (rather than in each of the 11 card templates) means
+ * The small branding mark stamped in the corner of every share card (issue
+ * #601). Keeping the text and styling here (rather than in each card) means
  * there is a single injection point shared by the export pipeline and the
  * picker preview, so what the user previews is exactly what ships.
  */
@@ -80,9 +79,8 @@ export const WATERMARK_TEXT = 'Made with Logbook'
 /**
  * The app's public URL, stamped onto every share card so a viewer who sees a
  * card on social has a path to find and install the app (issue #714). This
- * closes the organic-acquisition loop: the supporter-gated watermark (#601)
- * establishes attribution, this handle is the actual conversion mechanism, so
- * unlike the watermark it appears on every card regardless of entitlement.
+ * closes the organic-acquisition loop: the watermark (#601) establishes
+ * attribution, this handle is the actual conversion mechanism.
  *
  * Single source of truth — the real deployment domain per CLAUDE.md. Never
  * fabricate or guess this value; the metaRegression suite pins it.

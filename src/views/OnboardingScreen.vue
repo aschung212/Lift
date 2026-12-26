@@ -2,8 +2,8 @@
   <div class="obScreen">
     <div class="obCard">
       <!-- Step indicator dots -->
-      <div class="obDots" role="progressbar" :aria-valuenow="currentStep" aria-valuemin="1" aria-valuemax="4" :aria-label="`Step ${currentStep} of 4`">
-        <span v-for="i in 4" :key="i" :class="['obDot', { obDotActive: i === currentStep }]"></span>
+      <div class="obDots" role="progressbar" :aria-valuenow="currentStep" aria-valuemin="1" aria-valuemax="2" :aria-label="`Step ${currentStep} of 2`">
+        <span v-for="i in 2" :key="i" :class="['obDot', { obDotActive: i === currentStep }]"></span>
       </div>
 
       <!-- Step 1: Setup path -->
@@ -72,18 +72,21 @@
         </div>
       </template>
 
-      <!-- Steps 2-4: Progression explainer + starter pick + weekly goal -->
+      <!-- Step 2: Weekly goal -->
       <template v-else>
-        <div class="obLogo">Logbook</div>
-        <StarterPickerFlow
-          show-back
-          @confirm="handleStarterConfirm"
-          @skip="handleStarterSkip"
-          @back="handleStarterBack"
-          @preview="handleStarterPreview"
-          @revert-preview="handleStarterRevertPreview"
-          @step-change="onStarterStepChange"
-        />
+        <h1 class="obTitle">Set your weekly goal</h1>
+        <p class="obSubtext">How many days a week do you plan to train? Meet it each week to build a streak.</p>
+        <div class="obGoal">
+          <div class="iosStepper">
+            <button class="iosStepperBtn" @click="goal--" :disabled="goal <= MIN_WEEKLY_TARGET" aria-label="Decrease weekly goal">−</button>
+            <span class="iosStepperValue">{{ goal }} day{{ goal !== 1 ? 's' : '' }}</span>
+            <button class="iosStepperBtn" @click="goal++" :disabled="goal >= MAX_WEEKLY_TARGET" aria-label="Increase weekly goal">+</button>
+          </div>
+          <p class="obGoalHint">{{ goal >= MAX_WEEKLY_TARGET ? 'Rest days matter for recovery too.' : 'You can change this anytime in Settings.' }}</p>
+        </div>
+        <button class="obPrimary" @click="confirmGoal">Let's go</button>
+        <button class="obSecondary" @click="skipGoal">Skip</button>
+        <button class="obSecondary" @click="backToSetup">Back</button>
       </template>
     </div>
   </div>
@@ -94,11 +97,9 @@ import { ref, computed } from 'vue'
 import { useWorkoutStore, type ExerciseInputMode } from '../stores/workout'
 import { useBodyweightStore } from '../stores/bodyweight'
 import { useProgressionStore } from '../stores/progression'
-import { useTheme } from '../composables/useTheme'
-import type { ThemeId } from '../lib/themes'
+import { DEFAULT_WEEKLY_TARGET, MIN_WEEKLY_TARGET, MAX_WEEKLY_TARGET } from '../lib/weeklyTarget'
 import { SAMPLE_DATA_KEY } from '../lib/sampleData'
 import { useAnalytics } from '../composables/useAnalytics'
-import StarterPickerFlow from '../components/StarterPickerFlow.vue'
 
 const emit = defineEmits<{ complete: []; started: [] }>()
 const workoutStore = useWorkoutStore()
@@ -108,19 +109,12 @@ const { logEvent } = useAnalytics()
 
 type OnboardingPath = 'empty' | 'starter' | 'explore'
 
-const step = ref<'setup' | 'starter-flow'>('setup')
-const starterStep = ref<'explainer' | 'pick' | 'goal'>('explainer')
+const step = ref<'setup' | 'goal'>('setup')
+const goal = ref(DEFAULT_WEEKLY_TARGET)
 let onboardingStartMs = 0
 let chosenPath: OnboardingPath | '' = ''
 
-const STEP_MAP = { explainer: 2, pick: 3, goal: 4 } as const
-const currentStep = computed(() =>
-  step.value === 'setup' ? 1 : STEP_MAP[starterStep.value]
-)
-
-function onStarterStepChange(s: 'explainer' | 'pick' | 'goal') {
-  starterStep.value = s
-}
+const currentStep = computed(() => (step.value === 'setup' ? 1 : 2))
 
 const STARTER_EXERCISES: {
   name: string
@@ -430,7 +424,7 @@ const SAMPLE_WEIGHTS = [
  * The single commit point for the whole flow (#1461).
  *
  * Every write the chosen path promises happens HERE, not on the tap that chose
- * it. Steps 2–4 never display the seeded data, so there is nothing to gain by
+ * it. The goal step never displays the seeded data, so there is nothing to gain by
  * writing early — and writing early is exactly what made the choice
  * irreversible: a mis-tap on "Popular exercises" left 6 exercises already
  * pushed to Supabase, with no way back to reconsider "Start empty". Deferring
@@ -448,47 +442,32 @@ function finish() {
   emit('complete')
 }
 
-const { currentTheme, previewTheme, revertPreview } = useTheme()
-
-function handleStarterPreview(themeId: ThemeId) {
-  previewTheme(themeId)
+function onboardingDurationMs(): number {
+  return onboardingStartMs ? Date.now() - onboardingStartMs : 0
 }
 
-function handleStarterRevertPreview() {
-  revertPreview()
-}
-
-function handleStarterConfirm(themeId: ThemeId, weeklyGoal: number) {
-  revertPreview()
-  progressionStore.setStarterTheme(themeId, weeklyGoal)
-  currentTheme.value = themeId
-  const durationMs = onboardingStartMs ? Date.now() - onboardingStartMs : 0
-  logEvent('onboarding_complete', { path: chosenPath, theme: themeId, goal: weeklyGoal, durationMs })
+function confirmGoal() {
+  progressionStore.setInitialWeeklyTarget(goal.value)
+  logEvent('onboarding_step', { step: 'goal_done', goal: goal.value })
+  logEvent('onboarding_complete', { path: chosenPath, goal: goal.value, durationMs: onboardingDurationMs() })
   finish()
 }
 
-function handleStarterSkip() {
-  revertPreview()
-  const durationMs = onboardingStartMs ? Date.now() - onboardingStartMs : 0
-  logEvent('onboarding_complete', { path: chosenPath, theme: 'default', goal: 0, durationMs, skipped: true })
+/** Leaves the store's default goal in place. */
+function skipGoal() {
+  logEvent('onboarding_step', { step: 'skip', from: 'goal' })
+  logEvent('onboarding_complete', { path: chosenPath, goal: 0, durationMs: onboardingDurationMs(), skipped: true })
   finish()
 }
 
 /**
  * Return to the path choice. Nothing has been written yet (see `finish`), so
- * this only has to forget which path was picked — re-tapping a different one
- * seeds that one instead. The preview revert mirrors the other two exits from
- * the flow, so every way out leaves the live theme where it was found.
- *
- * `starterStep` is reset explicitly because it MIRRORS a child that is about to
- * be destroyed: the next entry mounts a fresh StarterPickerFlow already on
- * 'explainer', and its `step` watcher only emits on a change, so no
- * `step-change` arrives to correct a stale mirror.
+ * this only has to forget which path was picked; re-tapping a different one
+ * seeds that one instead.
  */
-function handleStarterBack() {
-  revertPreview()
+function backToSetup() {
+  logEvent('onboarding_step', { step: 'back', from: 'goal' })
   chosenPath = ''
-  starterStep.value = 'explainer'
   step.value = 'setup'
 }
 
@@ -501,7 +480,7 @@ function choosePath(path: OnboardingPath) {
   logEvent('onboarding_choice', { choice: path })
   logEvent('onboarding_step', { step: 'choice', value: path })
   emit('started')
-  step.value = 'starter-flow'
+  step.value = 'goal'
 }
 
 function seedStarterExercises() {
@@ -714,4 +693,56 @@ function seedSampleData() {
   line-height: 1.4;
 }
 
+.obTitle {
+  font-size: var(--font-title3);
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 8px;
+}
+
+.obSubtext {
+  font-size: var(--font-callout);
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin: 0 0 24px;
+}
+
+.obGoal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 24px;
+}
+
+.obGoalHint {
+  font-size: var(--font-footnote);
+  color: var(--text-muted);
+  line-height: 1.4;
+  margin: 12px 0 0;
+}
+
+.obPrimary,
+.obSecondary {
+  width: 100%;
+  padding: 12px;
+  min-height: 44px;
+  border: none;
+  font-size: var(--font-callout);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.obPrimary {
+  background: var(--accent);
+  color: var(--text-on-accent);
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+.obSecondary {
+  margin-top: 8px;
+  background: none;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
 </style>

@@ -55,30 +55,21 @@ import {
   useProgressionStore,
   mergeStreakHistory,
   latestStreakEntry,
-  type StreakWeekEntry,
 } from '../progression'
+import type { StreakHistoryEntry } from '../../lib/weeklyTarget'
 
-function week(weekStart: string, streakCount: number): StreakWeekEntry {
-  return { weekStart, streakCount, weeklyTarget: 4, combinedMultiplier: 1.25 }
+function week(weekStart: string, streakCount: number): StreakHistoryEntry {
+  return { weekStart, streakCount, weeklyTarget: 4 }
 }
 
 /** A `user_progression` row as PostgREST returns it. */
 function remoteRow(over: Record<string, unknown> = {}) {
   return {
     user_id: 'u1',
-    total_xp: 0,
     streak_weeks: 1,
     weekly_target: 4,
     pending_target_change: null,
-    show_progression: true,
-    progression_enabled: true,
-    unlocked_themes: ['pearl'],
-    starter_theme: 'fire',
-    starter_confirmed: true,
-    epoch: 0,
     streak_history: [week('2026-07-27', 1)],
-    xp_per_set: {},
-    bodyweight_xp_dates: [],
     ...over,
   }
 }

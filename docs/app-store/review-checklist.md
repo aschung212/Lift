@@ -19,7 +19,7 @@ take; "Open" names the issue.
 | 5.1.1(ii) Permission | Usage strings explain HealthKit access | Done — `NSHealthUpdateUsageDescription`, `NSHealthShareUsageDescription` (#1421) |
 | 5.1.1(v) Account Deletion | In-app deletion of the account and its data | Done — Settings → Account → Delete Account (#1299); guests: Delete All Data (LIFT-1310) |
 | 5.1.2 Data Use and Sharing | App Privacy answers match the actual flows | Done in docs — [app-privacy.md](app-privacy.md) mirrors the manifest and the policy; Aaron enters them |
-| 5.1.2(i) Third-party AI | Disclose it and get permission before personal data goes to an AI provider | Done — the coach sends nothing in this build (`COACH_MODE = 'byo'`); switching it to the server coach needs the in-app consent step first |
+| 5.1.2(i) Third-party AI | Disclose it and get permission before personal data goes to an AI provider | Done — AI Review sends nothing; it only writes text the user copies or saves |
 | 5.1.3 Health and Fitness | Health data not for advertising, not shared, not stored in iCloud by the app; policy covers it | Done — write-only weight, reads only own samples, policy section "Apple Health" (#1432) |
 | 5.1.4 Kids | Not a kids app | Done — 9+ rating, policy states not directed at under-13s |
 

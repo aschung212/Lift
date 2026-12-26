@@ -8,7 +8,7 @@
         {{ totalExercises }} {{ totalExercises === 1 ? 'exercise' : 'exercises' }}
         · {{ prsThisWeek }} {{ prsThisWeek === 1 ? 'PR' : 'PRs' }} this week
       </p>
-      <!-- Weekly training goal indicator (only when progression is enabled) -->
+      <!-- Weekly training goal indicator -->
       <div v-if="weeklyGoalInfo" :class="['wtWeeklyGoal', { wtWeeklyGoalMet: weeklyGoalInfo.met, wtWeeklyGoalAtRisk: weeklyGoalInfo.atRisk }]">
         <!-- Flame icon (streak) -->
         <svg class="wtWeeklyGoalIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14 0-5.5 3-7 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.5-2.5 1.5-3.5l1 1Z"/></svg>
@@ -62,10 +62,10 @@
     </div>
 
     <!-- Gym filter chips (#961) — exclusive select, above the additive tag row.
-         Always visible in the exercises view: the zero state is "All Gyms" plus
-         a labeled "Add Gym" chip, so the first gym can be created right here
-         instead of only via Settings (#963 feedback). -->
-    <template v-if="listView === 'exercises'">
+         Hidden until a gym exists: most lifters train in one place, and the
+         first gym can be added from the exercise form, the exercise editor or
+         Settings. -->
+    <template v-if="listView === 'exercises' && allGyms.length > 0">
       <div class="wtTagFilterBar" role="group" aria-label="Filter by gym">
         <button
           :class="['wtTagChip', { wtTagChipActive: !effectiveGymFilter }]"
@@ -85,8 +85,8 @@
         <button
           class="wtTagChip wtTagChipManage"
           @click="gymManagerOpen = true"
-          :aria-label="allGyms.length > 0 ? 'Manage gyms' : 'Add a gym'"
-        ><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg><template v-if="allGyms.length === 0">Add Gym</template></button>
+          aria-label="Manage gyms"
+        ><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg></button>
       </div>
     </template>
 
@@ -166,7 +166,7 @@
           <button
             :class="['wtSessionPlanRow', { wtSessionPlanRowDone: item.doneSets >= item.plannedSets }]"
             @click="logFromSessionPlan(item.exerciseId)"
-            :aria-label="`${item.name}, ${Math.min(item.doneSets, item.plannedSets)} of ${item.plannedSets} sets done. Log a set.`"
+            :aria-label="sessionPlanRowLabel(item)"
           >
             <span class="wtSessionPlanNameBlock">
               <span class="wtSessionPlanName">{{ item.name }}</span>
@@ -196,7 +196,7 @@
       <li
         v-for="exercise in filteredExercises"
         :key="exercise.id"
-        v-memo="[exercise.name, exercise.sets.length, exercise.sets[exercise.sets.length - 1]?.weight, exercise.sets[exercise.sets.length - 1]?.reps, exercise.tags, prBaselineDate, weightUnit]"
+        v-memo="[exercise.name, exercise.tags, rowMetaByExercise[exercise.id]?.key]"
         class="wtExerciseItem"
       >
         <div class="wtExerciseHeader">
@@ -219,11 +219,11 @@
                   class="wtExerciseTag"
                 >{{ tag }}</span>
                 <span v-if="rowMetaByExercise[exercise.id]?.lastSet" class="wtExerciseStat">
-                  · {{ rowMetaByExercise[exercise.id]!.lastSet!.load }}
+                  {{ rowMetaByExercise[exercise.id]!.lastSet!.load }}
                   × {{ rowMetaByExercise[exercise.id]!.lastSet!.reps }}
                   · {{ rowMetaByExercise[exercise.id]!.timeAgo }}
                 </span>
-                <span v-else class="wtExerciseStat wtExerciseStatEmpty">· No sets yet</span>
+                <span v-else class="wtExerciseStat wtExerciseStatEmpty">No sets yet</span>
               </div>
             </div>
           </button>
@@ -282,7 +282,6 @@
       v-else-if="listView === 'timeline'"
       :exercises="liveExercises"
       :pr-baseline-date="prBaselineDate"
-      :warmup-threshold="_prefs.filters.warmupThreshold"
       @log-set="openTimelineLogModal"
       @edit-set="onTimelineEditSet"
       @delete-set="undoDeleteSet"
@@ -302,7 +301,7 @@
 
 
   <!-- Log / Edit Set Modal -->
-  <Teleport to="body">
+  <Teleport to="body"><Transition name="overlay">
     <div v-if="showModal" class="repMaxOverlay logSetOverlay" @click.self="onOverlayClick" @keydown.escape="closeModal">
       <div ref="logSheetEl" class="repMaxModal logSetSheet" :class="{ logSetSheetForm: !timerCtrl.timerActive.value }" :style="logSwipe.dragStyle()" @click.self="timerCtrl.editingPresets.value = false" role="dialog" aria-modal="true" aria-labelledby="log-modal-title">
         <div ref="logSheetHandleEl" class="logSetSheetHandle" aria-hidden="true"></div>
@@ -526,12 +525,13 @@
                 v-model="date"
                 type="date"
                 autocomplete="off"
-                :max="todayISO()"
+                :max="today"
                 ref="dateInputEl"
                 tabindex="-1"
                 class="wtDateOverlayInput"
                 :aria-label="'Log date, currently ' + dateDisplay"
                 @click="tryShowDatePicker"
+                @change="touchRememberedDate"
               />
             </span>
           </p>
@@ -670,10 +670,9 @@
           </div>
           <!-- Live 1RM estimate / PR target -->
           <div v-if="liveEstimate" class="repMaxResult">
-            <span class="repMaxResultLabel">Estimated 1RM{{ liveXPPreview?.best1RM ? ` (${baselineBestLabel}: ${liveXPPreview.best1RM} ${weightUnit})` : '' }}</span>
+            <span class="repMaxResultLabel">Estimated 1RM{{ establishedBest ? ` (${baselineBestLabel}: ${displayWeight(establishedBest)} ${weightUnit})` : '' }}</span>
             <span class="repMaxResultValue">{{ liveEstimate }} {{ weightUnit }}</span>
             <span v-if="isNewPR" class="wtPrBadge">{{ prBadgeLabel }}</span>
-            <span v-if="liveXPPreview" class="wtXPPreview">{{ liveXPPreview.zone }}{{ liveXPPreview.isRepPR ? ` · Rep PR (${XP_CONFIG.repPRMultiplier}x)` : liveXPPreview.isNewWeight ? ' · New weight' : '' }} · {{ liveXPPreview.xp }} XP</span>
           </div>
           <!-- The to-beat cards are controls, so they carry the app's settled
                custom-button shape — role + tabindex + BOTH activation keys
@@ -855,14 +854,7 @@
           </div>
 
           <!--
-            Set annotations (#1271 / LIFT-617). "Went for one more" and the
-            RPE rating are both optional, per-set annotations, so they share
-            ONE 44pt row rather than stacking two. Stacking cost 112px of
-            sheet height UNCONDITIONALLY — both rows already sat at the 44pt
-            floor, so the sheet paid the same whether or not either annotation
-            was used, and each pill occupies well under half the row.
-
-            The effort toggle records that the lifter attempted the rep AFTER
+            Effort annotation (#1271). The toggle records that the lifter attempted the rep AFTER
             the logged count and missed it, which is a strictly higher-output
             set than the same reps re-racked. One optional tap, off by default
             — this fires on every set, so a blocking prompt would cost more
@@ -880,61 +872,6 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
               <span class="wtEffortToggleLabel">{{ nextRepToggleLabel }}</span>
             </button>
-            <!--
-              The RPE pill is a DISCLOSURE that stays on screen holding the
-              value and flipping its chevron, so the control that opens the
-              scale is the control that closes it. It used to REPLACE itself
-              with the scale, which left no visible way back — collapsing
-              meant re-tapping the chip that was already selected, and nothing
-              on screen suggested that. Tapping it no longer seeds a rating
-              either: opening a picker is not choosing a value, and the old
-              `selectedRPE = 7` recorded a 7 on any set where the row was
-              opened and dismissed.
-            -->
-            <button
-              type="button"
-              :class="['wtRPEToggle', { wtRPEToggleSet: selectedRPE !== null }]"
-              :aria-expanded="rpeExpanded"
-              aria-controls="wtRPEScale"
-              :aria-label="selectedRPE === null ? 'Add RPE rating' : `RPE ${formatRPE(selectedRPE)}`"
-              @click="rpeExpanded = !rpeExpanded"
-            >
-              <svg v-if="selectedRPE === null" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
-              <span>{{ selectedRPE === null ? 'RPE' : `RPE ${formatRPE(selectedRPE)}` }}</span>
-              <svg :class="['wtRPEChevron', { wtRPEChevronOpen: rpeExpanded }]" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-          </div>
-
-          <!--
-            Five whole points plus a half-step modifier. Every half-point as
-            its own chip needed 9 × 44pt = 428px of row in the 350px the sheet
-            gives, so 9 / 9.5 / 10 sat off-screen behind an overflow scroller
-            with no visible edge — three of the nine ratings were unreachable
-            without a scroll gesture nothing hinted at. Six chips fit the width
-            outright: every rating on the 6–10 scale is reachable in at most
-            two taps and none of them hide.
-          -->
-          <div v-if="rpeExpanded" id="wtRPEScale" class="wtRPEScale">
-            <div class="wtRPEPoints" role="radiogroup" aria-label="Rate of Perceived Exertion">
-              <button
-                v-for="v in RPE_POINTS"
-                :key="v"
-                type="button"
-                :class="['wtRPEChip', { wtRPEChipActive: rpeBase === v }]"
-                role="radio"
-                :aria-checked="rpeBase === v"
-                :aria-label="`RPE ${v}`"
-                @click="setRPEPoint(v)"
-              >{{ v }}</button>
-            </div>
-            <button
-              type="button"
-              :class="['wtRPEChip', 'wtRPEHalfChip', { wtRPEChipActive: rpeHalf }]"
-              :disabled="!canHalfRPE"
-              :aria-pressed="rpeHalf"
-              aria-label="Half point"
-              @click="toggleRPEHalf"
-            >½</button>
           </div>
 
           <!-- One-time hint: plate calculator discoverability (LIFT-388) -->
@@ -979,6 +916,9 @@
           <div class="repMaxActions">
             <button class="repMaxBtn repMaxBtnCalc" :disabled="!canSave" @mousedown.prevent @click="saveSet">
               {{ isEditMode ? 'Save Changes' : (selectedExerciseId === '__new__' && !hasSetData ? 'Add Exercise' : (ghostArmed && nextRung ? ghostSaveLabel : 'Save')) }}
+              <span v-if="saveTick > 0" :key="saveTick" class="saveTick" aria-hidden="true" @animationend.self="saveTick = 0">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+              </span>
             </button>
             <button class="repMaxBtn repMaxBtnClose" @click="closeModal">{{ isEditMode ? 'Cancel' : 'Done' }}</button>
           </div>
@@ -986,7 +926,7 @@
         </template>
       </div>
     </div>
-  </Teleport>
+  </Transition></Teleport>
 
 
   <!-- Edit Exercise Modal (extracted to EditExerciseModal.vue) -->
@@ -1043,7 +983,7 @@
     @click="openRestTimer"
   >
     <template v-if="timerCtrl.timerActive.value">
-      <div class="wtRestBarProgress" :style="{ width: (timerCtrl.timerProgress.value * 100) + '%' }"></div>
+      <div class="wtRestBarProgress" :style="{ transform: `scaleX(${timerCtrl.timerProgress.value})` }"></div>
       <svg class="wtRestBarIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
       <span class="wtRestBarTime">{{ timerCtrl.timerDisplay.value }}</span>
       <span class="wtRestBarLabel">remaining</span>
@@ -1055,11 +995,13 @@
   </button>
 
   <Teleport to="body">
-    <WorkoutCompleteView
-      v-if="workoutCompleteSummary"
-      :summary="workoutCompleteSummary"
-      @close="workoutCompleteDate = null"
-    />
+    <Transition name="overlay">
+      <WorkoutCompleteView
+        v-if="workoutCompleteSummary"
+        :summary="workoutCompleteSummary"
+        @close="workoutCompleteDate = null"
+      />
+    </Transition>
   </Teleport>
 </template>
 
@@ -1068,13 +1010,13 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted, defineAsyncComp
 import { useWorkoutStore } from '../stores/workout'
 import { buildSessionSummary } from '../lib/sessionSummary'
 import { buildSessionPlan, type SessionPlanItem } from '../lib/sessionPlan'
-import { todayISO, localDateKey, setDayKey, formatShortDate, daysBetweenISO } from '../lib/dates'
+import { todayISO, setDayKey, formatShortDate, formatHistoryDate, daysBetweenISO } from '../lib/dates'
+import { useToday } from '../lib/today'
 
 const WorkoutCompleteView = defineAsyncComponent(() => import('./WorkoutCompleteView.vue'))
 import type { Exercise, WorkoutSet, PlateCountMode, UsualLadder, UsualLadderRung } from '../stores/workout'
 
 import { useAnalytics } from '../composables/useAnalytics'
-import { useTheme } from '../composables/useTheme'
 import { useWeightUnit } from '../composables/useWeightUnit'
 import { useRestTimer } from '../composables/useRestTimer'
 import { useRestTimerController } from '../composables/useRestTimerController'
@@ -1082,12 +1024,14 @@ import { useUndoToast } from '../composables/useUndoToast'
 import { useSwipeToDismiss } from '../composables/useSwipeToDismiss'
 import { useModal } from '../composables/useModal'
 import { useHaptics } from '../composables/useHaptics'
+import { useSound } from '../composables/useSound'
+import { useSaveFeedback } from '../composables/useSaveFeedback'
 import { usePRBaseline } from '../composables/usePRBaseline'
 import { useSetLogCeremony } from '../composables/useSetLogCeremony'
 import { useProgressionStore } from '../stores/progression'
 import { platesToWeight, weightToPlates, defaultBarWeight, LBS_PLATES, KG_PLATES, type PlateSet } from '../lib/plateCalculator'
 import { generateIntensityTable, DEFAULT_INTENSITY_MAX_REPS, type IntensityRow } from '../lib/intensityTable'
-import { applyStreakMultiplier, isExerciseEstablished, XP_CONFIG } from '../lib/xp'
+import { isExerciseEstablished } from '../lib/prHistory'
 import { epley } from '../lib/epley'
 import {
   allowsZeroWeight,
@@ -1097,7 +1041,6 @@ import {
   setLoadParts,
   type SetLoadFormat,
 } from '../lib/bodyweightLoad'
-import { scoreSet } from '../lib/setScoring'
 import { computeWeeklyGoal } from '../lib/weeklyGoal'
 import ExerciseDetailModal from '../views/ExerciseDetailModal.vue'
 import RestTimerContent from './RestTimerContent.vue'
@@ -1115,13 +1058,15 @@ import { sanitizeGymName, MAX_GYMS, GYM_NAME_MAX_LENGTH } from '../lib/gyms'
 import { useExerciseFilters } from '../composables/useExerciseFilters'
 
 const store = useWorkoutStore()
+const today = useToday()
 const progressionStore = useProgressionStore()
 const { logEvent } = useAnalytics()
 const { show: showUndo } = useUndoToast()
-const { currentTheme } = useTheme()
 const { restTimerEnabled } = useRestTimer()
 const { weightUnit, displayWeight, toLbs } = useWeightUnit()
 const { impactLight } = useHaptics()
+const { playSound } = useSound()
+const { confirmSave } = useSaveFeedback()
 const { prBaselineDate, strengthBaselineMode } = usePRBaseline()
 
 // Labels that name the baseline in force (#1272). Every "best" the log sheet
@@ -1142,7 +1087,7 @@ const timerCtrl = useRestTimerController(
   showUndo,
 )
 
-// Post-save ceremony (LIFT-1448) — XP attribution, the single celebration a
+// Post-save ceremony (LIFT-1448) — the single celebration a
 // save earns, its single haptic, and the rest-timer autostart. `saveSet` keeps
 // validation, the store write and the form reset.
 const { captureSetCeremony, runSetCeremony } = useSetLogCeremony({
@@ -1238,7 +1183,7 @@ function announceSet(message: string) {
 }
 
 // ── Guided session plan (#1256) ─────────────────────────────────
-const sessionPlan = computed(() => buildSessionPlan(planScopeExercises.value, todayISO()))
+const sessionPlan = computed(() => buildSessionPlan(planScopeExercises.value, today.value))
 
 const sessionPlanExpanded = ref(false)
 const sessionPlanListId = 'wt-session-plan-list'
@@ -1278,7 +1223,7 @@ const totalExercises = computed(() => store.activeExercises.length)
  * Reads the store's sets-per-day index rather than rescanning every set on each
  * `triggerRef(exercises)`, i.e. on every logged set (LIFT-1237).
  */
-const setsLoggedToday = computed(() => store.setsLoggedOn(todayISO()))
+const setsLoggedToday = computed(() => store.setsLoggedOn(today.value))
 
 /** When non-null, renders the WorkoutCompleteView overlay for that date. */
 const workoutCompleteDate = ref<string | null>(null)
@@ -1288,8 +1233,7 @@ const workoutCompleteSummary = computed(() => {
   return buildSessionSummary({
     rawDate: d,
     exercises: store.exercises,
-    xpPerSet: progressionStore.xpPerSet,
-    streakWeeks: progressionStore.streakWeeks,
+    baseline: prBaselineDate.value,
     toDisplayUnits: displayWeight,
     unitLabel: weightUnit.value,
   })
@@ -1297,13 +1241,19 @@ const workoutCompleteSummary = computed(() => {
 function openWorkoutComplete() {
   workoutCompleteDate.value = todayISO()
   impactLight()
+  playSound('success')
   logEvent('workout_complete_view_opened', { sets: setsLoggedToday.value })
 }
 
+/** Seven days ago. Re-read when the day rolls over, not just when a set lands. */
+const freshPRCutoff = computed(() => {
+  void today.value
+  return Date.now() - 7 * 86400000
+})
+
 /** Exercises whose baseline-relative PR was achieved in the last 7 days. */
 const prsThisWeek = computed(() => {
-  const now = Date.now()
-  const weekAgo = now - 7 * 86400000
+  const weekAgo = freshPRCutoff.value
   let count = 0
   for (const e of store.exercises) {
     const pr = store.getExercisePRSet(e.id, prBaselineDate.value)
@@ -1315,24 +1265,18 @@ const prsThisWeek = computed(() => {
 /**
  * Weekly goal indicator — counts unique training days in the current Mon–Sun week
  * and compares against the user's weeklyTarget from the progression store.
- * Returns null when progression is disabled (indicator hidden).
  */
-const weeklyGoalInfo = computed(() => {
-  if (!progressionStore.progressionEnabled) return null
-  return computeWeeklyGoal(store.exercises, progressionStore.weeklyTarget)
-})
+const weeklyGoalInfo = computed(() =>
+  computeWeeklyGoal(store.exercises, progressionStore.weeklyTarget, new Date(today.value + 'T12:00:00')),
+)
 
 /**
  * Consecutive-week streak count (LIFT-1109). `streakWeeks` reflects completed
  * Mon–Sun weeks that met the target and is otherwise only surfaced on share
  * cards; a streak reinforces the habit in proportion to how often it's seen, so
- * mirror it into the header. 0 → hidden (no streak to lose yet). Gated by the
- * same `progressionEnabled` flag as the goal banner it lives in.
+ * mirror it into the header. 0 → hidden (no streak to lose yet).
  */
-const weekStreak = computed(() => {
-  if (!progressionStore.progressionEnabled) return 0
-  return progressionStore.streakWeeks
-})
+const weekStreak = computed(() => progressionStore.streakWeeks)
 
 /**
  * Per-row presentation data for the main exercise list: last set summary,
@@ -1367,22 +1311,42 @@ function planTopSetLoad(item: SessionPlanItem): string {
   )
 }
 
+/** Replaces the row's visible text for a screen reader, so it restates the top set (#1488). */
+function sessionPlanRowLabel(item: SessionPlanItem): string {
+  const top = item.topSet ? `, top set ${planTopSetLoad(item)} × ${item.topSet.reps}` : ''
+  return `${item.name}, ${Math.min(item.doneSets, item.plannedSets)} of ${item.plannedSets} sets done${top}. Log a set.`
+}
+
 interface ExerciseRowMeta {
   /** Pre-formatted load (LIFT-1373) — "Bodyweight", "+25 lbs", "135 lbs". */
   lastSet: { load: string; reps: number; date: string } | null
   timeAgo: string | null
   isNewPRBadge: boolean
+  /** Everything above as one string: the row's `v-memo` dependency, so a field
+   *  added here can't be rendered stale by a memo that doesn't list it. */
+  key: string
 }
 
 function computeRowMeta(ex: Exercise): ExerciseRowMeta {
-  if (ex.sets.length === 0) return { lastSet: null, timeAgo: null, isNewPRBadge: false }
-  const last = ex.sets[ex.sets.length - 1]
+  if (ex.sets.length === 0) return { lastSet: null, timeAgo: null, isNewPRBadge: false, key: '' }
+  // The latest DAY, not the last array element: a set backfilled for last week
+  // is appended after today's, and the row must agree with the recency sort
+  // that placed it (#936). Within a day the array order is the logging order.
+  let last = ex.sets[0]
+  let lastDay = setDayKey(last.date)
+  for (const s of ex.sets) {
+    const day = setDayKey(s.date)
+    if (day >= lastDay) { last = s; lastDay = day }
+  }
   const prSet = store.getExercisePRSet(ex.id, prBaselineDate.value)
-  const isFreshPR = !!prSet && (Date.now() - new Date(prSet.date).getTime()) < 7 * 86400000
+  const isFreshPR = !!prSet && new Date(prSet.date).getTime() >= freshPRCutoff.value
+  const load = setLoadLabel(last, ex)
+  const timeAgo = formatTimeAgo(lastDay)
   return {
-    lastSet: { load: setLoadLabel(last, ex), reps: last.reps, date: last.date },
-    timeAgo: formatTimeAgo(last.date),
+    lastSet: { load, reps: last.reps, date: last.date },
+    timeAgo,
     isNewPRBadge: isFreshPR,
+    key: [load, last.reps, timeAgo, isFreshPR].join('|'),
   }
 }
 
@@ -1435,23 +1399,24 @@ function openHistoryFromLog() {
 }
 
 /** Relative time string used on the main exercise list ("today", "yesterday", "4 days ago"). */
-function formatTimeAgo(iso: string): string {
-  const now = new Date()
-  const then = new Date(iso)
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  const startOfThen = new Date(then.getFullYear(), then.getMonth(), then.getDate()).getTime()
-  const days = Math.round((startOfToday - startOfThen) / 86400000)
+function formatTimeAgo(dayKey: string): string {
+  const days = daysBetweenISO(dayKey, today.value)
   if (days <= 0) return 'today'
   if (days === 1) return 'yesterday'
   if (days < 7) return `${days} days ago`
   if (days < 30) return `${Math.floor(days / 7)}w ago`
-  return formatShortDate(iso)
+  return formatHistoryDate(dayKey, today.value)
 }
 
 // ── Log / Edit modal state ────────────────────────────────────────
 const weightInputEl = ref<HTMLInputElement | null>(null)
 const repsInputEl = ref<HTMLInputElement | null>(null)
 const showModal = ref(false)
+/**
+ * Bumped per logged set to play the check over the Save button; doubles as its
+ * `:key` so back-to-back saves restart it. 0 = nothing to show.
+ */
+const saveTick = ref(0)
 
 const editingSet = ref<{ exerciseId: string; setId: string } | null>(null)
 const selectedExerciseId = ref('')
@@ -1468,6 +1433,7 @@ function fillFromLastSession(set: { weight: number; reps: number }, index: numbe
   weightStr.value = String(displayWeight(set.weight))
   repsStr.value = String(set.reps)
   lastSessionUsed.value = { ...lastSessionUsed.value, [index]: true }
+  impactLight()
 }
 
 // ── Intensity lens: PR/1RM-anchored weight × reps table (#770) ─────
@@ -1569,7 +1535,7 @@ const ladderActive = computed(() =>
   usualLadder.value !== null &&
   !isEditMode.value &&
   isLogForExercise.value &&
-  date.value === todayISO()
+  date.value === today.value
 )
 
 type RungState = 'done' | 'next' | 'skipped' | 'upcoming'
@@ -1580,8 +1546,7 @@ const rungStates = computed<RungState[]>(() => {
   if (!ladderActive.value) return []
   const rungs = usualLadder.value!.rungs
   const ex = store.exercises.find(e => e.id === selectedExerciseId.value)
-  const today = todayISO()
-  const todaySets = ex ? ex.sets.filter(s => setDayKey(s.date) === today) : []
+  const todaySets = ex ? ex.sets.filter(s => setDayKey(s.date) === today.value) : []
 
   // Each today-set consumes the first pending rung within tolerance.
   const done = rungs.map(() => false)
@@ -2426,51 +2391,6 @@ watch(weightStr, () => {
 })
 
 const date = ref(todayISO())
-const selectedRPE = ref<number | null>(null)
-/**
- * The RPE scale is 6–10 in half steps, rendered as five WHOLE points plus a
- * half-step modifier rather than nine value chips. Nine chips at the 44pt
- * floor need 428px and the log sheet gives 350, so the old single row put
- * 9 / 9.5 / 10 off-screen behind an overflow scroller with no visible edge.
- * Six chips fit outright; a half-point costs one extra tap and nothing hides.
- * The value set is unchanged, and still what `parseGuards` accepts (6–10,
- * whole or half).
- */
-const RPE_POINTS = [6, 7, 8, 9, 10] as const
-const RPE_MAX = 10
-/** Whether the scale is disclosed. The PILL, not the scale, owns this. */
-const rpeExpanded = ref(false)
-
-/**
- * Base point and half flag are DERIVED from the single `selectedRPE` value
- * rather than held alongside it — two sources for one rating is how the
- * chips and the saved set drift apart.
- */
-const rpeBase = computed(() => (selectedRPE.value === null ? null : Math.floor(selectedRPE.value)))
-const rpeHalf = computed(() => selectedRPE.value !== null && selectedRPE.value % 1 !== 0)
-const canHalfRPE = computed(() => rpeBase.value !== null && rpeBase.value < RPE_MAX)
-
-function formatRPE(v: number): string {
-  return Number.isInteger(v) ? String(v) : v.toFixed(1)
-}
-
-function setRPEPoint(v: number) {
-  // Tapping the selected point clears the rating outright — the tap-to-clear
-  // idiom the chips have always had, and now the only thing the chips clear
-  // (collapsing is the pill's job).
-  if (rpeBase.value === v) {
-    selectedRPE.value = null
-    return
-  }
-  // The half rides along as the base moves — it is a modifier on the current
-  // rating, not a tenth value. Except at the top: 10.5 is not an RPE.
-  selectedRPE.value = rpeHalf.value && v < RPE_MAX ? v + 0.5 : v
-}
-
-function toggleRPEHalf() {
-  if (rpeBase.value === null || rpeBase.value >= RPE_MAX) return
-  selectedRPE.value = rpeHalf.value ? rpeBase.value : rpeBase.value + 0.5
-}
 // "Went for one more rep and missed it" for the set being logged/edited (#1271).
 // Off by default and cleared after every save — the annotation describes ONE
 // set, so carrying it to the next one would silently over-report effort.
@@ -2496,6 +2416,45 @@ const nextRepToggleLabel = computed(() =>
 // re-opens to that date rather than always resetting to today.
 const lastLogDate = ref(todayISO())
 
+// How long a remembered date outlives the day it was chosen on. Long enough
+// that a session running past midnight stays on the day it started, short
+// enough that it is gone by the next morning.
+const REMEMBERED_DATE_MS = 3 * 60 * 60 * 1000
+let rememberedOn = todayISO()
+let rememberedAt = Date.now()
+
+/** Stamp the remembered date as in use: a set was just saved, or a date picked. */
+function touchRememberedDate() {
+  rememberedOn = todayISO()
+  rememberedAt = Date.now()
+}
+
+/** True once the remembered date belongs to a session from an earlier day. */
+function isRememberedDateStale(): boolean {
+  return rememberedOn !== todayISO() && Date.now() - rememberedAt > REMEMBERED_DATE_MS
+}
+
+/**
+ * The date a log sheet opens on. This component stays mounted for as long as
+ * the app does, so without the staleness check a phone resumed the next morning
+ * opened every sheet on yesterday and filed the whole session there.
+ */
+function resumeLogDate(): string {
+  if (isRememberedDateStale()) {
+    lastLogDate.value = todayISO()
+    touchRememberedDate()
+  }
+  return lastLogDate.value
+}
+
+// The same for a sheet that was left open: move it on to today with the day.
+watch(today, (now) => {
+  if (!showModal.value || isEditMode.value || !isRememberedDateStale()) return
+  date.value = now
+  lastLogDate.value = now
+  touchRememberedDate()
+})
+
 // Trigger the native date picker from a real user-gesture click. Needed
 // because desktop Chrome doesn't open the picker on input-body clicks —
 // only on the built-in calendar icon — and our input is opacity:0. On iOS,
@@ -2509,13 +2468,8 @@ function tryShowDatePicker(e: MouseEvent) {
 
 
 const dateDisplay = computed(() => {
-  if (!date.value) return 'Today'
-  const today = todayISO()
-  if (date.value === today) return 'Today'
-  const prev = new Date()
-  prev.setDate(prev.getDate() - 1)
-  const yest = localDateKey(prev)
-  if (date.value === yest) return 'Yesterday'
+  if (!date.value || date.value === today.value) return 'Today'
+  if (daysBetweenISO(date.value, today.value) === 1) return 'Yesterday'
   return new Date(date.value + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 })
 
@@ -2558,7 +2512,7 @@ function openNewExerciseModal() {
   newExercisePlateMode.value = false
   newExercisePlateCountMode.value = 'per-side'
   newExerciseBarWeight.value = defaultBarWeight(weightUnit.value)
-  date.value = lastLogDate.value
+  date.value = resumeLogDate()
   showModal.value = true
 }
 
@@ -2674,13 +2628,11 @@ function pickNewExerciseFromPicker() {
 function openLogForExercise(exerciseId: string) {
   editingSet.value = null
   selectedExerciseId.value = exerciseId
-  selectedRPE.value = null
-  rpeExpanded.value = false
   attemptedNextRep.value = false
   lastSessionUsed.value = {}
   intensityUsed.value = {}
   intensityPct.value = INTENSITY_DEFAULT_PCT
-  date.value = lastLogDate.value
+  date.value = resumeLogDate()
   usualLadder.value = store.getUsualLadder(exerciseId, todayISO())
   // Default the Suggestions drawer to the first available lens, opened only
   // when that lens is a quick-fill (routine/last) so the one-tap ghost-arm flow
@@ -2729,8 +2681,6 @@ function openEditModal(exercise: Exercise, set: WorkoutSet) {
   date.value = setDayKey(set.date)
   weight.value = displayWeight(set.weight)
   reps.value = set.reps
-  selectedRPE.value = set.rpe ?? null
-  rpeExpanded.value = false
   attemptedNextRep.value = set.attemptedNextRep === true
   showModal.value = true
 }
@@ -2742,6 +2692,7 @@ function closeModal() {
     lastLogDate.value = date.value
   }
   showModal.value = false
+  saveTick.value = 0
   timerCtrl.editingPresets.value = false
   setLogAnnouncement.value = ''
   editingSet.value = null
@@ -2756,8 +2707,6 @@ function closeModal() {
   newGymAdding.value = false
   weight.value = null
   reps.value = null
-  selectedRPE.value = null
-  rpeExpanded.value = false
   attemptedNextRep.value = false
   date.value = todayISO()
   plateNumpadOverride.value = false
@@ -2775,7 +2724,7 @@ useWakeLock(wakeLockNeeded, wakeLockEnabled)
 
 function skipToNextSet() {
   timerCtrl.stopTimer()
-  date.value = lastLogDate.value
+  date.value = resumeLogDate()
 }
 
 function onOverlayClick() {
@@ -2818,16 +2767,25 @@ const liveEstimate = computed(() =>
   liveEstimateLbs.value === null ? null : displayWeight(liveEstimateLbs.value),
 )
 
-const isNewPR = computed(() => {
-  if (!liveEstimateLbs.value || isEditMode.value) return false
+/**
+ * The best the set being typed is up against, in canonical lbs. Null while
+ * editing and on an exercise with no earlier day to have set a best on.
+ */
+const establishedBest = computed<number | null>(() => {
+  if (isEditMode.value) return null
   const id = selectedExerciseId.value
-  if (!id || id === '__new__') return false
+  if (!id || id === '__new__') return null
   const exercise = store.exercises.find(e => e.id === id)
-  if (!exercise) return false
-  if (!isExerciseEstablished(exercise.sets, date.value || todayISO())) return false
-  const pr = store.getExercisePR(id, prBaselineDate.value)
-  return pr > 0 && liveEstimateLbs.value > pr
+  if (!exercise) return null
+  if (!isExerciseEstablished(exercise.sets, date.value || todayISO())) return null
+  return store.getExercisePR(id, prBaselineDate.value) || null
 })
+
+const isNewPR = computed(() =>
+  liveEstimateLbs.value !== null
+  && establishedBest.value !== null
+  && liveEstimateLbs.value > establishedBest.value,
+)
 
 // ── PR target suggestions (inverse Epley) ──────────────────────
 // When only one field is filled, show what's needed in the other to beat the PR
@@ -2857,16 +2815,14 @@ const prTargetAddedLbs = computed<number | null>(() => {
 const prTargetWeight = computed<number | null>(() => {
   const addedLbs = prTargetAddedLbs.value
   if (addedLbs === null || addedLbs <= 0) return null
-  const rawLbs = Math.ceil(addedLbs)
-  // Round up to nearest achievable weight increment (5 lbs or 2.5 kg)
-  // Round in display-unit space to avoid fractional conversion errors
+  // Round up once, in display units, to the nearest loadable step (2.5 kg or
+  // 5 lbs). Rounding to a whole pound first cost a full 2.5 kg step (#1570).
   if (weightUnit.value === 'kg') {
-    const rawKg = rawLbs * 0.453592
-    const roundedKg = Math.ceil(rawKg / 2.5) * 2.5
-    return roundedKg
+    const kg = Math.ceil((addedLbs * 0.453592) / 2.5) * 2.5
+    // The weight is stored to a tenth of a pound, which can land just under.
+    return toLbs(kg) < addedLbs ? kg + 2.5 : kg
   }
-  const targetLbs = Math.ceil(rawLbs / 5) * 5
-  return targetLbs
+  return Math.ceil(addedLbs / 5) * 5
 })
 
 // A bodyweight-loaded lifter whose own bodyweight at this rep count already
@@ -2876,74 +2832,6 @@ const prTargetWeight = computed<number | null>(() => {
 // informational-only, when it could not).
 const bodyweightBeatsPRTarget = computed(
   () => bodyweightFoldLbs.value > 0 && prTargetAddedLbs.value !== null && prTargetAddedLbs.value <= 0,
-)
-
-// ── Live XP preview (shown when both weight and reps are filled) ──
-// Debounced XP preview — the underlying calculation is expensive (1RM, rep PR,
-// streak multiplier) and triggers on every keystroke in weight/reps inputs.
-// We debounce by 150ms so the preview updates after the user pauses typing,
-// keeping INP low during rapid input. (#632)
-type XPPreviewResult = { xp: number; zone: string; best1RM: number | null; isRepPR: boolean; isNewWeight: boolean }
-const liveXPPreview = ref<XPPreviewResult | null>(null)
-let _xpPreviewTimer: ReturnType<typeof setTimeout> | undefined
-
-function _computeXPPreview(): XPPreviewResult | null {
-  if (!progressionStore.progressionEnabled || !progressionStore.showProgression) return null
-  if (!liveEstimateLbs.value || isEditMode.value) return null
-  const id = selectedExerciseId.value
-  if (!id || id === '__new__') return null
-
-  const exercise = store.exercises.find(e => e.id === id)
-  if (!exercise) return null
-
-  const estimated1RM = liveEstimateLbs.value
-  const w = toLbs(weight.value!)
-  const r = reps.value!
-
-  const { best1RM, isRepPR, isNewWeight, ratio, baseXP } = scoreSet({
-    priorSets: exercise.sets,
-    estimated1RM,
-    weightLbs: w,
-    reps: r,
-    dateKey: date.value || todayISO(),
-    baseline: prBaselineDate.value,
-  })
-  const xp = applyStreakMultiplier(baseXP, progressionStore.streakHistory, new Date().toISOString())
-
-  let zone: string
-  if (best1RM === null || ratio === null) {
-    zone = 'New Exercise'
-  } else if (ratio > 1.0) {
-    zone = `PR! (${XP_CONFIG.prMultiplier}x)`
-  } else if (ratio === 1.0) {
-    zone = `Tied PR (${XP_CONFIG.tieMultiplier}x)`
-  } else if (ratio < XP_CONFIG.warmupThreshold) {
-    zone = 'Warmup'
-  } else {
-    zone = `${Math.round(ratio * 100)}% of best`
-  }
-
-  return {
-    xp,
-    zone,
-    best1RM: best1RM ? displayWeight(best1RM) : null,
-    isRepPR,
-    isNewWeight,
-  }
-}
-
-watch(
-  () => [weight.value, reps.value, selectedExerciseId.value, isEditMode.value,
-         progressionStore.progressionEnabled, progressionStore.showProgression] as const,
-  () => {
-    clearTimeout(_xpPreviewTimer)
-    // Fast-clear when inputs are obviously invalid (no flicker of stale data)
-    if (!weightIsLoggable.value || !reps.value || reps.value < 1) {
-      liveXPPreview.value = null
-      return
-    }
-    _xpPreviewTimer = setTimeout(() => { liveXPPreview.value = _computeXPPreview() }, 150)
-  },
 )
 
 const prTargetReps = computed<number | null>(() => {
@@ -3055,7 +2943,10 @@ function saveSet() {
   if (isEditMode.value && editingSet.value && weight.value !== null && reps.value !== null) {
     const editExId = editingSet.value.exerciseId
     const editSetId = editingSet.value.setId
-    store.updateSet(editExId, editSetId, toLbs(weight.value), reps.value, date.value, selectedRPE.value, attemptedNextRep.value)
+    confirmSave()
+    // `undefined` leaves a recorded RPE exactly as it was: the log sheet no
+    // longer edits RPE, but imported and older ratings must survive an edit.
+    store.updateSet(editExId, editSetId, toLbs(weight.value), reps.value, date.value, undefined, attemptedNextRep.value)
     logEvent('set_edit')
     // `bodyweightFoldLbs` carries the edited set's own captured bodyweight
     // (updateSet preserves it), so the announcement describes the load that
@@ -3065,24 +2956,6 @@ function saveSet() {
       selectedExercise.value,
     )
     announceSet(`Set updated: ${editLoad} × ${reps.value} rep${reps.value === 1 ? '' : 's'}`)
-    // Recalc XP for the edited set
-    if (progressionStore.progressionEnabled) {
-      const ex = store.exercises.find(e => e.id === editExId)
-      const set = ex?.sets.find(s => s.id === editSetId)
-      if (ex && set) {
-        const otherSets = ex.sets.filter(s => s.id !== editSetId)
-        const { isPR: editIsPR, isRepPR: editIsRepPR, zone: editZone, baseXP } = scoreSet({
-          priorSets: otherSets,
-          estimated1RM: set.estimated1RM,
-          weightLbs: set.weight,
-          reps: set.reps,
-          dateKey: set.date,
-          baseline: prBaselineDate.value,
-        })
-        const xp = applyStreakMultiplier(baseXP, progressionStore.streakHistory, set.date)
-        progressionStore.recalcSetXP(editSetId, xp, { theme: currentTheme.value, epoch: progressionStore.epoch, zone: editZone, isPR: editIsPR, isRepPR: editIsRepPR })
-      }
-    }
     closeModal()
   } else {
     let exerciseId: string = selectedExerciseId.value
@@ -3138,9 +3011,9 @@ function saveSet() {
       // had ever logged anything (#762), and whether they'd ever hit a PR.
       const ceremonyBefore = captureSetCeremony(exerciseId)
       store.logSet(exerciseId, effWeightLbs, effReps, date.value, {
-        rpe: selectedRPE.value ?? undefined,
         attemptedNextRep: attemptedNextRep.value,
       })
+      touchRememberedDate()
       recordNudgeAcceptIfAny(exerciseId, effWeightLbs)
       logEvent('set_log', { exercise: selectedExerciseName.value, isPR: wasPR })
       const loggedLoad = setLoadLabel(
@@ -3148,12 +3021,11 @@ function saveSet() {
         selectedExercise.value,
       )
       announceSet(`Logged ${selectedExerciseName.value}: ${loggedLoad} × ${effReps} rep${effReps === 1 ? '' : 's'}${wasPR ? ', new personal record' : ''}`)
-      // Everything after the write — XP attribution, the ONE celebration this
+      // Everything after the write — the ONE celebration this
       // save earns, its single haptic, and the rest-timer autostart — belongs to
       // the ceremony pipeline (LIFT-1448). The exclusion rules between the PR
       // burst, the first-set card and the weekly-goal banner are a tested matrix
       // in `src/lib/setCeremony.ts`, not four `if`s and a paragraph here.
-      const exercise = store.exercises.find(e => e.id === exerciseId)
       runSetCeremony(
         {
           exerciseId,
@@ -3162,13 +3034,14 @@ function saveSet() {
           reps: effReps,
           rawDate: date.value || todayISO(),
           wasPR,
-          loggedSet: exercise?.sets[exercise.sets.length - 1] ?? null,
         },
         ceremonyBefore,
       )
+      // An auto-started rest timer replaces the form, and is its own
+      // confirmation; leaving a tick pending would replay it on return.
+      if (!timerCtrl.timerActive.value) saveTick.value++
       // Clear fields and stay on the modal for the next set
       plateNumpadOverride.value = false
-      selectedRPE.value = null
       attemptedNextRep.value = false
       if (plateMode.value) {
         // Keep plate config for next set (user adjusts, not reloads)
@@ -3196,10 +3069,7 @@ function undoDeleteSet(exerciseId: string, set: WorkoutSet) {
   showUndo(
     'Set deleted',
     () => store.restoreSet(exerciseId, set),
-    () => {
-      store.syncDeleteSet(set.id)
-      progressionStore.removeSetXP(set.id)
-    },
+    () => store.syncDeleteSet(set.id),
   )
 }
 
@@ -3212,10 +3082,7 @@ function undoDeleteExercise(exercise: Exercise) {
   showUndo(
     `"${saved.name}" deleted`,
     () => store.restoreExercise(saved, idx),
-    () => {
-      store.syncDeleteExercise(saved)
-      saved.sets.forEach(s => progressionStore.removeSetXP(s.id))
-    },
+    () => store.syncDeleteExercise(saved),
   )
 }
 
@@ -3278,7 +3145,6 @@ function onEditExerciseSave(payload: EditExerciseSave) {
     store.setExerciseBarWeight(editTarget.value, payload.barWeight)
   }
   store.setExerciseIntensityMaxReps(editTarget.value, payload.intensityMaxReps)
-  store.setExerciseEquipment(editTarget.value, payload.equipment)
   store.setExerciseGyms(editTarget.value, payload.gyms)
   store.setExerciseNotes(editTarget.value, payload.notes)
   store.setExerciseBodyweightLoaded(editTarget.value, payload.bodyweightLoaded)
@@ -3418,7 +3284,6 @@ watch(
 
 onUnmounted(() => {
   timerCtrl.stopTimer()
-  clearTimeout(_xpPreviewTimer)
   if (_plateSyncTimer) clearTimeout(_plateSyncTimer)
   // The scroll lock is released by useModal's own onUnmounted safety net.
 })

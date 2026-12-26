@@ -550,22 +550,6 @@ describe('useWorkoutShare', () => {
       expect(mark?.textContent).toBe('Made with Logbook')
     })
 
-    it('omits the watermark when watermark is false', async () => {
-      const { shareCard } = await getComposable()
-      await shareCard(makeRequest({ watermark: false }))
-
-      const hostNode = mockRenderNodeToBlob.mock.calls[0][0]
-      expect(hostNode.querySelector('[data-share-watermark]')).toBeNull()
-    })
-
-    it('omits the watermark by default (no opt-in)', async () => {
-      const { shareCard } = await getComposable()
-      await shareCard(makeRequest())
-
-      const hostNode = mockRenderNodeToBlob.mock.calls[0][0]
-      expect(hostNode.querySelector('[data-share-watermark]')).toBeNull()
-    })
-
     it('injects the watermark on the download path too', async () => {
       const { downloadCard } = await getComposable()
       await downloadCard(makeRequest({ watermark: true }))

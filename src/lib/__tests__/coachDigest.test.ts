@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildCoachPayload, coachReviewEligibility, type ExerciseOverload } from '../coachDigest'
-import { validateCoachPayload, MAX_SETS } from '../aiCoach'
+import { MAX_SETS } from '../aiCoach'
 import type { Exercise } from '../../stores/workout'
 import type { BodyweightEntry } from '../../stores/bodyweight'
 
@@ -208,12 +208,6 @@ function richExercises(): Exercise[] {
 }
 
 describe('buildCoachPayload — contract & minimization', () => {
-  it('produces a payload that passes server-side validation', () => {
-    const p = build({ exercises: richExercises() })
-    expect(p.sets.length).toBeGreaterThanOrEqual(8)
-    expect(validateCoachPayload(p).ok).toBe(true)
-  })
-
   it('emits no identifiers (no ids, no user/email keys)', () => {
     const json = JSON.stringify(build({ exercises: richExercises() }))
     expect(json).not.toContain('"id"')
@@ -276,12 +270,8 @@ describe('coachReviewEligibility — entry-card data gate', () => {
 })
 
 describe('buildCoachPayload — derived analytics (#931 phase B)', () => {
-  it('attaches a derived block that passes the shared validator', () => {
-    const p = build({ exercises: richExercises() })
-    expect(p.derived).toBeTruthy()
-    const result = validateCoachPayload(p)
-    expect(result.ok).toBe(true)
-    if (result.ok) expect(result.payload.derived).toBeTruthy()
+  it('attaches a derived block', () => {
+    expect(build({ exercises: richExercises() }).derived).toBeTruthy()
   })
 
   it('computes progression for multi-day exercises and reliable 1RM with bw ratio', () => {
@@ -302,19 +292,5 @@ describe('buildCoachPayload — derived analytics (#931 phase B)', () => {
   it('omits bodyweight ratios when the bodyweight opt-out passes no entries', () => {
     const p = build({ bodyweightEntries: [] })
     for (const r of p.derived!.reliable1RM) expect(r.bwRatio).toBeUndefined()
-  })
-
-  it('validator rejects a malformed derived block', () => {
-    const p = build({ exercises: richExercises() })
-    const bad = { ...p, derived: { ...p.derived!, perExerciseProgression: [{ exerciseName: 'X' }] } }
-    const result = validateCoachPayload(bad)
-    expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.error).toBe('derived_progression_invalid')
-  })
-
-  it('validator accepts a payload without derived (older clients)', () => {
-    const p = build({ exercises: richExercises() })
-    delete (p as Record<string, unknown>).derived
-    expect(validateCoachPayload(p).ok).toBe(true)
   })
 })

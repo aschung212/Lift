@@ -36,40 +36,19 @@ describe('useServiceWorker', () => {
     setNative(true)
     const addDocListener = vi.spyOn(document, 'addEventListener')
 
-    const { checkForSWUpdate } = useServiceWorker()
+    useServiceWorker()
 
     expect(registerSWMock).not.toHaveBeenCalled()
-    // No visibilitychange listener wired on native.
     expect(addDocListener).not.toHaveBeenCalledWith('visibilitychange', expect.anything())
-    // checkForSWUpdate is a safe no-op.
-    expect(() => checkForSWUpdate()).not.toThrow()
-  })
-
-  it('registers the service worker on the web build', () => {
-    setNative(false)
-    const addDocListener = vi.spyOn(document, 'addEventListener')
-
-    const { checkForSWUpdate } = useServiceWorker()
-
-    expect(registerSWMock).toHaveBeenCalledTimes(1)
-    // Update polling is wired through the onRegisteredSW callback.
-    const opts = registerSWMock.mock.calls[0][0]
-    expect(opts).toHaveProperty('onRegisteredSW')
-    expect(opts).toHaveProperty('onOfflineReady')
-    // visibilitychange listener is registered to poll for updates on resume.
-    expect(addDocListener).toHaveBeenCalledWith('visibilitychange', expect.any(Function))
-    expect(typeof checkForSWUpdate).toBe('function')
   })
 
   it('registers the SW only once even when called from multiple components (web)', () => {
-    setNative(false)
     const addDocListener = vi.spyOn(document, 'addEventListener')
 
     useServiceWorker()
     useServiceWorker()
     useServiceWorker()
 
-    // Singleton guard: registration + listeners are wired exactly once.
     expect(registerSWMock).toHaveBeenCalledTimes(1)
     const visibilityCalls = addDocListener.mock.calls.filter(
       ([event]) => event === 'visibilitychange'
@@ -77,21 +56,29 @@ describe('useServiceWorker', () => {
     expect(visibilityCalls).toHaveLength(1)
   })
 
-  it('checkForSWUpdate triggers a registration update once the SW is registered (web)', () => {
-    setNative(false)
-    const update = vi.fn()
+  it('checks for an update on resume and every 10 minutes, and survives being offline', async () => {
+    vi.useFakeTimers()
+    const update = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    useServiceWorker()
+    registerSWMock.mock.calls[0][0].onRegisteredSW('/sw.js', { update })
+
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(update).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+    expect(update).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
+  })
+
+  it('never reacts to a new worker by reloading (#1562)', () => {
+    const container = { addEventListener: vi.fn(), controller: {} }
+    vi.stubGlobal('navigator', { ...navigator, serviceWorker: container })
 
     useServiceWorker()
 
-    // Simulate the PWA plugin invoking onRegisteredSW with a registration.
-    const opts = registerSWMock.mock.calls[0][0] as {
-      onRegisteredSW: (url: string, reg: { update: () => void }) => void
-    }
-    vi.useFakeTimers()
-    opts.onRegisteredSW('/sw.js', { update })
-    // The 10-minute polling interval fires an update.
-    vi.advanceTimersByTime(10 * 60 * 1000)
-    expect(update).toHaveBeenCalled()
-    vi.useRealTimers()
+    // The app must not watch for the takeover, and the plugin reloads by itself
+    // unless it is handed a callback.
+    expect(container.addEventListener).not.toHaveBeenCalled()
+    expect(registerSWMock.mock.calls[0][0].onNeedReload).toBeTypeOf('function')
+    vi.unstubAllGlobals()
   })
 })

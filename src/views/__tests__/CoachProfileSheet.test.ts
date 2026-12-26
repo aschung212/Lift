@@ -29,18 +29,16 @@ describe('CoachProfileSheet', () => {
     const w = mount(CoachProfileSheet, { attachTo: document.body })
     wrapper = w
 
-    // Pick a sex segment (find by label text).
-    const maleBtn = [...document.body.querySelectorAll<HTMLButtonElement>('.cpSegment')].find(
-      (b) => b.textContent?.trim() === 'Male',
+    const advancedBtn = [...document.body.querySelectorAll<HTMLButtonElement>('.cpSegment')].find(
+      (b) => b.textContent?.trim() === 'Advanced',
     )
-    expect(maleBtn).not.toBeNull()
-    maleBtn!.click()
+    expect(advancedBtn).toBeDefined()
+    advancedBtn!.click()
     await nextTick()
 
-    // Set age via the first number input.
-    const ageInput = document.body.querySelector<HTMLInputElement>('input[type="number"]')!
-    ageInput.value = '31'
-    ageInput.dispatchEvent(new Event('input'))
+    const injuries = document.body.querySelector<HTMLTextAreaElement>('.cpTextarea')!
+    injuries.value = 'cranky left shoulder'
+    injuries.dispatchEvent(new Event('input'))
     await nextTick()
 
     const saveBtn = [...document.body.querySelectorAll<HTMLButtonElement>('.coachPrimaryBtn')].find(
@@ -49,8 +47,8 @@ describe('CoachProfileSheet', () => {
     saveBtn!.click()
     await nextTick()
 
-    expect(store.coachProfile.sex).toBe('male')
-    expect(store.coachProfile.age).toBe(31)
+    expect(store.coachProfile.experience).toBe('advanced')
+    expect(store.coachProfile.injuries).toBe('cranky left shoulder')
     expect(w.emitted('saved')).toBeTruthy()
     expect(w.emitted('close')).toBeTruthy()
   })
@@ -60,10 +58,10 @@ describe('CoachProfileSheet', () => {
     const w = mount(CoachProfileSheet, { attachTo: document.body })
     wrapper = w
 
-    const femaleBtn = [...document.body.querySelectorAll<HTMLButtonElement>('.cpSegment')].find(
-      (b) => b.textContent?.trim() === 'Female',
+    const beginnerBtn = [...document.body.querySelectorAll<HTMLButtonElement>('.cpSegment')].find(
+      (b) => b.textContent?.trim() === 'Beginner',
     )
-    femaleBtn!.click()
+    beginnerBtn!.click()
     await nextTick()
 
     const cancelBtn = [...document.body.querySelectorAll<HTMLButtonElement>('.coachSecondaryBtn')].find(
@@ -72,19 +70,14 @@ describe('CoachProfileSheet', () => {
     cancelBtn!.click()
     await nextTick()
 
-    expect(store.coachProfile.sex).toBe('') // unchanged
+    expect(store.coachProfile.experience).toBe('') // unchanged
     expect(w.emitted('close')).toBeTruthy()
     expect(w.emitted('saved')).toBeFalsy()
   })
 
-  it('reveals competition fields only when Competing is on', async () => {
+  it('asks only for experience, goal and injuries', () => {
     wrapper = mount(CoachProfileSheet, { attachTo: document.body })
-    expect(document.body.querySelector('.cpCompetition')).toBeNull()
-
-    const toggle = document.body.querySelector<HTMLButtonElement>('.cpToggleRow .glassToggle')!
-    toggle.click()
-    await nextTick()
-
-    expect(document.body.querySelector('.cpCompetition')).not.toBeNull()
+    const labels = [...document.body.querySelectorAll('.cpGroupLabel, .cpFieldLabel')].map((l) => l.textContent?.trim())
+    expect(labels).toEqual(['Experience', 'Primary goal', 'Injuries / limitations'])
   })
 })

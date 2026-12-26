@@ -71,6 +71,8 @@ export interface UseSyncStatusReturn {
   syncNow: () => Promise<ManualSyncResult>
   /** Re-read the clock the age label is measured against (call when opening). */
   refreshAge: () => void
+  /** Forget the last "Try again" outcome (call when opening). */
+  clearRetryResult: () => void
 }
 
 /**
@@ -204,6 +206,11 @@ function create(): UseSyncStatusReturn {
     measuredAt.value = Date.now()
   }
 
+  function clearRetryResult(): void {
+    // A retry still running when the sheet reopens will report its own outcome.
+    lastRetryResult.value = null
+  }
+
   /**
    * Retire a stale label on the shared write-queue status ref.
    *
@@ -265,6 +272,7 @@ function create(): UseSyncStatusReturn {
     lastRetryResult,
     syncNow,
     refreshAge,
+    clearRetryResult,
   }
 }
 

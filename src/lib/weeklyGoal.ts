@@ -1,4 +1,4 @@
-import { setDayKey } from './dates'
+import { localDateKey, setDayKey } from './dates'
 import type { Exercise } from '../stores/workout'
 
 export interface WeeklyGoalInfo {
@@ -47,13 +47,15 @@ export function computeWeeklyGoal(
   }
 
   const trained = daysTrainedSet.size
-  // Days remaining after today (including today if they haven't trained yet today)
-  const daysRemainingIncludingToday = 7 - daysSinceMonday
+  // Days left to train on, counting today only if they haven't trained yet today
+  // (#1295): a day already trained can't supply another one.
+  const trainedToday = daysTrainedSet.has(localDateKey(now))
+  const daysRemaining = 7 - daysSinceMonday - (trainedToday ? 1 : 0)
   const needed = target - trained
   const met = trained >= target
 
   // Streak at risk: not yet met, and not enough days remaining to catch up
-  const atRisk = !met && needed > daysRemainingIncludingToday
+  const atRisk = !met && needed > daysRemaining
 
   return { trained, target, met, atRisk }
 }

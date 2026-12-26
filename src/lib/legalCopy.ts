@@ -67,10 +67,10 @@ export const PRIVACY_POLICY: LegalSection[] = [
     ],
   },
   {
-    heading: 'AI coach (optional)',
+    heading: 'AI Review (optional)',
     paragraphs: [
-      'The AI coach is off by default, and nothing is sent unless you use it. When you ask for a review, Logbook sends the training summary it shows you, which is your sets, reps, weights and personal records, derived volume and consistency figures, and your bodyweight unless you opt out, to Anthropic, the AI provider, through Logbook\'s own server to generate the review.',
-      'Your name, email address and account identifiers are never included. The profile fields you may fill in, such as age and injuries, are included only when you copy or download a review yourself. Logbook records that you consented and logs each request for rate limiting. You can turn the coach off at any time.',
+      'AI Review writes a summary of your training that you can paste into an AI chat of your choice. Logbook does not send it anywhere: it leaves the app only when you copy or download it. It holds your sets, reps, weights, personal records and training figures, your bodyweight unless you turn that off, and anything you add to the optional profile, such as injuries. It never includes your name, email address or account identifiers.',
+      'If you paste it into another service, that service\'s own privacy policy applies.',
     ],
   },
   {
@@ -86,7 +86,6 @@ export const PRIVACY_POLICY: LegalSection[] = [
       { term: 'Supabase', text: 'sign-in and cloud sync of your data' },
       { term: 'Vercel', text: 'hosting, and anonymous analytics on the web app' },
       { term: 'Sentry', text: 'crash reporting, with personal data removed' },
-      { term: 'Anthropic', text: 'generating AI coach reviews, only when you use the coach' },
       { term: 'Apple Health', text: 'on your device, only if you turn on Sync bodyweight' },
       { term: 'Google', text: 'only if you choose to sign in with Google' },
     ],
@@ -140,7 +139,7 @@ export const TERMS_OF_SERVICE: LegalSection[] = [
   {
     heading: 'Health disclaimer',
     paragraphs: [
-      'Logbook, including its AI coach, is a tracking tool, not medical advice. Consult a medical professional before starting or changing an exercise program, and stop if something hurts.',
+      'Logbook, including AI Review, is a tracking tool, not medical advice. Consult a medical professional before starting or changing an exercise program, and stop if something hurts.',
     ],
   },
   {

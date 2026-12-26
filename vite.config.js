@@ -14,6 +14,9 @@ const pkg = JSON.parse(readFileSync('./package.json', 'utf-8'))
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    // Every component is `<script setup>`, so Vue's Options API runtime is dead
+    // weight in the bundle. `bundleFlagsRegression.test.ts` keeps both true.
+    __VUE_OPTIONS_API__: 'false',
   },
   optimizeDeps: {
     esbuildOptions: {
@@ -48,8 +51,14 @@ export default defineConfig({
       // `cap sync`, so a Workbox SW is redundant and can cause reload loops / stale
       // caches. `npm run cap:build` sets CAPACITOR_BUILD=true.
       disable: process.env.CAPACITOR_BUILD === 'true',
-      registerType: 'autoUpdate',
+      // Not 'autoUpdate': that mode forces `skipWaiting` on, whatever `workbox`
+      // says below, and adds a reload of its own. A new version waits for the
+      // next launch instead of reloading the app mid-set (#1562).
+      registerType: 'prompt',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
+      // Off, or the plugin adds icon-512.png back past `globIgnores` below. The
+      // glob already covers icon-192.png.
+      includeManifestIcons: false,
       manifest: {
         // Explicit manifest id pins the PWA's install identity. Without it, Chromium
         // derives identity from start_url ('/'), so any future start_url change would
@@ -158,6 +167,9 @@ export default defineConfig({
           'og-image.png',
           'icon-source.png',
           'og-preview.html',
+          // 242 KB that only the OS reads, from the manifest, at install time.
+          // Precached, every update downloads it again. Pages show icon-192.
+          'icon-512.png',
           // iOS launch screens are loaded by Safari at cold launch via <link>
           // tags, not fetched by the app — precaching them only bloats the SW.
           'launch/*.png',
@@ -170,8 +182,11 @@ export default defineConfig({
         // at cold launch. Older builds turned it on, and the setting persists on
         // the registration; sw-disable-navigation-preload.js turns it off there.
         navigationPreload: false,
+        // First visit only: lets the app work offline without a second load.
         clientsClaim: true,
-        skipWaiting: true,
+        // The new worker waits until the app has closed (#1562). Until then the
+        // old one keeps its precache, so screens not opened yet still load.
+        skipWaiting: false,
         runtimeCaching: [
           {
             // Sets collection grows as new sets are logged — StaleWhileRevalidate
@@ -223,7 +238,7 @@ export default defineConfig({
             },
           },
           {
-            // Progression/XP data — small payload, short TTL
+            // Weekly goal and streak — small payload, short TTL
             urlPattern: /^https:\/\/.*\.supabase\.co\/rest\/v1\/(user_progression|xp_events|progression_snapshots)\b/i,
             handler: 'NetworkFirst',
             options: {

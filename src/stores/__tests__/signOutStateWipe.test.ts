@@ -13,10 +13,10 @@
  *     device case);
  *   - progression: a fresh account's first fetch hits PGRST116 (no row) and
  *     _syncToSupabase pushes the in-memory state — the previous user's
- *     XP/streaks/unlocks — into the new user's row.
+ *     streak — into the new user's row.
  * Preferences' factory is pure defaults, but its persisted payload survived
  * and init() "loads from localStorage first", so the next account inherited
- * the previous user's coach profile (sex/age/injuries), gyms, and settings.
+ * the previous user's coach profile (experience/injuries), gyms, and settings.
  *
  * The workout store was never affected: its hand-written $reset zeroes state
  * and persists the cleared payload. These tests pin the same contract onto
@@ -130,39 +130,37 @@ describe('bodyweight $reset (sign-out wipe)', () => {
 })
 
 describe('progression $reset (sign-out wipe)', () => {
-  it('wipes XP/streak/unlock state to defaults — what a fresh account\'s PGRST116 push would sync', async () => {
+  /** A device that already holds user A's streak. */
+  function seedStreak() {
+    localStorage.setItem('user-progression', JSON.stringify({
+      streakWeeks: 2,
+      weeklyTarget: 5,
+      streakHistory: [{ weekStart: '2026-08-10', streakCount: 2, weeklyTarget: 5 }],
+    }))
+  }
+
+  it('wipes the streak to defaults: what a fresh account\'s PGRST116 push would sync', async () => {
+    seedStreak()
     const { useProgressionStore } = await import('../progression')
     const store = useProgressionStore()
-
-    store.logSetXP('set-1', 50)
-    store.logSetXP('set-2', 25)
-    expect(store.totalXP).toBe(75)
-    expect(Object.keys(store.xpPerSet).length).toBe(2)
+    expect(store.streakWeeks).toBe(2)
 
     store.$reset()
 
-    expect(store.totalXP).toBe(0)
     expect(store.streakWeeks).toBe(0)
-    // Object-form $patch would deep-merge this map and keep the old user's
-    // keys; the wipe must replace it wholesale.
-    expect(store.xpPerSet).toEqual({})
     expect(store.streakHistory).toEqual([])
-    expect(store.starterTheme).toBeNull()
-    expect(store.unlockedThemes.map(t => t.id)).toEqual(['pearl'])
+    expect(store.weeklyTarget).toBe(3)
     expect(store._userId).toBeNull()
   })
 
   it('clears the persisted payload so the state() factory cannot re-hydrate the previous user', async () => {
+    seedStreak()
     const { useProgressionStore } = await import('../progression')
-    const store = useProgressionStore()
+    useProgressionStore().$reset()
 
-    store.logSetXP('set-1', 50)
-    expect(JSON.parse(localStorage.getItem('user-progression')!).totalXP).toBe(50)
-
-    store.$reset()
-
-    expect(JSON.parse(localStorage.getItem('user-progression')!).totalXP).toBe(0)
-    expect(JSON.parse(localStorage.getItem('user-progression')!).xpPerSet).toEqual({})
+    const persisted = JSON.parse(localStorage.getItem('user-progression')!)
+    expect(persisted.streakWeeks).toBe(0)
+    expect(persisted.streakHistory).toEqual([])
   })
 })
 
@@ -172,20 +170,20 @@ describe('preferences $reset (sign-out wipe)', () => {
     const store = usePreferencesStore()
 
     store.setTheme('fire')
-    store.setCoachProfile({ age: 31, injuries: 'shoulder impingement' })
+    store.setCoachProfile({ experience: 'advanced', injuries: 'shoulder impingement' })
     store.setGyms(['Garage Gym'])
 
     store.$reset()
 
     expect(store.theme).toBe('eternal')
-    expect(store.coachProfile.age).toBeNull()
+    expect(store.coachProfile.experience).toBe('')
     expect(store.coachProfile.injuries).toBe('')
     expect(store.gyms).toEqual([])
     expect(store._userId).toBeNull()
 
     const persisted = JSON.parse(localStorage.getItem('user-preferences')!)
     expect(persisted.theme).toBe('eternal')
-    expect(persisted.coachProfile.age).toBeNull()
+    expect(persisted.coachProfile.experience).toBe('')
     expect(persisted.gyms).toEqual([])
     // FOUC mirror keys are rewritten to defaults by the same _persist.
     expect(localStorage.getItem('app-theme')).toBe('eternal')
@@ -196,7 +194,7 @@ describe('preferences $reset (sign-out wipe)', () => {
     const store = usePreferencesStore()
 
     // User A's session.
-    store.setCoachProfile({ age: 31, injuries: 'shoulder impingement' })
+    store.setCoachProfile({ experience: 'advanced', injuries: 'shoulder impingement' })
     store.setTheme('fire')
 
     // Sign-out, then user B signs in on the same device. init() "loads from
@@ -204,7 +202,7 @@ describe('preferences $reset (sign-out wipe)', () => {
     store.$reset()
     await store.init('user-b')
 
-    expect(store.coachProfile.age).toBeNull()
+    expect(store.coachProfile.experience).toBe('')
     expect(store.coachProfile.injuries).toBe('')
     expect(store.theme).toBe('eternal')
   })

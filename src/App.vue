@@ -24,7 +24,7 @@
             <button class="previewToggle" @click="isPreviewMode = true">Go read-only</button>
           </template>
         </div>
-        <div v-if="authNeedsReauth" class="previewBanner" role="status">
+        <div v-if="authNeedsReauth && !isGuest" class="previewBanner" role="status">
           Session expired — sign in again to resume syncing
           <button class="previewToggle" @click="handleSignOut">Sign in</button>
         </div>
@@ -119,17 +119,16 @@
               v-if="activeTab === 'calendar' && showCoachBtn"
               class="topBarCoachBtn"
               @click="coachOpen = true"
-              title="AI Review"
-              aria-label="Open AI Review"
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M17.7 6.3l1.4-1.4M4.9 19.1l1.4-1.4"/><circle cx="12" cy="12" r="4"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M17.7 6.3l1.4-1.4M4.9 19.1l1.4-1.4"/><circle cx="12" cy="12" r="4"/></svg>
+              AI Review
             </button>
           </div>
         </div>
         <div
           id="main-content"
           ref="tabContentEl"
-          class="tabContent"
+          :class="['tabContent', tabEnterClass]"
           tabindex="-1"
           role="tabpanel"
           :aria-labelledby="`tab-${activeTab}`"
@@ -203,73 +202,9 @@
       </Transition>
     </Teleport>
 
-    <!-- Keyboard shortcuts help -->
-    <Teleport to="body">
-      <Transition name="undoToast">
-        <div v-if="shortcutsOpen" class="kbOverlay" @click.self="closeShortcuts" @keydown.escape="closeShortcuts">
-          <div class="kbSheet" role="dialog" aria-modal="true" aria-labelledby="kb-title">
-            <h3 id="kb-title" class="kbTitle">Keyboard Shortcuts</h3>
-            <dl class="kbList">
-              <div class="kbRow"><dt class="kbKey"><kbd>?</kbd></dt><dd class="kbDesc">Show this help</dd></div>
-              <div class="kbRow"><dt class="kbKey"><kbd>1</kbd></dt><dd class="kbDesc">Go to Workouts</dd></div>
-              <div class="kbRow"><dt class="kbKey"><kbd>2</kbd></dt><dd class="kbDesc">Go to Calendar</dd></div>
-              <div class="kbRow"><dt class="kbKey"><kbd>3</kbd></dt><dd class="kbDesc">Go to Weight</dd></div>
-              <div class="kbRow"><dt class="kbKey"><kbd>,</kbd></dt><dd class="kbDesc">Open settings</dd></div>
-              <div class="kbRow"><dt class="kbKey"><kbd>Esc</kbd></dt><dd class="kbDesc">Close panel</dd></div>
-            </dl>
-            <button class="kbClose" @click="closeShortcuts">Close</button>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
-
     </template>
   </div>
   </ErrorBoundary>
-
-  <!-- Global XP toast -->
-  <Teleport to="body">
-    <transition name="xpGlobalFade">
-      <div v-if="xpToast.visible" class="xpGlobalToast" role="status" aria-live="polite">
-        <div class="xpToastEarned">{{ xpToast.text }}</div>
-        <div class="xpToastTotal">{{ xpToast.nextThresholdXP ? `${xpToast.totalXP.toLocaleString()} / ${xpToast.nextThresholdXP.toLocaleString()} XP` : `${xpToast.totalXP.toLocaleString()} XP` }}</div>
-        <div
-          v-if="xpToast.nextThresholdXP"
-          class="xpToastProgress"
-          role="progressbar"
-          aria-label="XP progress to next level"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          :aria-valuenow="xpToast.progressPercent"
-          :aria-valuetext="`${xpToast.totalXP.toLocaleString()} of ${xpToast.nextThresholdXP.toLocaleString()} XP`"
-        >
-          <div class="xpToastProgressFill" :style="{ width: xpToast.progressPercent + '%' }"></div>
-        </div>
-      </div>
-    </transition>
-  </Teleport>
-
-
-  <!-- Theme unlock celebration -->
-  <Teleport to="body">
-    <transition name="unlockFade">
-      <div v-if="unlockCelebration.visible" class="unlockOverlay" @click.self="dismissUnlockCelebration">
-        <div class="unlockModal" role="alert" aria-live="assertive">
-          <div class="unlockIcon">
-            <span
-              class="unlockDot"
-              :style="unlockCelebration.themeId ? {
-                background: 'linear-gradient(135deg, ' + THEME_PREVIEWS[unlockCelebration.themeId]?.[resolvedMode]?.accent + ', ' + THEME_PREVIEWS[unlockCelebration.themeId]?.[resolvedMode]?.bg + ')',
-              } : {}"
-            ></span>
-          </div>
-          <div class="unlockTitle">{{ progressionStore.showProgression ? 'Theme Unlocked!' : 'New Theme Available!' }}</div>
-          <div class="unlockThemeName">{{ unlockCelebration.themeName }}</div>
-          <button class="unlockDismiss" @click="dismissUnlockCelebration">Nice!</button>
-        </div>
-      </div>
-    </transition>
-  </Teleport>
 
   <!-- The three celebration surfaces a saved set can earn. Exactly one is ever
        presented per save, and it is `runSetCeremony` (LIFT-1448) that picks
@@ -317,8 +252,8 @@ const BodyweightTracker = defineAsyncComponent({
   loadingComponent: SkeletonLoader,
   delay: 100,
 })
-// Settings is reachable only behind a tap and pulls in training-report/data-export
-// UI many users never open — split it (and its transitive deps) into an on-demand
+// Settings is reachable only behind a tap and pulls in the import and
+// export code many users never need — split it (and its transitive deps) into an on-demand
 // chunk, gated by v-if="settingsOpen" so the chunk isn't fetched until first open.
 const SettingsSheet = defineAsyncComponent(() => import('./components/SettingsSheet.vue'))
 const PasswordResetSheet = defineAsyncComponent(() => import('./views/PasswordResetSheet.vue'))
@@ -329,10 +264,8 @@ const CoachSheet = defineAsyncComponent(() => import('./views/CoachSheet.vue'))
 // something is wrong — so this chunk is never fetched on a healthy session.
 const SyncStatusSheet = defineAsyncComponent(() => import('./components/SyncStatusSheet.vue'))
 import { coachReviewEligibility } from './lib/coachDigest'
-import { COACH_MODE } from './lib/coachExport'
-import { useTheme, connectProgressionStore, connectThemeStore } from './composables/useTheme'
+import { connectThemeStore } from './composables/useTheme'
 import { useProgressionStore } from './stores/progression'
-import { xpToast, unlockCelebration, dismissUnlockCelebration } from './composables/xpCeremonyUI'
 import { useProgressionCatchUp } from './composables/useProgressionCatchUp'
 import { requestPersistentStorage, ensureLocalStorage } from './lib/durableStorage'
 import { guardedReload } from './lib/reloadGuard'
@@ -346,8 +279,6 @@ import { useSyncStatus } from './composables/useSyncStatus'
 import { authNeedsReauth } from './lib/sessionHealth'
 import { useBodyweightStore } from './stores/bodyweight'
 import { useUndoToast } from './composables/useUndoToast'
-import { useFocusTrap } from './composables/useFocusTrap'
-import { useKeyboardShortcuts } from './composables/useKeyboardShortcuts'
 import { useInstallPrompt } from './composables/useInstallPrompt'
 import { usePRBurst } from './composables/usePRBurst'
 import { useServiceWorker } from './composables/useServiceWorker'
@@ -356,6 +287,7 @@ import { setupSoftKeyboard } from './lib/softKeyboard'
 import { setupHealthSync } from './composables/useHealthSync'
 import { useAppBadge } from './composables/useAppBadge'
 import { todayISO } from './lib/dates'
+import { setupDayRollover } from './lib/today'
 import { useOnboarding } from './composables/useOnboarding'
 import { useTabRouting } from './composables/useTabRouting'
 import { useRestTimer } from './composables/useRestTimer'
@@ -364,14 +296,12 @@ import { onCrossTabMessage, type StoreKey } from './lib/crossTabSync'
 import { GUEST_BACKUP_PROMPT_DISMISSED_KEY } from './composables/useAuth'
 import { decideWelcomeBack, readWelcomeBackState, markWelcomedBack, type WelcomeBackDecision } from './lib/welcomeBack'
 
-const { THEME_PREVIEWS, resolvedMode } = useTheme()
 // The preferences store is the single source of truth for theme/colorMode
 // (LIFT-1177); drive DOM application from it so cross-tab and Supabase updates
 // are always reflected. Idempotent — the connect is guarded against re-runs.
 connectThemeStore()
 
 const progressionStore = useProgressionStore()
-connectProgressionStore(() => progressionStore)
 
 const { user, loading, startupPath, isGuest, init: initAuth, signOut, exitGuestMode, passwordRecoveryPending, clearPasswordRecovery } = useAuth()
 const { logEvent, tabSwitch, flushEngagement } = useAnalytics()
@@ -384,8 +314,7 @@ const { toast: undoToast, performUndo } = useUndoToast()
 const workoutStore = useWorkoutStore()
 const bodyweightStore = useBodyweightStore()
 
-// Retroactive XP, the theme lock and the missed-week streak catch-up, run once
-// the app mounts (LIFT-1450).
+// The missed-week streak catch-up, run once the app mounts (LIFT-1450).
 const { catchUpOnLaunch } = useProgressionCatchUp()
 
 // ── PWA install prompt ──────────────────────────────────────────
@@ -498,26 +427,18 @@ const settingsSheetRef = ref<{ closeSettings: () => void } | null>(null)
 // Workouts) rather than as a card on the Workouts page: it's an infrequent,
 // retrospective feature, so it gets a compact nav-bar affordance on the
 // retrospective surface. Gate: enough training signal (a couple weeks + the
-// set floor), not a preview deploy, and — server transport only — a signed-in
-// user; the BYO export is 100% local, so it needs no account.
+// set floor) and not a preview deploy. The export is 100% local, so it needs
+// no account.
 const coachOpen = ref(false)
 const coachEligible = computed(
   () => coachReviewEligibility(workoutStore.exercises, new Date()).eligible,
 )
-const showCoachBtn = computed(
-  () =>
-    coachEligible.value &&
-    !isPreviewMode.value &&
-    (COACH_MODE === 'byo' || user.value !== null),
-)
+const showCoachBtn = computed(() => coachEligible.value && !isPreviewMode.value)
 
-// ── Focus traps for modals ─────────────────────────────────────
-const shortcutsFocus = useFocusTrap()
-
-// ── Service worker auto-update ──────────────────────────────────
+// ── Service worker ──────────────────────────────────
 // Registration is skipped entirely on the native Capacitor build (#532);
 // see useServiceWorker for the rationale.
-const { checkForSWUpdate } = useServiceWorker()
+useServiceWorker()
 
 // ── Onboarding ──────────────────────────────────────────────────
 const {
@@ -628,6 +549,9 @@ const launchRestAction = takeRestTimerLaunchAction()
 // ── Tab routing (supports PWA manifest shortcuts via ?tab= param) ─────
 // The scrollable tab-content element, used to preserve per-tab scroll offset.
 const tabContentEl = ref<HTMLElement | null>(null)
+// Which way the incoming tab slides (index.css "Tab switch"). Empty until the
+// first switch, so a cold start paints without waiting on an animation.
+const tabEnterClass = ref('')
 const { activeTab, switchTab } = useTabRouting({
   scrollContainer: tabContentEl,
   // Runs on every tap (including the active tab) — dismiss the settings sheet.
@@ -641,31 +565,11 @@ const { activeTab, switchTab } = useTabRouting({
     // the panel content swaps via v-if with no native focus move, so screen
     // readers would otherwise hear nothing.
     const label = TAB_DEFS.find(t => t.id === to)?.label ?? to
+    const position = (id: string) => TAB_DEFS.findIndex(t => t.id === id)
+    tabEnterClass.value = position(to) > position(from) ? 'tabEnterNext' : 'tabEnterPrev'
     viewAnnouncement.value = `${label} view`
     tabSwitch(from, to)
-    checkForSWUpdate()
   },
-})
-
-// ── Keyboard shortcuts ─────────────────────────────────────────────
-const { helpOpen: shortcutsOpen, toggleHelp: toggleShortcuts, closeHelp: closeShortcuts } = useKeyboardShortcuts(() => [
-  { key: '?', label: 'Show keyboard shortcuts', action: toggleShortcuts },
-  { key: '1', label: 'Go to Workouts', action: () => switchTab('workouts') },
-  { key: '2', label: 'Go to Calendar', action: () => switchTab('calendar') },
-  { key: '3', label: 'Go to Weight', action: () => switchTab('weight') },
-  { key: ',', label: 'Open settings', action: () => { settingsOpen.value = true } },
-  { key: 'Escape', label: 'Close panel', action: () => { closeSettings(); closeShortcuts() }, global: true },
-])
-
-// ── Focus trap watches for v-if modals ─────────────────────────
-watch(shortcutsOpen, async (open) => {
-  if (open) {
-    await nextTick()
-    const el = document.querySelector<HTMLElement>('.kbSheet')
-    if (el) shortcutsFocus.activate(el)
-  } else {
-    shortcutsFocus.deactivate()
-  }
 })
 
 // ── Tab definitions with inline SVG paths ────────────────────────
@@ -698,7 +602,11 @@ const tabIndicatorStyle = computed(() => {
   const widthPct = 100 / count
   return {
     width: `calc(${widthPct}% - 8px)`,
-    left: `calc(${widthPct * idx}% + 4px)`,
+    left: '4px',
+    // The pill is one tab minus 8px wide, so a tab's stride is 100% + 8px.
+    // Transform rather than `left`: the pill carries a backdrop-filter, and
+    // moving it by layout repaints the blur every frame.
+    transform: `translateX(calc(${100 * idx}% + ${8 * idx}px))`,
   }
 })
 
@@ -853,6 +761,7 @@ onMounted(async () => {
   // user fully relaunched the app.
   teardownSyncRecovery = setupSyncRecovery()
   teardownSoftKeyboard = setupSoftKeyboard()
+  teardownDayRollover = setupDayRollover()
   // Apple Health bodyweight write-sync (#1420): a no-op everywhere but the
   // native iOS shell, where it subscribes to the bodyweight store so a weigh-in
   // reaches Health as it is logged.
@@ -922,6 +831,7 @@ onMounted(async () => {
 let unsubCrossTab: (() => void) | null = null
 let teardownSyncRecovery: (() => void) | null = null
 let teardownSoftKeyboard: (() => void) | null = null
+let teardownDayRollover: (() => void) | null = null
 let teardownHealthSync: (() => void) | null = null
 let teardownRestTimerIntent: (() => void) | null = null
 onUnmounted(() => {
@@ -933,6 +843,7 @@ onUnmounted(() => {
   unsubCrossTab?.()
   teardownSyncRecovery?.()
   teardownSoftKeyboard?.()
+  teardownDayRollover?.()
   teardownHealthSync?.()
   teardownRestTimerIntent?.()
 })

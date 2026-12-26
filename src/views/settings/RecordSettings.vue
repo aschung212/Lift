@@ -4,9 +4,9 @@
       <div class="settingsHeader">Your best</div>
       <!-- Strength baseline mode (#1272): what "your best" means. A lifetime
            peak is the right target on a bulk and an unreachable one deep in a
-           cut, where it silences PR detection and collapses XP. Recent mode
+           cut, where it silences PR detection. Recent mode
            measures against a rolling window instead. Both resolve to the same
-           baseline day key, so badges, suggestions and XP move together. -->
+           baseline day key, so badges and suggestions move together. -->
       <div class="settingsRow">
         <div class="settingsLabelGroup">
           <span class="settingsLabel">Measure against</span>
@@ -71,7 +71,7 @@
       </div>
       <div class="settingsRow">
         <span class="settingsHint">
-          PRs are evaluated against sets on or after this date. Your XP history and past workouts are never modified.
+          PRs are evaluated against sets on or after this date. Your past workouts are never modified.
         </span>
       </div>
     </div>
@@ -172,7 +172,7 @@ function confirmStartNewTrainingBlock() {
   const nextLabel = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
   emit(
     'confirm',
-    `Start a new training block from ${nextLabel}? PRs will be evaluated only against sets from today onward. Your XP history stays intact.`,
+    `Start a new training block from ${nextLabel}? PRs will be evaluated only against sets from today onward.`,
     () => { startNewTrainingBlock() }
   )
 }

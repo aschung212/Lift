@@ -16,6 +16,7 @@ import { FIRST_SET_CELEBRATED_KEY } from '../../lib/setCeremony'
  */
 
 const hoisted = vi.hoisted(() => ({
+  playSound: vi.fn(),
   logEvent: vi.fn(),
   impactLight: vi.fn(),
   impactHeavy: vi.fn(),
@@ -23,11 +24,12 @@ const hoisted = vi.hoisted(() => ({
   presentPRBurst: vi.fn(),
   presentFirstSetCelebration: vi.fn(),
   presentGoalCelebration: vi.fn(),
-  logSetXPCeremony: vi.fn(),
+  arbitrate: vi.fn(),
   startRestTimer: vi.fn(),
 }))
 
 vi.mock('../useAnalytics', () => ({ useAnalytics: () => ({ logEvent: hoisted.logEvent }) }))
+vi.mock('../useSound', () => ({ useSound: () => ({ playSound: hoisted.playSound }) }))
 vi.mock('../useHaptics', () => ({
   useHaptics: () => ({
     impactLight: hoisted.impactLight,
@@ -38,7 +40,6 @@ vi.mock('../useHaptics', () => ({
     notifyError: vi.fn(),
   }),
 }))
-vi.mock('../useTheme', () => ({ useTheme: () => ({ currentTheme: ref('eternal') }) }))
 vi.mock('../useWeightUnit', () => ({
   useWeightUnit: () => ({
     weightUnit: ref('lbs'),
@@ -47,9 +48,7 @@ vi.mock('../useWeightUnit', () => ({
   }),
 }))
 vi.mock('../usePRBaseline', () => ({ usePRBaseline: () => ({ prBaselineDate: ref(null) }) }))
-vi.mock('../useXPCeremony', () => ({
-  useXPCeremony: () => ({ logSetXPCeremony: hoisted.logSetXPCeremony }),
-}))
+vi.mock('../usePromptArbiter', () => ({ usePromptArbiter: () => ({ arbitrate: hoisted.arbitrate }) }))
 vi.mock('../usePRBurst', () => ({ usePRBurst: () => ({ presentPRBurst: hoisted.presentPRBurst }) }))
 vi.mock('../useFirstSetCelebration', () => ({
   useFirstSetCelebration: () => ({ presentFirstSetCelebration: hoisted.presentFirstSetCelebration }),
@@ -82,31 +81,10 @@ vi.mock('../../stores/workout', () => ({
 }))
 
 const progression = {
-  progressionEnabled: false,
   weeklyTarget: 3,
   streakWeeks: 0,
-  streakHistory: [] as unknown[],
-  currentMultiplier: 1,
-  totalPRCount: 0,
-  xpPerSet: {} as Record<string, number>,
 }
 vi.mock('../../stores/progression', () => ({ useProgressionStore: () => progression }))
-
-vi.mock('../../lib/xp', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../lib/xp')>()
-  return { ...actual, applyStreakMultiplier: (xp: number) => xp }
-})
-
-vi.mock('../../lib/setScoring', () => ({
-  scoreSet: () => ({
-    best1RM: 200,
-    isPR: false,
-    isTie: false,
-    isRepPR: false,
-    zone: 'working' as const,
-    baseXP: 10,
-  }),
-}))
 
 import { useSetLogCeremony, type SetCeremonyInput } from '../useSetLogCeremony'
 
@@ -123,6 +101,12 @@ function makeSet(over: Partial<WorkoutSet> = {}): WorkoutSet {
   } as WorkoutSet
 }
 
+/** Two days in August, the second beating the first: a PR already on record. */
+const OLD_PR = [
+  makeSet({ id: 'old-1', date: '2026-08-01T23:59:00.000Z', estimated1RM: 150 }),
+  makeSet({ id: 'old-2', date: '2026-08-08T23:59:00.000Z', estimated1RM: 160 }),
+]
+
 function seedExercise(sets: WorkoutSet[]): void {
   storeState.exercises = [{ id: 'ex-1', name: 'Bench Press', tags: [], sets }] as Exercise[]
 }
@@ -135,7 +119,6 @@ function input(over: Partial<SetCeremonyInput> = {}): SetCeremonyInput {
     reps: 5,
     rawDate: '2026-09-16',
     wasPR: false,
-    loggedSet: makeSet(),
     ...over,
   }
 }
@@ -159,9 +142,8 @@ function run(over: Partial<SetCeremonyInput> = {}) {
   const ceremony = useSetLogCeremony({ startRestTimer: hoisted.startRestTimer })
   const before = ceremony.captureSetCeremony('ex-1')
   // Model the write: the caller snapshots, the store appends, the ceremony runs.
-  const logged = (over.loggedSet ?? makeSet()) as WorkoutSet
-  storeState.exercises[0].sets.push(logged)
-  return { decision: ceremony.runSetCeremony(input({ ...over, loggedSet: logged }), before), before }
+  storeState.exercises[0].sets.push(makeSet())
+  return { decision: ceremony.runSetCeremony(input(over), before), before }
 }
 
 describe('useSetLogCeremony', () => {
@@ -172,27 +154,26 @@ describe('useSetLogCeremony', () => {
     Object.values(hoisted).forEach(m => m.mockClear())
     restTimer.enabled.value = false
     restTimer.autoStart.value = false
-    progression.progressionEnabled = false
     progression.weeklyTarget = 3
     progression.streakWeeks = 0
-    progression.totalPRCount = 3
     storeState.prByExercise = {}
-    // A pre-existing set, so the save is not the lifter's first ever.
-    seedExercise([makeSet({ id: 'old-1', weight: 135 })])
+    // Two earlier days, the second beating the first: the save is neither the
+    // lifter's first set ever nor their first PR.
+    seedExercise([...OLD_PR])
   })
 
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  it('a routine set: no celebration, the light tap, and XP attributed', () => {
+  it('a routine set: no celebration, and the light tap', () => {
     const { decision } = run()
     expect(decision.celebration).toBe('none')
     expect(hapticCalls()).toEqual(['light'])
     expect(hoisted.presentPRBurst).not.toHaveBeenCalled()
     expect(hoisted.presentFirstSetCelebration).not.toHaveBeenCalled()
     expect(hoisted.presentGoalCelebration).not.toHaveBeenCalled()
-    expect(hoisted.logSetXPCeremony).toHaveBeenCalledTimes(1)
+    expect(hoisted.arbitrate).not.toHaveBeenCalled()
   })
 
   it('a PR: ONE success pattern, not the two the burst and caller each used to fire', () => {
@@ -204,8 +185,20 @@ describe('useSetLogCeremony', () => {
     expect(hoisted.impactLight).not.toHaveBeenCalled()
   })
 
+  // ── Sound: exactly one per save, chosen by the same decision as the haptic ──
+
+  it.each([
+    ['none', 'save', () => run()],
+    ['pr', 'pr', () => run({ wasPR: true })],
+    ['first-set', 'success', () => { seedExercise([]); return run() }],
+    ['goal', 'success', () => { seedMetWeeklyGoal(); return run() }],
+  ] as const)('a "%s" save plays exactly one sound: %s', (celebration, sound, save) => {
+    expect(save().decision.celebration).toBe(celebration)
+    expect(hoisted.playSound.mock.calls).toEqual([[sound]])
+  })
+
   it('a first PR adds the heavier emphasis and its analytics event', () => {
-    progression.totalPRCount = 0
+    seedExercise([makeSet({ id: 'old-1', date: '2026-08-01T23:59:00.000Z', estimated1RM: 150 })])
     const { decision } = run({ wasPR: true })
     expect(decision.haptic).toBe('heavy-success')
     expect(hapticCalls()).toEqual(['heavy', 'success'])
@@ -228,29 +221,10 @@ describe('useSetLogCeremony', () => {
     expect(payload.setReps).toBe(5)
   })
 
-  it('attributes XP BEFORE presenting, so the share card reflects the set that earned it', () => {
-    const order: string[] = []
-    hoisted.logSetXPCeremony.mockImplementation(() => { order.push('xp') })
-    hoisted.presentPRBurst.mockImplementation(() => { order.push('burst') })
+  it('asks for a review at a PR, through the arbiter, and never on the web', () => {
     run({ wasPR: true })
-    expect(order).toEqual(['xp', 'burst'])
-  })
-
-  it('scores the set the store actually wrote, excluding it from its own priors', () => {
-    const logged = makeSet({ id: 'set-99', weight: 225, reps: 3, estimated1RM: 247 })
-    run({ loggedSet: logged })
-    const call = hoisted.logSetXPCeremony.mock.calls[0][0]
-    expect(call.setId).toBe('set-99')
-    expect(call.estimated1RM).toBe(247)
-    expect(call.exerciseId).toBe('ex-1')
-  })
-
-  it('skips XP when the write produced no set, but still runs the celebration lane', () => {
-    const ceremony = useSetLogCeremony({ startRestTimer: hoisted.startRestTimer })
-    const before = ceremony.captureSetCeremony('ex-1')
-    ceremony.runSetCeremony(input({ loggedSet: null }), before)
-    expect(hoisted.logSetXPCeremony).not.toHaveBeenCalled()
-    expect(hapticCalls()).toEqual(['light'])
+    expect(hoisted.arbitrate).toHaveBeenCalledTimes(1)
+    expect(hoisted.arbitrate.mock.calls[0][0]).toMatchObject([{ kind: 'review', eligible: false }])
   })
 
   // ── First-ever set (#762) ────────────────────────────────────────
@@ -289,10 +263,10 @@ describe('useSetLogCeremony', () => {
   // ── Weekly goal (LIFT-764) ───────────────────────────────────────
 
   function seedMetWeeklyGoal(): void {
-    progression.progressionEnabled = true
     progression.weeklyTarget = 2
     // Mon 2026-09-14 and Tue 2026-09-15, both inside the Mon–Sun week of TODAY.
     seedExercise([
+      ...OLD_PR,
       makeSet({ id: 'w-1', date: '2026-09-14T23:59:00.000Z' }),
       makeSet({ id: 'w-2', date: '2026-09-15T23:59:00.000Z' }),
     ])
@@ -319,7 +293,7 @@ describe('useSetLogCeremony', () => {
 
   it('a streak-tier crossing adds the heavier emphasis and the milestone event', () => {
     seedMetWeeklyGoal()
-    progression.streakWeeks = 1 // → projected streak 2, the first multiplier tier
+    progression.streakWeeks = 1 // → projected streak 2, the first milestone
     const { decision } = run()
     expect(decision.haptic).toBe('heavy-success')
     expect(hapticCalls()).toEqual(['heavy', 'success'])
@@ -338,13 +312,6 @@ describe('useSetLogCeremony', () => {
     expect(hapticCalls()).toEqual(['light'])
   })
 
-  it('no goal banner while progression is off', () => {
-    seedMetWeeklyGoal()
-    progression.progressionEnabled = false
-    expect(run().decision.celebration).toBe('none')
-    expect(hoisted.presentGoalCelebration).not.toHaveBeenCalled()
-  })
-
   // ── Exclusion ────────────────────────────────────────────────────
 
   it('a PR suppresses the goal banner and LEAVES THE WEEK UNMARKED', () => {
@@ -360,7 +327,6 @@ describe('useSetLogCeremony', () => {
   })
 
   it('the activation card suppresses the goal banner and leaves the week unmarked', () => {
-    progression.progressionEnabled = true
     progression.weeklyTarget = 1
     seedExercise([])
     const { decision } = run()
