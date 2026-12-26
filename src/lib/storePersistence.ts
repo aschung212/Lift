@@ -14,9 +14,15 @@
  * in each store.
  */
 
-import { backupToIDB } from './durableStorage'
+import { backupToIDB, ensureLocalStorage } from './durableStorage'
 import { broadcastStoreUpdate, type StoreKey } from './crossTabSync'
 import { logError, logWarn } from './logger'
+
+/**
+ * Payloads localStorage has no room for, by key (#1656). The copy in
+ * localStorage is then an older one, so `loadStoreData` reads these first.
+ */
+const heldPayloads = new Map<string, string>()
 
 /**
  * Write a store's serialized primary payload to localStorage, mirror it to the
@@ -26,6 +32,8 @@ import { logError, logWarn } from './logger'
  * (tagged with the store name) rather than thrown into a store mutation; the
  * IndexedDB backup and the cross-tab broadcast still fire so a transient
  * localStorage failure doesn't also silence the durable backup or other tabs.
+ * The backup is then marked as the newer copy, so the next launch restores it
+ * rather than overwriting it with the stale localStorage one (#1656).
  *
  * Secondary localStorage keys (e.g. the workout store's tag keys, the
  * preferences store's FOUC keys) remain the store's responsibility — only the
@@ -34,15 +42,38 @@ import { logError, logWarn } from './logger'
 export function persistStoreData(store: StoreKey, key: string, data: string): void {
   try {
     localStorage.setItem(key, data)
+    heldPayloads.delete(key)
+    backupToIDB(key, data)
   } catch (e) {
     logError(e, { source: `${store}._persist`, size: data.length })
+    heldPayloads.set(key, data)
+    backupToIDB(key, data, { localWriteFailed: true })
   }
-  backupToIDB(key, data)
   broadcastStoreUpdate(store)
 }
 
 /**
- * Read and JSON.parse a store's primary payload from localStorage.
+ * At launch, recover a store's payload from the IndexedDB backup when the
+ * backup is the current copy.
+ *
+ * - `restored`: localStorage has it again.
+ * - `held`: localStorage has no room, so it is held in memory.
+ *
+ * Either way the store hydrated from the older copy and must be reloaded.
+ */
+export async function recoverStoreData(key: string): Promise<'unchanged' | 'restored' | 'held'> {
+  const result = await ensureLocalStorage(key)
+  if (result.status !== 'no-room') return result.status
+  // The backup again too: a write refused while it was being read came from the
+  // older copy and will have replaced it.
+  heldPayloads.set(key, result.value)
+  backupToIDB(key, result.value, { localWriteFailed: true })
+  return 'held'
+}
+
+/**
+ * Read and JSON.parse a store's primary payload from localStorage, or the newer
+ * copy held in memory when localStorage had no room for it.
  *
  * Returns `fallback()` (invoked fresh so the caller can safely mutate the
  * result) when the key is absent, unparseable, or rejected by `validate`.
@@ -57,7 +88,7 @@ export function loadStoreData<T>(
   validate?: (parsed: unknown) => boolean,
 ): T {
   try {
-    const raw = localStorage.getItem(key)
+    const raw = heldPayloads.get(key) ?? localStorage.getItem(key)
     if (raw === null) return fallback()
     const parsed: unknown = JSON.parse(raw)
     if (validate && !validate(parsed)) {

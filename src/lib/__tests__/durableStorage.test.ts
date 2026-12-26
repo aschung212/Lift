@@ -91,12 +91,12 @@ describe('durableStorage', () => {
   })
 
   describe('ensureLocalStorage', () => {
-    it('returns false and re-syncs to IDB when localStorage already has data', async () => {
+    it('leaves localStorage alone and re-syncs to IDB when localStorage already has data', async () => {
       localStorage.setItem('workouts', 'local-value')
 
       const restored = await mod.ensureLocalStorage('workouts')
 
-      expect(restored).toBe(false)
+      expect(restored).toEqual({ status: 'unchanged' })
       // localStorage is untouched...
       expect(localStorage.getItem('workouts')).toBe('local-value')
       // ...and the value is mirrored into IDB in case the backup was stale.
@@ -105,7 +105,7 @@ describe('durableStorage', () => {
       })
     })
 
-    it('restores from IDB and returns true when localStorage is empty', async () => {
+    it('restores from IDB when localStorage is empty', async () => {
       mod.backupToIDB('workouts', 'idb-value')
       await vi.waitFor(async () => {
         expect(await mod.restoreFromIDB('workouts')).toBe('idb-value')
@@ -113,14 +113,14 @@ describe('durableStorage', () => {
 
       const restored = await mod.ensureLocalStorage('workouts')
 
-      expect(restored).toBe(true)
+      expect(restored).toEqual({ status: 'restored' })
       expect(localStorage.getItem('workouts')).toBe('idb-value')
     })
 
-    it('returns false when both localStorage and IDB are empty', async () => {
+    it('changes nothing when both localStorage and IDB are empty', async () => {
       const restored = await mod.ensureLocalStorage('workouts')
 
-      expect(restored).toBe(false)
+      expect(restored).toEqual({ status: 'unchanged' })
       expect(localStorage.getItem('workouts')).toBeNull()
     })
   })
@@ -165,8 +165,8 @@ describe('durableStorage', () => {
       await expect(mod.clearIDB()).resolves.toBeUndefined()
     })
 
-    it('ensureLocalStorage falls back to false when IDB cannot be read', async () => {
-      await expect(mod.ensureLocalStorage('workouts')).resolves.toBe(false)
+    it('ensureLocalStorage changes nothing when IDB cannot be read', async () => {
+      await expect(mod.ensureLocalStorage('workouts')).resolves.toEqual({ status: 'unchanged' })
     })
   })
 
