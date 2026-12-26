@@ -39,9 +39,9 @@ export interface LegalDocument {
 }
 
 /** ISO date of the latest change to either document. Bump when the words change. */
-export const LEGAL_UPDATED = '2026-09-21'
+export const LEGAL_UPDATED = '2026-12-25'
 
-export const LEGAL_CONTACT_EMAIL = 'aaronschung@gmail.com'
+export const LEGAL_CONTACT_EMAIL = 'aschung212@gmail.com'
 
 export const PRIVACY_POLICY: LegalSection[] = [
   {
@@ -158,6 +158,33 @@ export const TERMS_OF_SERVICE: LegalSection[] = [
     paragraphs: [`For questions about these terms, email ${LEGAL_CONTACT_EMAIL}.`],
   },
 ]
+
+/**
+ * The App Store Support URL (App Review 1.5: an easy way to contact a person).
+ * Static page only; in the app, Settings → Contact Support opens the same address.
+ */
+export const SUPPORT_PAGE: { title: string; path: string; sections: LegalSection[] } = {
+  title: 'Support',
+  path: 'legal/support.html',
+  sections: [
+    {
+      heading: 'Contact',
+      paragraphs: [
+        `Email ${LEGAL_CONTACT_EMAIL} with questions, bug reports or ideas. If something went wrong, say which screen you were on and whether you use the iOS app or the web app.`,
+      ],
+    },
+    {
+      heading: 'Common questions',
+      items: [
+        { term: 'I forgot my password', text: 'enter your email on the sign-in screen and tap Forgot password. Type the code from the email together with a new password.' },
+        { term: 'I signed up with Google and use the iOS app', text: 'the iOS app signs in with email and password. Enter your Google email, tap Forgot password, and set a password. Your account and history stay the same.' },
+        { term: 'My other device is missing workouts', text: 'sign in to the same account on both devices and open Logbook while online. The sync icon at the top shows anything still waiting.' },
+        { term: 'I want a copy of my data', text: 'export it as CSV or JSON from Settings, under Data.' },
+        { term: 'I want to delete my account', text: 'use Delete Account in Settings, under Danger Zone. It removes your account and every synced record immediately.' },
+      ],
+    },
+  ],
+}
 
 export const LEGAL_DOCUMENTS: Record<LegalDocumentKind, LegalDocument> = {
   privacy: { kind: 'privacy', title: 'Privacy Policy', path: 'legal/privacy.html', sections: PRIVACY_POLICY },
