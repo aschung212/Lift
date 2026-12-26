@@ -155,6 +155,7 @@
       <nav class="tabBar" aria-label="Main navigation">
         <div class="tabBarTabs" role="tablist" aria-label="Main navigation">
           <div
+            ref="tabIndicatorEl"
             class="tabIndicator"
             :style="tabIndicatorStyle"
             aria-hidden="true"
@@ -291,6 +292,7 @@ import { todayISO } from './lib/dates'
 import { setupDayRollover } from './lib/today'
 import { useOnboarding } from './composables/useOnboarding'
 import { useTabRouting } from './composables/useTabRouting'
+import { useTabSwipe } from './composables/useTabSwipe'
 import { useRestTimer } from './composables/useRestTimer'
 import { takeRestTimerLaunchAction, useRestTimerIntent, REST_AGAIN_ACTION } from './composables/useRestTimerIntent'
 import { onCrossTabMessage, type StoreKey } from './lib/crossTabSync'
@@ -609,6 +611,20 @@ const tabIndicatorStyle = computed(() => {
     // moving it by layout repaints the blur every frame.
     transform: `translateX(calc(${100 * idx}% + ${8 * idx}px))`,
   }
+})
+
+// Swiping the content sideways moves to the neighbouring tab. The new tab comes
+// in from further out than on a tap, to carry on the movement of the finger.
+const tabIndicatorEl = ref<HTMLElement | null>(null)
+useTabSwipe({
+  container: tabContentEl,
+  indicator: tabIndicatorEl,
+  tabs: computed(() => visibleTabs.value.map(t => t.id)),
+  activeTab,
+  onSwipe: (tabId) => {
+    switchTab(tabId)
+    tabEnterClass.value += ' tabEnterSwiped'
+  },
 })
 
 // Fall back if active tab gets disabled

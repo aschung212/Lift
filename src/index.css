@@ -1132,6 +1132,10 @@ button, [role="tab"], [role="switch"], a {
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+  /* Reaches over .appContainer's 16px gutters, so content swiped sideways
+     leaves at the screen edge instead of being cut off short of it. */
+  margin: 0 -16px;
+  padding: 0 16px;
   padding-top: 12px;
   /* Reserve room for the floating tab bar: 58h + 26 offset + 16 padding + safe area */
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 120px);
@@ -1153,14 +1157,17 @@ button, [role="tab"], [role="switch"], a {
   The rest bar is fixed chrome, not tab content, so it stays put.
 */
 @keyframes tabEnterNext {
-  from { opacity: 0; translate: 12px 0; }
+  from { opacity: 0; translate: var(--tab-enter-shift, 12px) 0; }
   to   { opacity: 1; translate: 0 0; }
 }
 
 @keyframes tabEnterPrev {
-  from { opacity: 0; translate: -12px 0; }
+  from { opacity: 0; translate: calc(-1 * var(--tab-enter-shift, 12px)) 0; }
   to   { opacity: 1; translate: 0 0; }
 }
+
+/* After a swipe (useTabSwipe) the content is already moving with the finger. */
+.tabContent.tabEnterSwiped { --tab-enter-shift: 96px; }
 
 .tabContent.tabEnterNext > :not(.wtRestBar) {
   animation: tabEnterNext var(--dur-enter) var(--ease-out);
