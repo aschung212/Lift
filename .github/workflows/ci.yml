@@ -330,9 +330,11 @@ jobs:
           TOTAL_CSS=${TOTAL_CSS:-0}
           BUDGET=634880
 
-          echo "js_bytes=$TOTAL_JS" >> "$GITHUB_OUTPUT"
-          echo "css_bytes=$TOTAL_CSS" >> "$GITHUB_OUTPUT"
-          echo "budget_bytes=$BUDGET" >> "$GITHUB_OUTPUT"
+          {
+            echo "js_bytes=$TOTAL_JS"
+            echo "css_bytes=$TOTAL_CSS"
+            echo "budget_bytes=$BUDGET"
+          } >> "$GITHUB_OUTPUT"
           echo "JS bundle size: $(( TOTAL_JS / 1024 )) KB (budget: $(( BUDGET / 1024 )) KB)"
           echo "CSS bundle size: $(( TOTAL_CSS / 1024 )) KB"
 
