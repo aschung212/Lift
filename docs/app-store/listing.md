@@ -98,8 +98,8 @@ iPad screenshots are not needed: the target is iPhone-only.
 
 ## App Review information
 
-- Demo account: create `review@` + the contact domain, or any email, with a password, and
-  put the credentials in the review notes. Guest mode ("Continue without an account")
+- Demo account: sign up with a `+review` alias of the contact address and a password, confirm the
+  email, and put the credentials in the review notes. Guest mode ("Continue without an account")
   also lets a reviewer in with no account at all — say so in the notes.
 - Notes template:
 

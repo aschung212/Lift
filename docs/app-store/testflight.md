@@ -16,7 +16,7 @@ Uploads need **Xcode 26 or later** (iOS 26 SDK); Apple rejects older ones.
 2. App Store Connect → My Apps → **+** → New App: iOS, the reserved name, `com.aschung212.lift`,
    SKU `lift-ios`. Fill the record from [listing.md](listing.md) and
    [app-privacy.md](app-privacy.md).
-3. Supabase: add `{{ .Token }}` to the Reset Password email template (README → Deploy).
+3. Supabase: the Reset Password email template carries `{{ .Token }}` (done 2026-12-26; README → Deploy).
 
 ## Every build
 
