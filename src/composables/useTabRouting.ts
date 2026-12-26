@@ -1,4 +1,5 @@
 import { ref, nextTick, type Ref } from 'vue'
+import { scrollToTop } from '../lib/scrollToTop'
 
 /**
  * The three top-level tabs. Kept here (not in the view) so tab resolution and
@@ -15,8 +16,10 @@ export interface TabRoutingOptions {
   /**
    * Runs on every switchTab call — including a tap on the already-active tab —
    * before the early-return. Used to dismiss transient UI (e.g. settings sheet).
+   * Return true when it dismissed something, so that a tap on the active tab
+   * does only that and leaves the scroll position alone.
    */
-  onBeforeSwitch?: () => void
+  onBeforeSwitch?: () => boolean | void
   /** Runs only when the tab actually changes, after activeTab updates. */
   onSwitch?: (from: string, to: string) => void
   /** Query string to resolve the initial tab from (defaults to live location). */
@@ -65,8 +68,12 @@ export function useTabRouting(options: TabRoutingOptions): TabRouting {
 
   function switchTab(tabId: string) {
     const from = activeTab.value
-    options.onBeforeSwitch?.()
-    if (from === tabId) return
+    const dismissed = options.onBeforeSwitch?.() === true
+    if (from === tabId) {
+      // The iOS convention: tapping the tab you are on returns it to the top.
+      if (!dismissed && options.scrollContainer.value) scrollToTop(options.scrollContainer.value)
+      return
+    }
     // Save scroll position of the outgoing tab before it unmounts.
     const container = options.scrollContainer.value
     if (container) scrollPositions[from] = container.scrollTop

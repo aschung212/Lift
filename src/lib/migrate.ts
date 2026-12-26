@@ -1,152 +1,199 @@
 import { supabase } from './supabase'
+import type { TablesInsert } from './database.types'
 import { uuid } from './uuid'
-import { epley } from './epley'
 import { logError, logWarn } from './logger'
 import { isExploringSampleData } from './sampleData'
+import { parseExercise, parseBodyweightEntry } from './parseGuards'
+import { chunkUniformRows } from './bulkUpsert'
+import type { Exercise, WorkoutSet } from '../stores/workout'
+import type { BodyweightEntry } from '../stores/bodyweight'
 
 const WORKOUT_KEY = 'workout-exercises'
 const BODYWEIGHT_KEY = 'bodyweight-entries'
 
-interface ValidExerciseRow {
-  id: string
-  user_id: string
-  name: string
-}
-
-interface ValidSetRow {
-  id: string
-  user_id: string
-  exercise_id: string
-  date: string
-  weight: number
-  reps: number
-  estimated_1rm: number
-}
-
-interface ValidBodyweightRow {
-  id: string
-  user_id: string
-  date: string
-  weight: number
+interface ExerciseAndSetRows {
+  exerciseRows: TablesInsert<'exercises'>[]
+  setRows: TablesInsert<'sets'>[]
 }
 
 function isNonEmptyString(v: unknown): v is string {
   return typeof v === 'string' && v.length > 0
 }
 
-function isFiniteNumber(v: unknown): v is number {
-  return typeof v === 'number' && Number.isFinite(v)
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
 /**
- * Validate the localStorage exercise blob element-by-element and build the
- * concrete insert rows. This is a one-way boundary into the cloud DB, so a
- * single corrupt element (a string weight, a missing date) must be dropped
- * here rather than propagated into a NOT NULL / numeric-column insert that
- * fails the whole batch — or, worse, persisted and synced back to every
- * device. (LIFT-947) A missing/invalid `estimated1RM` on an otherwise-valid
- * set is repaired via Epley rather than discarded, preserving legacy and
- * CSV-imported data whose e1RM was never computed.
+ * The id the device already knows a row by, which is the id its sync pushes.
+ * A row with none gets a fresh one: the numeric `Date.now()` ids written before
+ * the app had accounts are not strings, so the store's own hydration
+ * (`parseExercise`, `parseWorkoutSet`, `parseBodyweightEntry`) drops such a row
+ * and the sync can never push it. A fresh id therefore duplicates nothing.
  */
-function buildExerciseAndSetRows(
-  raw: unknown,
-  userId: string,
-  skipSample: boolean,
-): { exerciseRows: ValidExerciseRow[]; setRows: ValidSetRow[] } {
-  const exerciseRows: ValidExerciseRow[] = []
-  const setRows: ValidSetRow[] = []
+function localIdOrNew(value: unknown): string {
+  return isNonEmptyString(value) ? value : uuid()
+}
+
+/**
+ * The `exercises` row the workout store's `_buildExerciseUpsert` sends for this
+ * exercise, column for column. `guestAccountMigration.test.ts` holds the two in
+ * step by comparing the server rows each one writes.
+ */
+function exerciseRow(exercise: Exercise, userId: string): TablesInsert<'exercises'> {
+  return {
+    id: exercise.id,
+    user_id: userId,
+    name: exercise.name,
+    tags: exercise.tags,
+    archived_at: exercise.archived_at ?? null,
+    // Omitted when unset, as the store does, so the column's DEFAULT applies.
+    ...(exercise.inputMode ? { input_mode: exercise.inputMode } : {}),
+    bar_weight: exercise.barWeight ?? null,
+    plate_count_mode: exercise.plateCountMode ?? null,
+    intensity_max_reps: exercise.intensityMaxReps ?? null,
+    equipment: exercise.equipment ?? null,
+    gyms: exercise.gyms ?? [],
+    notes: exercise.notes ?? null,
+    bodyweight_loaded: exercise.bodyweightLoaded ?? false,
+  }
+}
+
+/** The `sets` row the workout store's `_enqueueSetUpsert` sends for this set. */
+function setRow(set: WorkoutSet, exerciseId: string, userId: string): TablesInsert<'sets'> {
+  return {
+    id: set.id,
+    user_id: userId,
+    exercise_id: exerciseId,
+    date: set.date,
+    weight: set.weight,
+    reps: set.reps,
+    estimated_1rm: set.estimated1RM,
+    attempted_next_rep: set.attemptedNextRep ?? false,
+    // A legacy set has no log time, so the server's own `created_at` stands.
+    ...(set.createdAt ? { created_at: set.createdAt } : {}),
+  }
+}
+
+/** The `bodyweight_entries` row the bodyweight store's `_enqueueEntryUpsert` sends. */
+function bodyweightRow(entry: BodyweightEntry, userId: string): TablesInsert<'bodyweight_entries'> {
+  return { id: entry.id, user_id: userId, date: entry.date, weight: entry.weight }
+}
+
+/**
+ * Validate the localStorage exercise blob and build its rows. Untrusted JSON is
+ * validated element by element before it crosses this one-way boundary
+ * (LIFT-947), through the same `parseExercise` the store hydrates with
+ * (LIFT-946), so this uploads exactly the history the app shows: a corrupt set
+ * is dropped, a missing `estimated1RM` is repaired from weight and reps, and
+ * every config field is sanitized as the store's setters would sanitize it.
+ */
+function buildExerciseAndSetRows(raw: unknown, userId: string, skipSample: boolean): ExerciseAndSetRows {
+  const exerciseRows: TablesInsert<'exercises'>[] = []
+  const setRows: TablesInsert<'sets'>[] = []
   if (!Array.isArray(raw)) {
     if (raw !== undefined) logWarn('Migration: exercises blob is not an array, skipping', { raw })
     return { exerciseRows, setRows }
   }
 
   for (const ex of raw) {
-    if (typeof ex !== 'object' || ex === null || !isNonEmptyString((ex as { name?: unknown }).name)) {
+    if (!isRecord(ex) || !isNonEmptyString(ex.name)) {
       logWarn('Migration: skipping malformed exercise', { ex })
       continue
     }
     // The "Explore first" demo never leaves the device (LIFT-1527). This runs
     // on EVERY launch until the account has an exercise on the server, so
     // without the skip a signed-in explorer who merely relaunched had the
-    // whole demo inserted as their real history. The next fetch's name dedup
-    // then adopted the local copies, so no row stayed flagged `sample` and
-    // the banner offering to clear the demo was gone with nothing left to
-    // remove it. Rows a real action adopted are not flagged and still go.
-    if (skipSample && (ex as { sample?: unknown }).sample === true) continue
-    const exercise = ex as { name: string; sets?: unknown }
-    const exerciseId = uuid()
-    exerciseRows.push({ id: exerciseId, user_id: userId, name: exercise.name })
-
-    if (exercise.sets === undefined) continue
-    if (!Array.isArray(exercise.sets)) {
-      logWarn('Migration: exercise sets is not an array, skipping its sets', { name: exercise.name })
-      continue
-    }
-    for (const s of exercise.sets) {
-      if (typeof s !== 'object' || s === null) {
-        logWarn('Migration: skipping malformed set', { exercise: exercise.name, set: s })
-        continue
-      }
-      const set = s as { date?: unknown; weight?: unknown; reps?: unknown; estimated1RM?: unknown }
-      if (!isNonEmptyString(set.date) || !isFiniteNumber(set.weight) || !isFiniteNumber(set.reps)) {
-        logWarn('Migration: skipping set with missing/invalid required field', {
-          exercise: exercise.name,
-          set: s,
-        })
-        continue
-      }
-      setRows.push({
-        id: uuid(),
-        user_id: userId,
-        exercise_id: exerciseId,
-        date: set.date,
-        weight: set.weight,
-        reps: set.reps,
-        estimated_1rm: isFiniteNumber(set.estimated1RM)
-          ? set.estimated1RM
-          : epley(set.weight, set.reps),
-      })
-    }
+    // whole demo inserted as their real history, and the banner offering to
+    // clear it was gone. Rows a real action adopted are not flagged and still go.
+    if (skipSample && ex.sample === true) continue
+    const exercise = parseExercise({
+      ...ex,
+      id: localIdOrNew(ex.id),
+      sets: Array.isArray(ex.sets)
+        ? ex.sets.map(s => (isRecord(s) ? { ...s, id: localIdOrNew(s.id) } : s))
+        : [],
+    })
+    // Unreachable once the id and name are strings, but the guard owns that rule.
+    if (!exercise) continue
+    exerciseRows.push(exerciseRow(exercise, userId))
+    for (const set of exercise.sets) setRows.push(setRow(set, exercise.id, userId))
   }
   return { exerciseRows, setRows }
 }
 
 /**
- * Validate the localStorage bodyweight blob element-by-element. (LIFT-947)
+ * Validate the localStorage bodyweight blob element by element (LIFT-947).
  * Skips demo entries for the same reason as `buildExerciseAndSetRows`.
  */
-function buildBodyweightRows(raw: unknown, userId: string, skipSample: boolean): ValidBodyweightRow[] {
-  const rows: ValidBodyweightRow[] = []
+function buildBodyweightRows(raw: unknown, userId: string, skipSample: boolean): TablesInsert<'bodyweight_entries'>[] {
+  const rows: TablesInsert<'bodyweight_entries'>[] = []
   if (!Array.isArray(raw)) {
     if (raw !== undefined) logWarn('Migration: bodyweight blob is not an array, skipping', { raw })
     return rows
   }
   for (const e of raw) {
-    if (typeof e !== 'object' || e === null) {
+    const entry = isRecord(e) ? parseBodyweightEntry({ ...e, id: localIdOrNew(e.id) }) : null
+    if (!entry) {
       logWarn('Migration: skipping malformed bodyweight entry', { entry: e })
       continue
     }
-    const entry = e as { date?: unknown; weight?: unknown; sample?: unknown }
-    if (skipSample && entry.sample === true) continue
-    if (!isNonEmptyString(entry.date) || !isFiniteNumber(entry.weight)) {
-      logWarn('Migration: skipping bodyweight entry with missing/invalid field', { entry: e })
-      continue
-    }
-    rows.push({ id: uuid(), user_id: userId, date: entry.date, weight: entry.weight })
+    if (skipSample && entry.sample) continue
+    rows.push(bodyweightRow(entry, userId))
   }
   return rows
 }
 
+/**
+ * Upsert `rows` in same-column batches (`chunkUniformRows`), stopping at the first error and returning
+ * it (null when every batch landed). Batches that landed before it stay, since
+ * they are the user's own rows under their own ids.
+ */
+async function upsertInBatches<Row extends object>(
+  rows: readonly Row[],
+  upsert: (batch: Row[]) => PromiseLike<{ error: unknown }>,
+): Promise<unknown> {
+  for (const batch of chunkUniformRows(rows)) {
+    const { error } = await upsert(batch)
+    if (error) return error
+  }
+  return null
+}
+
+/**
+ * Upload a device's local history into an EMPTY account: a guest who signs up
+ * (LIFT-1083), or any backlog a device built up before its account held data.
+ *
+ * It writes exactly the rows the stores' own sync would write, under the ids
+ * the device already uses (LIFT-1534). That is the whole contract, because the
+ * same launch's `_fetchFromSupabase` runs right after this and pushes every
+ * local row it cannot find on the server. When this minted a fresh UUID per
+ * row, the sync found none of the local ids, pushed every exercise and set a
+ * second time, and the account held two copies of everything. `deduplicateByName`
+ * merges the copies for display only, so the damage surfaced later: an edited
+ * set left its stale twin behind as a visible duplicate on other devices, and a
+ * deleted set came back from its twin on the next fetch.
+ *
+ * Sending every column the sync sends is the other half, not polish. The server
+ * stamps `updated_at` when a row lands, later than any local edit, so the
+ * server's copy wins the first last-write-wins merge and replaces the local
+ * one. A column left out here would be erased on the device too: tags, gyms,
+ * notes, an archived exercise coming back, a bar weight, the bodyweight-loaded
+ * flag, and the real log time of every set.
+ */
 export async function migrateLocalStorageToSupabase(userId: string): Promise<void> {
   if (!supabase) return
+  const client = supabase
 
-  // Guard: only migrate into an account that has no cloud data yet. We MUST
-  // check the query error — if the count query fails transiently (network /
-  // RLS hiccup), `count` comes back null, the `count && count > 0` guard reads
-  // as "empty", and migration proceeds, duplicating any data that is actually
-  // already in the cloud. When the guard can't be trusted, abort and let a
-  // later session retry. (LIFT-787)
-  const { count, error: countError } = await supabase
+  // Guard: only migrate into an account that has no cloud data yet. These
+  // upserts carry the ids the device already syncs under, so in an account that
+  // has data a local row sharing an id with a server row may be a stale copy of
+  // it, and only the sync's last-write-wins merge may choose between the two.
+  // We MUST check the query error — if the count query fails transiently
+  // (network / RLS hiccup), `count` comes back null, the `count && count > 0`
+  // guard reads as "empty", and migration proceeds. When the guard can't be
+  // trusted, abort and let a later session retry. (LIFT-787)
+  const { count, error: countError } = await client
     .from('exercises')
     .select('*', { count: 'exact', head: true })
     .eq('user_id', userId)
@@ -154,10 +201,6 @@ export async function migrateLocalStorageToSupabase(userId: string): Promise<voi
   if (countError) return // can't trust the guard — retry next session
   if (count && count > 0) return // User already has cloud data, skip
 
-  // Read + validate localStorage data at this one-way boundary. Untrusted JSON
-  // is validated element-by-element (LIFT-947) so corrupt/legacy rows are
-  // dropped here instead of failing the whole cloud insert or persisting bad
-  // data that then syncs back to every device.
   let rawExercisesParsed: unknown
   let rawEntriesParsed: unknown
   try {
@@ -170,48 +213,39 @@ export async function migrateLocalStorageToSupabase(userId: string): Promise<voi
   } catch { /* empty */ }
 
   // Rows flagged `sample` are the demo only while the user is exploring it: a
-  // CSV import is flagged too (LIFT-1526), and for an import into an empty
-  // account this migration is currently the one path that gets it uploaded.
+  // CSV import made by an older build is flagged too (LIFT-1526), and it is the
+  // user's own history, so it must still go up.
   const skipSample = isExploringSampleData()
   const { exerciseRows, setRows } = buildExerciseAndSetRows(rawExercisesParsed, userId, skipSample)
   const bwRows = buildBodyweightRows(rawEntriesParsed, userId, skipSample)
 
   if (exerciseRows.length === 0 && bwRows.length === 0) return
 
-  // Migrate exercises and sets
+  // Nothing here needs undoing when a later write fails. The same launch's
+  // `_fetchFromSupabase` finds whatever did not land and pushes it under the
+  // same ids: a missing exercise as local-only, a missing set as one its
+  // exercise lacks on the server. So there is no rollback. It hard-deleted the
+  // exercises when their sets failed, which was needed only while the rows were
+  // fresh copies (LIFT-787), and with shared ids it could delete rows another
+  // tab's sync had just written, cascading to their sets.
   if (exerciseRows.length > 0) {
-    const { error: exerciseError } = await supabase.from('exercises').insert(exerciseRows)
-    // Abort before touching dependent sets if the exercises insert failed.
-    // Nothing has landed, so the count guard stays open and a later session
-    // can re-run the migration cleanly. (LIFT-787)
-    if (exerciseError) return
-
-    if (setRows.length > 0) {
-      const { error: setError } = await supabase.from('sets').insert(setRows)
-      if (setError) {
-        // The exercises landed but their sets did not. Roll back the just-
-        // inserted exercises so we leave no orphaned exercises-without-sets
-        // AND the count guard reopens — otherwise the now-present exercises
-        // would permanently block any re-run. We delete strictly by the UUIDs
-        // we minted this run (scoped to this user), so this can only remove
-        // rows we just created; the account was verified empty above, so there
-        // is no pre-existing data to clobber. (LIFT-787; cf. SEV1 2026-04-12)
-        await supabase
-          .from('exercises')
-          .delete()
-          .eq('user_id', userId)
-          .in('id', exerciseRows.map(r => r.id))
-        return
-      }
+    const exerciseError = await upsertInBatches(exerciseRows, batch => client.from('exercises').upsert(batch))
+    if (exerciseError) {
+      // A set cannot land before its exercise (foreign key), so the sets wait
+      // for the sync, which sends each exercise ahead of them.
+      logError(exerciseError, { context: 'migrateLocalStorageToSupabase: exercises upsert failed' })
+    } else if (setRows.length > 0) {
+      const setError = await upsertInBatches(setRows, batch => client.from('sets').upsert(batch))
+      if (setError) logError(setError, { context: 'migrateLocalStorageToSupabase: sets upsert failed' })
     }
   }
 
   // Migrate bodyweight entries. Guarded independently of the exercises table so
   // a partial failure (e.g. exercises migrated but a previous run died before
-  // this insert) can resume without duplicating already-migrated bodyweight,
-  // and a transient error here leaves the door open for a clean retry. (LIFT-787)
+  // this upsert) can resume, and a transient error here leaves the door open for
+  // a clean retry. (LIFT-787)
   if (bwRows.length > 0) {
-    const { count: bwCount, error: bwCountError } = await supabase
+    const { count: bwCount, error: bwCountError } = await client
       .from('bodyweight_entries')
       .select('*', { count: 'exact', head: true })
       .eq('user_id', userId)
@@ -219,10 +253,10 @@ export async function migrateLocalStorageToSupabase(userId: string): Promise<voi
     if (bwCountError) return // can't trust the guard — retry next session
     if (bwCount && bwCount > 0) return // bodyweight already migrated, skip
 
-    // Surface a failed bodyweight insert instead of dropping it fire-and-forget
+    // Surface a failed bodyweight upsert instead of dropping it fire-and-forget
     // — a rejected migration was previously invisible, masking data loss. The
     // bodyweight count guard stays open so a later session can retry. (LIFT-947)
-    const { error: bwError } = await supabase.from('bodyweight_entries').insert(bwRows)
-    if (bwError) logError(bwError, { context: 'migrateLocalStorageToSupabase: bodyweight insert failed' })
+    const bwError = await upsertInBatches(bwRows, batch => client.from('bodyweight_entries').upsert(batch))
+    if (bwError) logError(bwError, { context: 'migrateLocalStorageToSupabase: bodyweight upsert failed' })
   }
 }

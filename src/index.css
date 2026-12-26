@@ -1552,6 +1552,7 @@ html.modal-open .tabContent {
 }
 
 .themeStatsClose {
+  position: relative;
   width: 32px;
   height: 32px;
   border: none;
@@ -1563,6 +1564,14 @@ html.modal-open .tabContent {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* Drawn smaller than the 44pt floor, with the hit area extended over the inert
+   space around it. */
+.themeStatsClose::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
 }
 
 .themeStatsGrid {
@@ -1773,6 +1782,14 @@ html.theme-fading .settingsSheet {
   cursor: pointer;
   transition: background 0.2s;
   flex-shrink: 0;
+}
+
+/* Drawn smaller than the 44pt floor, with the hit area extended over the inert
+   space around it. */
+.glassToggle::before {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
 }
 
 .glassToggle.on {
@@ -2698,6 +2715,7 @@ html.theme-fading .settingsSheet {
 }
 
 .wtWarmupToggle {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -2712,6 +2730,14 @@ html.theme-fading .settingsSheet {
   cursor: pointer;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Drawn smaller than the 44pt floor, with the hit area extended over the inert
+   space around it. */
+.wtWarmupToggle::before {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
 }
 
 .wtWarmupToggle:active {
@@ -4266,6 +4292,39 @@ html.theme-fading .settingsSheet {
   animation: overlayFadeIn 0.2s ease-out;
 }
 
+/*
+  Sheets fit the part of the screen the keyboard leaves (src/lib/softKeyboard.ts).
+  iOS lays the keyboard OVER the page without resizing it, so a sheet sized in
+  svh keeps its bottom edge, and the Save button on it, underneath the keys. The
+  overlay is matched to the visible area and each sheet is capped to its overlay,
+  so the sheet scrolls and its action bar rests on top of the keyboard. The
+  classes are doubled to outrank the per-sheet sizes further down.
+*/
+html.keyboard-fit .repMaxOverlay,
+html.keyboard-fit .settingsOverlay,
+html.keyboard-fit .confirmOverlay {
+  top: var(--visible-top, 0px);
+  bottom: auto;
+  height: var(--visible-height, 100svh);
+}
+
+html.keyboard-fit .repMaxModal.repMaxModal { max-height: 100%; }
+
+html.keyboard-fit .settingsSheet,
+html.keyboard-fit .repMaxModal.logSetSheet {
+  height: auto;
+  max-height: calc(100% - env(safe-area-inset-top, 0px) - 8px);
+}
+
+/* The home indicator is behind the keyboard, so its inset is only lost space. */
+html.keyboard-fit .logSetSheetForm .repMaxActions { padding-bottom: 12px; }
+
+/* The native WebView shrinks to sit on the keyboard, which would carry the tab
+   bar and rest bar up over the list being searched. */
+html.native-keyboard-open .tabBar,
+html.native-keyboard-open .wtRestBar { visibility: hidden; }
+html.native-keyboard-open .settingsOverlay { bottom: 0; }
+
 .repMaxModal {
   position: relative;
   overflow-y: auto;
@@ -4325,6 +4384,9 @@ html.theme-fading .settingsSheet {
   display: flex;
   flex-direction: column;
   padding-bottom: 0;
+  /* The sticky action bar's height (12 + 48 + 16) plus a 16px gap, so a focused
+     control scrolls clear of the bar instead of under it (#1307). */
+  scroll-padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
 }
 
 .logSetSheetForm > * { flex-shrink: 0; }
@@ -5948,7 +6010,7 @@ html.theme-fading .settingsSheet {
   align-items: center;
   justify-content: center;
   width: 44px;
-  height: 36px;
+  height: 44px;
   font-size: var(--font-title3);
   font-family: inherit;
   font-weight: 400;
@@ -5965,6 +6027,7 @@ html.theme-fading .settingsSheet {
 
 .iosStepperValue {
   min-width: 56px;
+  white-space: nowrap;
   text-align: center;
   font-size: var(--font-callout);
   font-weight: 500;
@@ -5972,11 +6035,13 @@ html.theme-fading .settingsSheet {
   border-left: 1px solid var(--border);
   border-right: 1px solid var(--border);
   padding: 0 8px;
-  line-height: 36px;
+  line-height: 44px;
 }
 
 .iosStepperValueTappable {
   background: transparent;
+  border-top: none;
+  border-bottom: none;
   font-family: inherit;
   cursor: pointer;
 }
@@ -5993,8 +6058,8 @@ html.theme-fading .settingsSheet {
   border-left: 1px solid var(--border);
   border-right: 1px solid var(--border);
   padding: 0 8px;
-  line-height: 36px;
-  height: 36px;
+  line-height: 44px;
+  height: 44px;
   font-family: inherit;
   outline: none;
 }
@@ -6046,6 +6111,14 @@ html.theme-fading .settingsSheet {
   cursor: pointer;
   transition: background 0.25s;
   flex-shrink: 0;
+}
+
+/* Drawn smaller than the 44pt floor, with the hit area extended over the inert
+   space around it. */
+.iosToggle::before {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
 }
 
 .iosToggleOn {
@@ -7547,6 +7620,7 @@ html.theme-fading .settingsSheet {
 }
 
 .calWeekDayLogBtn {
+  position: relative;
   width: 28px;
   height: 28px;
   display: flex;
@@ -7561,6 +7635,14 @@ html.theme-fading .settingsSheet {
   border-radius: 50%;
   cursor: pointer;
   margin-top: 4px;
+}
+
+/* Drawn smaller than the 44pt floor, with the hit area extended over the inert
+   space around it. */
+.calWeekDayLogBtn::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
 }
 
 .calWeekDayName {
@@ -8541,6 +8623,7 @@ html.theme-fading .settingsSheet {
   width: auto;
   margin: 0;
   padding: 8px 16px;
+  min-height: 44px;
   flex-shrink: 0;
 }
 

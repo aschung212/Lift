@@ -9,6 +9,10 @@
           <input
             v-model.trim="searchQuery"
             type="search"
+            autocomplete="off"
+            autocorrect="off"
+            spellcheck="false"
+            enterkeyhint="search"
             class="wtSearchInput"
             placeholder="Search exercises…"
             aria-label="Search exercises"

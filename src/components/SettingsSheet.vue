@@ -770,7 +770,7 @@
   <!-- Delete account confirmation dialog -->
   <Teleport to="body">
     <Transition name="undoToast">
-      <div v-if="deleteAccountOpen" class="confirmOverlay" @click.self="deleteAccountOpen = false" @keydown.escape="deleteAccountOpen = false">
+      <div v-if="deleteAccountOpen" class="confirmOverlay" @click.self="deleteAccountOpen = false" @keydown.escape.stop="deleteAccountOpen = false">
         <div class="confirmSheet deleteConfirmSheet" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-desc">
           <p id="delete-title" class="confirmMessage deleteConfirmTitle">{{ deleteActionLabel }}</p>
           <p id="delete-desc" class="deleteConfirmDesc">{{ deleteActionDesc }}</p>
@@ -1307,6 +1307,21 @@ const deleteAccountOpen = ref(false)
 const deleteConfirmText = ref('')
 const deletingAccount = ref(false)
 const deleteError = ref('')
+
+// Its own trap, like confirmDialog above (#1302). Focus used to stay on the
+// Settings row behind it, so Escape closed Settings itself. focusContainer
+// because the first control is a text field: nothing should raise the keyboard
+// over the warning before it has been read.
+const deleteFocus = useFocusTrap()
+watch(deleteAccountOpen, async (open) => {
+  if (open) {
+    await nextTick()
+    const el = document.querySelector<HTMLElement>('.deleteConfirmSheet')
+    if (el) deleteFocus.activate(el, { focusContainer: true })
+  } else {
+    deleteFocus.deactivate()
+  }
+})
 const { deleteAccount } = useAuth()
 
 // Both the Danger Zone row and the dialog title it opens read from ONE label
@@ -1824,13 +1839,7 @@ function handleImportFile(event: Event) {
       importResult.value = { exercises: 0, sets: 0, format: 'unknown', error: 'Unrecognized format. Supported: Strong, Hevy, Logbook CSV.' }
       return
     }
-    for (const ex of result.exercises) {
-      const existingId = workoutStore.addExercise(ex.name, ex.tags, { sync: false })
-      if (!existingId) continue
-      for (const set of ex.sets) {
-        workoutStore.logSet(existingId, set.weight, set.reps, set.date.slice(0, 10), { sync: false })
-      }
-    }
+    workoutStore.importHistory(result.exercises)
     importResult.value = { exercises: result.exercises.length, sets: result.totalSets, format: result.format }
     logEvent('data_import', { format: result.format, exercises: result.exercises.length, sets: result.totalSets })
   }

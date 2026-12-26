@@ -699,7 +699,11 @@ jobs:
 
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v2
         with:
-          version: latest
+          # Pinned, never `latest`: v3 dropped a config.toml section name and
+          # stopped every production deploy until it was renamed (see
+          # supabaseCli.test.ts). Bump both workflows together, and dispatch
+          # Integration Tests on the branch first.
+          version: 3.8.0
 
       - name: Link Supabase project
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
@@ -873,7 +877,7 @@ jobs:
           node-version: 24
           cache: npm
 
-      # Floating, like supabase/setup-cli's `version: latest` above: pinning a
+      # Floating, unlike supabase/setup-cli's pinned version above: pinning a
       # CLI version here would mean inventing one, and a stale pin silently
       # diverges from the builder Vercel itself runs.
       - name: Install Vercel CLI

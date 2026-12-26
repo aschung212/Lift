@@ -65,6 +65,25 @@ describe('useFocusTrap', () => {
     trigger.remove()
   })
 
+  it.each([[true, false], [false, true]])('on close with touch=%s, refocuses the search field: %s', (touch, refocused) => {
+    // iOS leaves focus in the field when a search result is tapped, so handing it
+    // back on close raises the keyboard over the list.
+    vi.stubGlobal('matchMedia', () => ({ matches: touch }))
+    const search = document.createElement('input')
+    search.type = 'search'
+    document.body.appendChild(search)
+    search.focus()
+
+    modal = createModal('<button>Inner</button>')
+    const { activate, deactivate } = useFocusTrap()
+    activate(modal)
+    deactivate()
+    expect(document.activeElement === search).toBe(refocused)
+
+    search.remove()
+    vi.unstubAllGlobals()
+  })
+
   it('traps Tab at the last element — wraps to first', () => {
     modal = createModal('<button id="a">A</button><button id="b">B</button><button id="c">C</button>')
     const { activate, deactivate } = useFocusTrap()

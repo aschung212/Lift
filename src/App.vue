@@ -352,6 +352,7 @@ import { useInstallPrompt } from './composables/useInstallPrompt'
 import { usePRBurst } from './composables/usePRBurst'
 import { useServiceWorker } from './composables/useServiceWorker'
 import { setupSyncRecovery } from './composables/useSyncRecovery'
+import { setupSoftKeyboard } from './lib/softKeyboard'
 import { setupHealthSync } from './composables/useHealthSync'
 import { useAppBadge } from './composables/useAppBadge'
 import { todayISO } from './lib/dates'
@@ -633,7 +634,11 @@ const tabEnterClass = ref('')
 const { activeTab, switchTab } = useTabRouting({
   scrollContainer: tabContentEl,
   // Runs on every tap (including the active tab) — dismiss the settings sheet.
-  onBeforeSwitch: closeSettings,
+  onBeforeSwitch: () => {
+    const wasOpen = settingsOpen.value
+    closeSettings()
+    return wasOpen
+  },
   onSwitch: (from, to) => {
     // Announce the newly shown view to assistive tech (LIFT-854, WCAG 4.1.3) —
     // the panel content swaps via v-if with no native focus move, so screen
@@ -856,6 +861,7 @@ onMounted(async () => {
   // reconciliation pushes inside each store's fetch stayed parked — until the
   // user fully relaunched the app.
   teardownSyncRecovery = setupSyncRecovery()
+  teardownSoftKeyboard = setupSoftKeyboard()
   // Apple Health bodyweight write-sync (#1420): a no-op everywhere but the
   // native iOS shell, where it subscribes to the bodyweight store so a weigh-in
   // reaches Health as it is logged.
@@ -924,6 +930,7 @@ onMounted(async () => {
 })
 let unsubCrossTab: (() => void) | null = null
 let teardownSyncRecovery: (() => void) | null = null
+let teardownSoftKeyboard: (() => void) | null = null
 let teardownHealthSync: (() => void) | null = null
 let teardownRestTimerIntent: (() => void) | null = null
 onUnmounted(() => {
@@ -934,6 +941,7 @@ onUnmounted(() => {
   clearAppBadge()
   unsubCrossTab?.()
   teardownSyncRecovery?.()
+  teardownSoftKeyboard?.()
   teardownHealthSync?.()
   teardownRestTimerIntent?.()
 })

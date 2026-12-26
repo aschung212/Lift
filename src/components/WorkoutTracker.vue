@@ -50,6 +50,9 @@
         v-model="searchQuery"
         type="search"
         autocomplete="off"
+        autocorrect="off"
+        spellcheck="false"
+        enterkeyhint="search"
         class="wtSearchInput"
         placeholder="Search exercises or tags…"
         aria-label="Search exercises or tags"
@@ -354,6 +357,10 @@
                     class="repMaxInput"
                     maxlength="50"
                     autocomplete="off"
+                    autocapitalize="words"
+                    autocorrect="off"
+                    spellcheck="false"
+                    enterkeyhint="done"
                     role="combobox"
                     aria-autocomplete="list"
                     :aria-expanded="suggestionsOpen"
@@ -397,6 +404,9 @@
                     v-model.trim="newExerciseTagInput"
                     type="text"
                     autocomplete="off"
+                    autocapitalize="words"
+                    autocorrect="off"
+                    spellcheck="false"
                     placeholder="Tag name"
                     maxlength="30"
                     class="wtTagInlineInput"
@@ -434,6 +444,9 @@
                     v-model.trim="newExerciseGymInput"
                     type="text"
                     autocomplete="off"
+                    autocapitalize="words"
+                    autocorrect="off"
+                    spellcheck="false"
                     placeholder="Gym name"
                     :maxlength="GYM_NAME_MAX_LENGTH"
                     class="wtTagInlineInput"
@@ -493,7 +506,7 @@
                         autocomplete="off"
                         class="iosStepperInput"
                         aria-label="Starting weight"
-                        @focus="($event.target as HTMLInputElement)?.select(); scrollInputAboveKeyboard($event.target as HTMLElement)"
+                        @focus="($event.target as HTMLInputElement)?.select()"
                         @blur="newExerciseBarWeight = Math.max(0, Math.min(MAX_WEIGHT, Math.round(Number(($event.target as HTMLInputElement).value) || 0))); newBarWeightEditing = false"
                       />
                       <button v-else class="iosStepperValue iosStepperValueTappable" @click="newBarWeightEditing = true; nextTick(() => newBarWeightInputEl?.focus())">{{ newExerciseBarWeight }} {{ weightUnit }}</button>
@@ -794,12 +807,14 @@
                   :placeholder="weightFieldPlaceholder"
                   class="repMaxInput logSetFieldInput"
                   :aria-label="weightFieldAriaLabel"
+                  @keydown.enter.prevent="repsInputEl?.focus()"
                 />
                 <button
                   v-if="weightHasValue"
                   type="button"
                   class="logSetFieldClear"
                   aria-label="Clear weight"
+                  @mousedown.prevent
                   @click.prevent="clearWeight"
                 >×</button>
               </div>
@@ -808,6 +823,7 @@
             <div :class="['repMaxLabel', 'logSetField', 'logSetFieldReps', { logSetFieldActive: reps !== null && reps > 0 }]">
               <span class="logSetFieldLabel">Reps</span>
               <input
+                ref="repsInputEl"
                 v-model="repsStr"
                 type="text"
                 inputmode="numeric"
@@ -823,6 +839,7 @@
                   class="logSetStepBtn"
                   :disabled="reps === null || reps <= 0"
                   aria-label="Decrease reps"
+                  @mousedown.prevent
                   @click="adjustReps(-1)"
                 >−</button>
                 <button
@@ -830,6 +847,7 @@
                   class="logSetStepBtn logSetStepBtnPrimary"
                   :disabled="reps !== null && reps >= MAX_REPS"
                   aria-label="Increase reps"
+                  @mousedown.prevent
                   @click="adjustReps(1)"
                 >+</button>
               </div>
@@ -959,7 +977,7 @@
 
           <!-- Actions (always last) -->
           <div class="repMaxActions">
-            <button class="repMaxBtn repMaxBtnCalc" :disabled="!canSave" @click="saveSet">
+            <button class="repMaxBtn repMaxBtnCalc" :disabled="!canSave" @mousedown.prevent @click="saveSet">
               {{ isEditMode ? 'Save Changes' : (selectedExerciseId === '__new__' && !hasSetData ? 'Add Exercise' : (ghostArmed && nextRung ? ghostSaveLabel : 'Save')) }}
               <span v-if="saveTick > 0" :key="saveTick" class="saveTick" aria-hidden="true" @animationend.self="saveTick = 0">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>
@@ -1096,7 +1114,7 @@ import TagManagerModal from './TagManagerModal.vue'
 import GymManagerModal from './GymManagerModal.vue'
 import ExercisePickerModal from './ExercisePickerModal.vue'
 import { useGymActions } from '../composables/useGymActions'
-import { scrollInputAboveKeyboard } from '../lib/keyboardViewport'
+import { isTextEntry, isTouchPrimary } from '../lib/textEntry'
 import { ladderChipScrollLeft } from '../lib/ladderScroll'
 import { MAX_WEIGHT, MAX_REPS } from '../lib/inputLimits'
 import { loadJSON } from '../lib/storage'
@@ -1442,6 +1460,7 @@ function formatTimeAgo(iso: string): string {
 
 // ── Log / Edit modal state ────────────────────────────────────────
 const weightInputEl = ref<HTMLInputElement | null>(null)
+const repsInputEl = ref<HTMLInputElement | null>(null)
 const showModal = ref(false)
 /**
  * Bumped per logged set to play the check over the Save button; doubles as its
@@ -2404,7 +2423,9 @@ const newBarWeightInputEl = ref<HTMLInputElement | null>(null)
 const weightStr = ref('')
 const repsStr = ref('')
 const weight = computed<number | null>({
-  get: () => { const n = parseFloat(weightStr.value); return isNaN(n) ? null : n },
+  // The iOS decimal pad types the region's separator, so "82,5" is 82.5. A bare
+  // parseFloat stops at the comma and would log 82.
+  get: () => { const n = parseFloat(weightStr.value.replace(',', '.')); return isNaN(n) ? null : n },
   set: (v) => { weightStr.value = v === null ? '' : String(v) },
 })
 const reps = computed<number | null>({
@@ -3178,7 +3199,11 @@ function saveSet() {
         weight.value = null
         reps.value = null
       }
-      nextTick(() => weightInputEl.value?.focus())
+      // Ready for the next set, but only raise the keyboard for someone who is
+      // typing. A one-tap routine save or a plate-calculator save never used it,
+      // and it would cover the chips or plates they tap next.
+      const typing = isTextEntry(document.activeElement) || (typedSet && !plateMode.value)
+      if (typing || !isTouchPrimary()) nextTick(() => weightInputEl.value?.focus())
     } else {
       closeModal()
     }
@@ -3388,6 +3413,19 @@ const logModal = useModal({
 watch(showModal, (open) => {
   if (open) logModal.open()
   else logModal.close()
+})
+
+// The quick-log picker is prop-driven like the four below but runs no focus trap
+// of its own, so it takes a full instance (#1380). focusContainer for the reason
+// CalendarView gives on the same sheet: its first control is a search field.
+const pickerModal = useModal({
+  selector: '[aria-labelledby="timeline-picker-title"]',
+  focusContainer: true,
+  onEscape: () => { timelineLogPicking.value = false },
+})
+watch(timelineLogPicking, (open) => {
+  if (open) pickerModal.open()
+  else pickerModal.close()
 })
 
 const childModalLock = useModal()
