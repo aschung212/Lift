@@ -1,6 +1,7 @@
 /**
- * Vite plugin: emit the Privacy Policy and Terms of Service as static pages
- * at /legal/privacy.html and /legal/terms.html (#537).
+ * Vite plugin: emit the Privacy Policy, Terms of Service and Support page as
+ * static pages at /legal/privacy.html, /legal/terms.html and /legal/support.html
+ * (#537, #539).
  *
  * App Store Connect, the App Privacy questionnaire and App Review all want a
  * public privacy-policy URL. The text already lived inside the app's Legal
@@ -14,7 +15,7 @@
  * instead of answering the app shell with a 200 (#1155).
  */
 import type { Plugin } from 'vite'
-import { LEGAL_DOCUMENTS, LEGAL_UPDATED, type LegalDocumentKind, type LegalSection } from './src/lib/legalCopy'
+import { LEGAL_DOCUMENTS, LEGAL_UPDATED, SUPPORT_PAGE, type LegalDocumentKind, type LegalSection } from './src/lib/legalCopy'
 
 export const LEGAL_PAGE_PATHS: Record<LegalDocumentKind, string> = {
   privacy: LEGAL_DOCUMENTS.privacy.path,
@@ -41,17 +42,24 @@ function renderSection(section: LegalSection): string {
   return [`      <h2>${escapeHtml(section.heading)}</h2>`, ...paragraphs, ...items].join('\n')
 }
 
-/** Pure renderer — exported for tests. */
-export function renderLegalPage(kind: LegalDocumentKind, updated: string = LEGAL_UPDATED): string {
-  const doc = LEGAL_DOCUMENTS[kind]
-  const other = LEGAL_DOCUMENTS[kind === 'privacy' ? 'terms' : 'privacy']
+interface StaticPage {
+  title: string
+  sections: LegalSection[]
+  /** Shown under the title; omitted on a page with no revision to date. */
+  updated?: string
+  /** Pages linked from the footer. */
+  seeAlso: { title: string; path: string }[]
+}
+
+function renderPage({ title, sections, updated, seeAlso }: StaticPage): string {
+  const links = seeAlso.map((page) => `<a href="/${page.path}">${escapeHtml(page.title)}</a>`).join(' and ')
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>${escapeHtml(doc.title)} · Logbook</title>
+  <title>${escapeHtml(title)} · Logbook</title>
   <style>
     :root { color-scheme: light dark; }
     body { margin: 0; padding: 32px 20px 64px; font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1c1c1e; background: #ffffff; }
@@ -74,14 +82,26 @@ export function renderLegalPage(kind: LegalDocumentKind, updated: string = LEGAL
 <body>
   <main>
     <a class="brand" href="/">Logbook</a>
-    <h1>${escapeHtml(doc.title)}</h1>
-    <p class="meta">Last updated ${escapeHtml(updated)}</p>
-${doc.sections.map(renderSection).join('\n')}
-    <footer>See also the <a href="/${other.path}">${escapeHtml(other.title)}</a>.</footer>
+    <h1>${escapeHtml(title)}</h1>
+${updated ? `    <p class="meta">Last updated ${escapeHtml(updated)}</p>\n` : ''}${sections.map(renderSection).join('\n')}
+    <footer>See also ${links}.</footer>
   </main>
 </body>
 </html>
 `
+}
+
+/** Pure renderer — exported for tests. */
+export function renderLegalPage(kind: LegalDocumentKind, updated: string = LEGAL_UPDATED): string {
+  const { title, sections } = LEGAL_DOCUMENTS[kind]
+  const other = LEGAL_DOCUMENTS[kind === 'privacy' ? 'terms' : 'privacy']
+  return renderPage({ title, sections, updated, seeAlso: [other, SUPPORT_PAGE] })
+}
+
+/** The App Store Support URL's page. */
+export function renderSupportPage(): string {
+  const { title, sections } = SUPPORT_PAGE
+  return renderPage({ title, sections, seeAlso: [LEGAL_DOCUMENTS.privacy, LEGAL_DOCUMENTS.terms] })
 }
 
 export default function legalPagesPlugin(): Plugin {
@@ -92,6 +112,7 @@ export default function legalPagesPlugin(): Plugin {
       for (const kind of Object.keys(LEGAL_DOCUMENTS) as LegalDocumentKind[]) {
         this.emitFile({ type: 'asset', fileName: LEGAL_PAGE_PATHS[kind], source: renderLegalPage(kind) })
       }
+      this.emitFile({ type: 'asset', fileName: SUPPORT_PAGE.path, source: renderSupportPage() })
     },
   }
 }

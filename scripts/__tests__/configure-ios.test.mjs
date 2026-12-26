@@ -10,6 +10,7 @@ import {
   applyHealthUsagePlist,
   applyExportCompliancePlist,
   applyPlistSettings,
+  applyPortraitOnlyPlist,
   applyEntitlementsSetting,
   applyDeploymentTarget,
   applyDeviceFamily,
@@ -209,6 +210,17 @@ describe('App Store settings against the stock template', () => {
     expect(once).toContain(`<key>${EXPORT_COMPLIANCE_KEY}</key>\n\t<false/>`)
     expect(once.trimEnd().endsWith('</dict>\n</plist>')).toBe(true)
     expect(applyExportCompliancePlist(once)).toBe(once)
+  })
+
+  it('locks the iPhone to portrait and leaves the iPad key alone (#1443)', () => {
+    const plist = read(dir, PLIST)
+    const iphone = xml => xml.match(/<key>UISupportedInterfaceOrientations<\/key>\s*<array>([\s\S]*?)<\/array>/)[1]
+    const ipad = xml => xml.match(/<key>UISupportedInterfaceOrientations~ipad<\/key>\s*<array>[\s\S]*?<\/array>/)[0]
+    expect(iphone(plist)).toContain('Landscape')
+    const once = applyPortraitOnlyPlist(plist)
+    expect(iphone(once).trim()).toBe('<string>UIInterfaceOrientationPortrait</string>')
+    expect(ipad(once)).toBe(ipad(plist))
+    expect(applyPortraitOnlyPlist(once)).toBe(once)
   })
 
   it('narrows the template\'s iPhone + iPad family to iPhone only', () => {
