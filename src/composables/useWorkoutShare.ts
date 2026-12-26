@@ -45,12 +45,6 @@ export interface ShareCardRequest {
   /** Used to scope the offscreen container's data-theme/data-mode. */
   theme: string
   mode: 'dark' | 'light'
-  /**
-   * Stamp the free-tier "Made with Logbook" watermark onto the rendered card.
-   * Set by the caller from the supporter entitlement (#601). Defaults to
-   * off so callers must opt in explicitly.
-   */
-  watermark?: boolean
 }
 
 /**
@@ -150,7 +144,7 @@ async function renderCardOffscreen(req: ShareCardRequest): Promise<Blob> {
     // Stamp the watermark on top of the mounted card. `inner` is the
     // position:relative containing block, so the absolute watermark anchors
     // to the card's bottom-right corner.
-    if (req.watermark) inner.appendChild(createWatermarkElement())
+    inner.appendChild(createWatermarkElement())
     // Two ticks: first to flush mount, second to flush any computed/CSS
     // recalculation triggered by the freshly-applied theme vars.
     await nextTick()

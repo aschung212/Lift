@@ -5,18 +5,17 @@ import {
   DEFAULT_THEME_ID, DEFAULT_COLOR_MODE, DEFAULT_WEIGHT_UNIT,
   sanitizeThemeId, sanitizeColorMode, sanitizeWeightUnit,
 } from '../themes'
-import { APP_ICONS, DEFAULT_APP_ICON_ID, sanitizeAppIconId } from '../appIcons'
 
 /**
- * LIFT-1494 — the four appearance settings (theme, colour mode, weight unit,
- * app icon) were typed as bare `string` in the preferences store and re-narrowed
+ * LIFT-1494 — the appearance settings (theme, colour mode, weight unit)
+ * were typed as bare `string` in the preferences store and re-narrowed
  * by unchecked cast at every accessor, so a corrupt or future-version value from
  * the blob reached the UI intact: an unknown theme id landed on `data-theme`
  * with no matching palette, and an unknown weight unit rendered as the visible
  * unit LABEL while every conversion quietly did lbs math against it.
  *
  * The guards below are DERIVED from the catalogs (`THEMES`, `THEME_MIGRATION`,
- * `APP_ICONS`, `COLOR_MODES`, `WEIGHT_UNITS`) rather than restating a list of
+ * `COLOR_MODES`, `WEIGHT_UNITS`) rather than restating a list of
  * legal ids: a hardcoded list would only ever pin the values that existed when
  * it was written, which is the enumeration-drift class this repo keeps paying
  * for (REPLAYABLE_COLUMNS, LOCAL_ONLY_SET_FIELDS, EXERCISE_MERGE_RULES). A new
@@ -100,35 +99,20 @@ describe('appearance sanitizers (LIFT-1494)', () => {
     })
   })
 
-  describe('sanitizeAppIconId', () => {
-    it('accepts every id in the catalog, unchanged', () => {
-      expect(APP_ICONS.length).toBeGreaterThan(0)
-      for (const icon of APP_ICONS) expect(sanitizeAppIconId(icon.id)).toBe(icon.id)
-    })
-
-    it('falls back to the default icon for an unknown or non-string id', () => {
-      expect(sanitizeAppIconId('AppIcon-fire')).toBe(DEFAULT_APP_ICON_ID)
-      expect(sanitizeAppIconId('bogus')).toBe(DEFAULT_APP_ICON_ID)
-      for (const value of NON_STRINGS) expect(sanitizeAppIconId(value)).toBe(DEFAULT_APP_ICON_ID)
-    })
-  })
-
   // The defaults are what the sanitizers fall back to AND what the store's
   // state factory seeds, so a default that isn't itself a catalog member would
   // make a fresh install unrenderable.
   describe('defaults are themselves legal', () => {
-    it('names a real theme, mode, unit and icon', () => {
+    it('names a real theme, mode and unit', () => {
       expect(THEMES.some(t => t.id === DEFAULT_THEME_ID)).toBe(true)
       expect(COLOR_MODES).toContain(DEFAULT_COLOR_MODE)
       expect(WEIGHT_UNITS).toContain(DEFAULT_WEIGHT_UNIT)
-      expect(APP_ICONS.some(i => i.id === DEFAULT_APP_ICON_ID)).toBe(true)
     })
 
     it('is a fixed point of its own sanitizer', () => {
       expect(sanitizeThemeId(DEFAULT_THEME_ID)).toBe(DEFAULT_THEME_ID)
       expect(sanitizeColorMode(DEFAULT_COLOR_MODE)).toBe(DEFAULT_COLOR_MODE)
       expect(sanitizeWeightUnit(DEFAULT_WEIGHT_UNIT)).toBe(DEFAULT_WEIGHT_UNIT)
-      expect(sanitizeAppIconId(DEFAULT_APP_ICON_ID)).toBe(DEFAULT_APP_ICON_ID)
     })
   })
 })

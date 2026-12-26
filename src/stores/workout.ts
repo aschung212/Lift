@@ -21,7 +21,7 @@ import {
   repairMaterializedBarWeights,
 } from '../lib/barWeightRepair'
 import { sanitizeExerciseNotes } from '../lib/inputLimits'
-import { sanitizeExerciseEquipment, type ExerciseEquipment } from '../lib/coachAnalytics'
+import type { ExerciseEquipment } from '../lib/coachAnalytics'
 import { sanitizeExerciseGyms } from '../lib/gyms'
 import { mapRemoteExercise, mapRemoteSet } from '../lib/remoteRows'
 import { captureLocalOnlySetFields, restoreLocalOnlySetFields } from '../lib/localOnlySetFields'
@@ -101,7 +101,7 @@ export interface Exercise {
                                    // UI labels and saves it in display units; see LIFT-1211). Default 45 lbs / 20 kg.
   plateCountMode?: PlateCountMode  // how plates are counted, default 'per-side'
   intensityMaxReps?: number        // rep rows shown in the Intensity lens; undefined = default (10) (#770)
-  equipment?: ExerciseEquipment    // explicit Coach classification; undefined = name heuristic (#931 phase C)
+  equipment?: ExerciseEquipment    // classification saved by an older version; undefined = name heuristic
   gyms?: string[]                  // gym membership; empty/undefined = shows under every gym filter (#961)
   notes?: string                   // durable free-form cue ("brace before unrack"); empty/undefined = no note (#619)
   bodyweightLoaded?: boolean       // fold the lifter's bodyweight into load for volume + e1RM (LIFT-834)
@@ -491,7 +491,7 @@ export const useWorkoutStore = defineStore('workout', () => {
       // actually clears the override server-side — omitting it would leave a
       // stale value that re-applies on the next fetch.
       intensity_max_reps: exercise.intensityMaxReps ?? null,
-      // Same always-send rule: "Auto" clears the Coach equipment classification.
+      // Same always-send rule. No longer editable, but a saved value still counts.
       equipment: exercise.equipment ?? null,
       // Same always-send rule: clearing gym membership must propagate (#961).
       gyms: exercise.gyms ?? [],
@@ -1065,27 +1065,6 @@ export const useWorkoutStore = defineStore('workout', () => {
     } else {
       exercise.intensityMaxReps = sanitizeIntensityMaxReps(maxReps)
     }
-    exercise.updated_at = new Date().toISOString()
-    triggerRef(exercises)
-    _persist()
-
-    if (supabase && _userId) {
-      _enqueueExerciseUpsert(exercise, _userId)
-    }
-  }
-
-  /**
-   * Set (or clear) the explicit Coach equipment classification (#931 phase C).
-   * `null` clears the override ("Auto") so the name heuristic applies again.
-   * Values are sanitized so only the known kinds are ever stored.
-   */
-  function setExerciseEquipment(exerciseId: string, equipment: ExerciseEquipment | null) {
-    const exercise = exercises.value.find((e: Exercise) => e.id === exerciseId)
-    if (!exercise) return
-    if (exercise.sample) _adoptExercise(exercise)
-    const eq = equipment === null ? undefined : sanitizeExerciseEquipment(equipment)
-    if (eq) exercise.equipment = eq
-    else delete exercise.equipment
     exercise.updated_at = new Date().toISOString()
     triggerRef(exercises)
     _persist()
@@ -2166,7 +2145,6 @@ export const useWorkoutStore = defineStore('workout', () => {
     setExerciseBarWeight,
     convertBarWeightsForUnitChange,
     setExerciseIntensityMaxReps,
-    setExerciseEquipment,
     setExerciseBodyweightLoaded,
     setExerciseGyms,
     setExerciseNotes,

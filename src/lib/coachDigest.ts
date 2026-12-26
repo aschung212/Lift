@@ -1,5 +1,5 @@
 /**
- * AI Coach — payload builder (PURE).
+ * AI Review — payload builder (PURE).
  *
  * Mirrors the pure style of `buildSessionSummary` (src/lib/sessionSummary.ts):
  * takes plain data in, returns a typed `CoachPayload`, with NO Pinia/store/browser
@@ -48,7 +48,7 @@ export const DEFAULT_WINDOW_DAYS = 112 // ~16 weeks
 export const MIN_WEEKS_FOR_REVIEW = 2
 
 export interface CoachEligibility {
-  /** Enough signal to surface the entry card (and let the server accept the request). */
+  /** Enough signal to surface the entry point. */
   eligible: boolean
   /** Logged sets within the window. */
   totalSets: number
@@ -69,10 +69,9 @@ function isoWeekKey(dayKey: string): string {
 }
 
 /**
- * Decide whether the Coach entry card should appear. Mirrors how the Suggestions
- * drawer only shows lenses with data: require both a couple training weeks AND the
- * server's `MIN_SETS_FOR_REVIEW` floor, so the card never offers a review the
- * server would 422. Pure and deterministic given `now`.
+ * Decide whether the AI Review button should appear. Mirrors how the Suggestions
+ * drawer only shows lenses with data: require both a couple training weeks AND
+ * the `MIN_SETS_FOR_REVIEW` floor. Pure and deterministic given `now`.
  */
 export function coachReviewEligibility(
   exercises: Exercise[],
@@ -172,8 +171,7 @@ function prAndIntensityContext(exercise: Exercise): Map<string, { isPR: boolean;
 
 /**
  * Build the full Coach payload from raw store data. Pure and deterministic given
- * `now`. The result is shaped to pass `validateCoachPayload` whenever there is
- * enough data; the caller decides whether to send it (MIN_SETS_FOR_REVIEW).
+ * `now`.
  */
 export function buildCoachPayload(input: CoachDigestInput): CoachPayload {
   const {

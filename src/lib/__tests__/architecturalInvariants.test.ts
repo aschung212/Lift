@@ -21,7 +21,7 @@ import { join, relative, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import { dirname } from 'path'
 import { notNullColumns } from '../../__tests__/migrationSchema'
-import { MIN_WEEKLY_TARGET, MAX_WEEKLY_TARGET } from '../xp'
+import { MIN_WEEKLY_TARGET, MAX_WEEKLY_TARGET } from '../weeklyTarget'
 
 // ── Shared helpers ──────────────────────────────────────────────────
 
@@ -684,7 +684,7 @@ describe('Invariant: useModal is the only owner of html.modal-open (#830)', () =
 // ── Invariant: one resolution point for the PR baseline (#1272) ──────
 
 /**
- * `preferences.prBaselineDate` is the RAW manual anchor. The baseline PR and XP
+ * `preferences.prBaselineDate` is the RAW manual anchor. The baseline PR
  * consumers must use is the mode-resolved one from `usePRBaseline()`, which
  * folds in `strengthBaselineMode` / `recentBaselineWeeks` — the whole reason
  * lifetime and recent collapse to a single `sinceDate` day key instead of two
@@ -744,7 +744,7 @@ describe('Invariant: usePRBaseline is the only reader of the raw PR-baseline anc
 })
 
 // ── Invariant: union-typed preferences are sanitized, never assigned raw ──
-// Guard: LIFT-1494. `theme`, `colorMode`, `weightUnit` and `appIcon` were typed
+// Guard: LIFT-1494. `theme`, `colorMode` and `weightUnit` were typed
 // as bare `string` in the store and re-narrowed by unchecked cast at every
 // accessor (`prefs.weightUnit as WeightUnit`), so a corrupt or future-version
 // value from the blob flowed through the whole pipeline: an unknown unit
@@ -767,18 +767,18 @@ describe('Invariant: union-typed preferences are assigned through a sanitizer (L
 
   /**
    * The appearance fields, DERIVED from the state factory's declarations rather
-   * than listed here: a fifth union-typed setting joins this rule by being
-   * declared like its four siblings, which is the whole point — a hardcoded list
+   * than listed here: another union-typed setting joins this rule by being
+   * declared like its siblings, which is the whole point — a hardcoded list
    * would only ever pin the fields that existed when it was written.
    */
-  const UNION_FIELDS = [...BODY.matchAll(/^\s*(\w+):\s*DEFAULT_[A-Z_]+ as (ThemeId|ColorMode|WeightUnit|AppIconId),/gm)]
+  const UNION_FIELDS = [...BODY.matchAll(/^\s*(\w+):\s*DEFAULT_[A-Z_]+ as (ThemeId|ColorMode|WeightUnit),/gm)]
     .map(m => ({ field: m[1], union: m[2] }))
 
   it('found the union-typed appearance fields in the state factory', () => {
     // Non-vacuity: a regex that matched nothing would make every assertion
     // below pass on an empty list.
     expect(UNION_FIELDS.map(f => f.field).sort())
-      .toEqual(['appIcon', 'colorMode', 'theme', 'weightUnit'])
+      .toEqual(['colorMode', 'theme', 'weightUnit'])
     // Each union must have a sanitizer imported to assign through.
     for (const { union } of UNION_FIELDS) {
       expect(BODY).toMatch(new RegExp(`\\bsanitize${union === 'ThemeId' ? 'ThemeId' : union}\\b`))
@@ -796,7 +796,6 @@ describe('Invariant: union-typed preferences are assigned through a sanitizer (L
 
     // Non-vacuity: the field is written by at least the shared blob parser,
     // which every hydration path reads through (LIFT-1495), and its setter.
-    // `appIcon` has no legacy key, so two is its exact count.
     expect(assignments.length).toBeGreaterThanOrEqual(2)
 
     const raw = assignments
@@ -810,12 +809,12 @@ describe('Invariant: union-typed preferences are assigned through a sanitizer (L
     // two that shipped; the rule is that a NEW accessor reads the store's typed
     // field instead of inventing a third copy of the narrowing.
     const violations = getSourceFiles()
-      .filter(f => /\bprefs\s*\.\s*(theme|colorMode|weightUnit|appIcon)\s+as\s+\w/.test(stripComments(f.content)))
+      .filter(f => /\bprefs\s*\.\s*(theme|colorMode|weightUnit)\s+as\s+\w/.test(stripComments(f.content)))
       .map(f => `${f.path} — casts a preferences appearance field; the store state already carries the union.`)
     expect(violations).toEqual([])
 
     // Non-vacuity for the matcher: it must fire on the shape being banned.
-    expect(/\bprefs\s*\.\s*(theme|colorMode|weightUnit|appIcon)\s+as\s+\w/.test('prefs.weightUnit as WeightUnit'))
+    expect(/\bprefs\s*\.\s*(theme|colorMode|weightUnit)\s+as\s+\w/.test('prefs.weightUnit as WeightUnit'))
       .toBe(true)
   })
 })
@@ -1232,7 +1231,7 @@ describe('Invariant: automatic reloads go through guardedReload (#1155)', () => 
 // ── Invariant: dev-only UI is gated on build mode, never on hostname (#1425) ─
 // The Settings dev tools were gated on `window.location.hostname` matching
 // localhost / 127. / 192.168. / 10., and the bundled Capacitor app is served
-// from capacitor://localhost — so every native install rendered "Seed 80k XP"
+// from capacitor://localhost — so every native install rendered "Reset Onboarding"
 // and "Clear All Data" as a normal settings group, in a production bundle,
 // and nothing on the web could see it (happy-dom's hostname is localhost too,
 // so every SettingsSheet test mounted WITH the tools and none asserted their
@@ -1356,86 +1355,6 @@ describe('Invariant: component global listeners are lifecycle-scoped (LIFT-1240)
     const documented = "// window.addEventListener('online', onOnline)"
     expect(TOP_LEVEL_ADD.test(stripComments(documented))).toBe(false)
     expect(listenerEvents(stripComments(documented)).added.size).toBe(0)
-  })
-})
-
-
-// ── Invariant: tests of now-relative windows pin the clock (#1254) ──
-
-describe('Invariant: tests of now-relative windows pin the clock (#1254)', () => {
-  /**
-   * `calculateBest1RM` is the one windowing helper that reads the clock itself
-   * (`Date.now() - windowMonths`) instead of taking a `now` parameter the way
-   * `promptArbiter`, `coachHistory` and `useAppReview` do — and `scoreSet`
-   * inherits that through it. A test that feeds either one absolute dates is
-   * therefore asserting against the calendar rather than the behaviour, and
-   * passes only until wall-clock time carries its fixtures past the cutoff.
-   *
-   * Not hypothetical: `progressionIntegration.test.ts` picked 2026-03-01 as a
-   * date "safely inside" a 6-month window, went red five months later, and took
-   * `master` — and therefore every open PR — with it (#1254).
-   * `setScoring.test.ts` was roughly a month behind it with the same shape.
-   *
-   * `xp.test.ts` had already found the fix (freeze the clock, then date the
-   * fixtures against it) and documented why. The lesson simply had no way to
-   * reach the next file that needed it, which is what this scan is for: pinning
-   * the clock is cheap, and it is the difference between a test that measures
-   * the window and one that measures the day it was written.
-   */
-  const WINDOW_CONSUMER = /\b(?:calculateBest1RM|scoreSet)\s*\(/
-  const PINS_CLOCK = /vi\.setSystemTime\s*\(/
-
-  /** Every `.ts` test file under a `__tests__/` directory, except this one. */
-  function getTestFiles(dir = SRC_DIR, out: { path: string; content: string }[] = []) {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === 'node_modules') continue
-      const full = join(dir, entry.name)
-      if (entry.isDirectory()) getTestFiles(full, out)
-      else if (/\.test\.ts$/.test(entry.name) && full !== __filename) {
-        out.push({ path: relative(SRC_DIR, full), content: readFileSync(full, 'utf-8') })
-      }
-    }
-    return out
-  }
-
-  it('every test exercising the rolling 1RM window freezes the clock', () => {
-    const consumers = getTestFiles().filter(f => WINDOW_CONSUMER.test(stripComments(f.content)))
-
-    // Non-vacuity: the walker must reach the known consumers, or a broken
-    // regex/walk would let this pass while scanning nothing.
-    expect(consumers.map(f => f.path)).toEqual(
-      expect.arrayContaining([
-        join('lib', '__tests__', 'setScoring.test.ts'),
-        join('lib', '__tests__', 'xp.test.ts'),
-        join('__tests__', 'progressionIntegration.test.ts'),
-      ]),
-    )
-
-    const violations = consumers
-      .filter(f => !PINS_CLOCK.test(f.content))
-      .map(f =>
-        `${f.path} — calls calculateBest1RM/scoreSet without vi.setSystemTime. ` +
-        `Their 6-month window is measured from Date.now(), so fixtures with ` +
-        `absolute dates age out of it and the file fails on a day nobody ` +
-        `touched it (#1254). Freeze the clock and date the fixtures from it.`,
-      )
-
-    expect(violations).toEqual([])
-  })
-
-  it('the scan flags an unpinned consumer and ignores comments (self-test)', () => {
-    const unpinned = "expect(calculateBest1RM(sets)).toBe(263)"
-    expect(WINDOW_CONSUMER.test(stripComments(unpinned))).toBe(true)
-    expect(PINS_CLOCK.test(unpinned)).toBe(false)
-
-    const pinned = "vi.setSystemTime(NOW)\nexpect(scoreSet({ priorSets })).toBe(1)"
-    expect(WINDOW_CONSUMER.test(stripComments(pinned))).toBe(true)
-    expect(PINS_CLOCK.test(pinned)).toBe(true)
-
-    // Importing the symbol is not exercising it, and a comment naming it is not
-    // either — neither should drag a file into the scan.
-    expect(WINDOW_CONSUMER.test(stripComments("import { calculateBest1RM } from '../xp'"))).toBe(false)
-    expect(WINDOW_CONSUMER.test(stripComments('// calculateBest1RM(sets) rolls forward'))).toBe(false)
   })
 })
 
@@ -2233,12 +2152,10 @@ describe('Invariant: volume math folds bodyweight through effectiveSetWeight (#1
     // helper) the scan below would pass having proved nothing.
     for (const consumer of [
       join('lib', 'sessionSummary.ts'),
-      join('lib', 'trainingReport.ts'),
-      join('lib', 'themeStats.ts'),
-      join('composables', 'useVolumeTrend.ts'),
       join('composables', 'useTagVolumeTrend.ts'),
       join('composables', 'useCalendarData.ts'),
       join('components', 'ExerciseGraph.vue'),
+      join('lib', 'yearRecap.ts'),
     ]) {
       expect(paths).toContain(consumer)
       expect(files.find(f => f.path === consumer)!.content).toMatch(/effectiveSetWeight/)
@@ -2282,7 +2199,7 @@ describe('Invariant: volume math folds bodyweight through effectiveSetWeight (#1
           'weighted one (#1333). Multiply `effectiveSetWeight(set, exercise)` ' +
           'instead — it is exactly `set.weight` for every other exercise. If the ' +
           'row has been flattened away from its exercise, resolve the effective ' +
-          'weight where the exercise is still in scope (see trainingReport.ts).',
+          'weight where the exercise is still in scope.',
       )
 
     expect(violations).toEqual([])
@@ -2911,7 +2828,7 @@ describe('Invariant: the log sheet words an ADDED load through the formatter (LI
     ['liveEstimate', 'the live 1RM estimate: epley over the folded load (#1328)'],
     ['displayWeight(intensityOneRM!)', 'the max an intensity percentage is taken of: the folded PR'],
     ['row.e1rm', "an intensity row's e1RM: of the whole load, not the row's added weight"],
-    ['liveXPPreview.best1RM', 'the best e1RM a typed set is scored against'],
+    ['displayWeight(establishedBest)', 'the best e1RM a typed set is measured against'],
     ['currentBarWeight', 'the bar'],
     ['newExerciseBarWeight', 'the bar, on the new-exercise form'],
     ['denom', 'a plate'],
@@ -3774,9 +3691,8 @@ describe('Invariant: every weekly-target write goes through the range guard (LIF
 // account's row (fresh install, new sign-in, the first sign-in after the
 // sign-out wipe) those fields were defaults, and nothing waited for the read:
 // a failed first read let the next settings change overwrite the account's
-// gyms / coach profile / weight unit, and a committed set delete's
-// `removeSetXP` replace its XP history, streaks and unlocks — with every other
-// device then adopting the defaults remote-wins.
+// gyms / coach profile / weight unit, and its streak history — with every
+// other device then adopting the defaults remote-wins.
 //
 // Both stores now return early from their push until `_accountRowRead` is set
 // by a successful read. The rule is DERIVED in both directions that can drift:

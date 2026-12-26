@@ -11,9 +11,7 @@
  * LIFT-1133) through the real store implementations, under production
  * NODE_ENV semantics, and asserts the post-condition that matters on a
  * shared device: no store — memory or persisted payload — still holds the
- * previous user's data. It also covers the transient XP-ceremony UI, which
- * lives OUTSIDE Pinia (LIFT-823/1181) and is only cleared if the teardown
- * explicitly calls resetXPCeremony.
+ * previous user's data.
  *
  * Only module boundaries are mocked: the Supabase client (null — the app is
  * local-first and fully functional without it), the sync queue, and the IDB
@@ -86,17 +84,17 @@ describe('signOut() with real stores (no store mocks)', () => {
     bodyweight.addEntry(185.5, '2026-08-15')
 
     const progression = useProgressionStore()
-    progression.logSetXP('set-1', 50)
+    progression.evaluateWeek(5, '2026-08-10')
 
     const preferences = usePreferencesStore()
     preferences.setTheme('fire')
-    preferences.setCoachProfile({ age: 31, injuries: 'shoulder impingement' })
+    preferences.setCoachProfile({ experience: 'advanced', injuries: 'shoulder impingement' })
 
     // Sanity: hydrated in memory and persisted, like a real session.
     expect(workout.exercises.length).toBe(1)
     expect(bodyweight.entries.length).toBe(1)
-    expect(progression.totalXP).toBe(50)
-    expect(preferences.coachProfile.age).toBe(31)
+    expect(progression.streakWeeks).toBe(1)
+    expect(preferences.coachProfile.experience).toBe('advanced')
     expect(JSON.parse(localStorage.getItem('workout-exercises')!).length).toBe(1)
     expect(JSON.parse(localStorage.getItem('bodyweight-entries')!).length).toBe(1)
 
@@ -108,10 +106,10 @@ describe('signOut() with real stores (no store mocks)', () => {
     expect(workout.customTags).toEqual([])
     expect(workout.tagRecoveryDays).toEqual({})
     expect(bodyweight.entries).toEqual([])
-    expect(progression.totalXP).toBe(0)
-    expect(progression.xpPerSet).toEqual({})
+    expect(progression.streakWeeks).toBe(0)
+    expect(progression.streakHistory).toEqual([])
     expect(preferences.theme).toBe('eternal')
-    expect(preferences.coachProfile.age).toBeNull()
+    expect(preferences.coachProfile.experience).toBe('')
     expect(preferences.coachProfile.injuries).toBe('')
 
     // Persisted payloads: wiped too. These are what the NEXT sign-in on this
@@ -120,43 +118,10 @@ describe('signOut() with real stores (no store mocks)', () => {
     // new user's session and cloud rows.
     expect(JSON.parse(localStorage.getItem('workout-exercises')!)).toEqual([])
     expect(JSON.parse(localStorage.getItem('bodyweight-entries')!)).toEqual([])
-    expect(JSON.parse(localStorage.getItem('user-progression')!).totalXP).toBe(0)
+    expect(JSON.parse(localStorage.getItem('user-progression')!).streakWeeks).toBe(0)
     const prefsPayload = JSON.parse(localStorage.getItem('user-preferences')!)
     expect(prefsPayload.theme).toBe('eternal')
-    expect(prefsPayload.coachProfile.age).toBeNull()
-  })
-
-  it('clears the transient XP-ceremony UI (toast + celebration + timer) on sign-out', async () => {
-    const { useAuth } = await import('../useAuth')
-    const { xpToast, unlockCelebration, showXPToast, showUnlockCelebration } =
-      await import('../xpCeremonyUI')
-
-    const auth = useAuth()
-    await auth.devSignIn()
-
-    // Arm a visible toast (which starts its auto-dismiss timer) and a visible
-    // unlock celebration, as the ceremony pipeline would mid-session.
-    showXPToast('+100 XP', 42, 1234, 5000)
-    showUnlockCelebration('fire', 'Intensity')
-    expect(xpToast.visible).toBe(true)
-    expect(xpToast._timer).not.toBeNull()
-    expect(unlockCelebration.visible).toBe(true)
-
-    await auth.signOut()
-
-    // The XP ceremony lives OUTSIDE Pinia (LIFT-823), so it is only cleared if
-    // the sign-out teardown explicitly calls resetXPCeremony via resetStores.
-    // This proves the wiring end-to-end — the unit test can only prove the
-    // reset function works in isolation, not that sign-out invokes it. A stale
-    // toast/celebration surviving here would carry the previous user's PR
-    // celebration onto the next account on a shared device.
-    expect(xpToast.visible).toBe(false)
-    expect(xpToast.text).toBe('')
-    expect(unlockCelebration.visible).toBe(false)
-    expect(unlockCelebration.themeId).toBeNull()
-    // The auto-dismiss timer must be cancelled too, so a leaked setTimeout can't
-    // fire against the next user's session.
-    expect(xpToast._timer).toBeNull()
+    expect(prefsPayload.coachProfile.experience).toBe('')
   })
 
   it('a sign-in after sign-out starts from clean stores (shared-device handoff)', async () => {
@@ -180,6 +145,6 @@ describe('signOut() with real stores (no store mocks)', () => {
     await auth.devSignIn()
 
     expect(bodyweight.entries).toEqual([])
-    expect(preferences.coachProfile.age).toBeNull()
+    expect(preferences.coachProfile.experience).toBe('')
   })
 })

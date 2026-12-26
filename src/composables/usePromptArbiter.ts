@@ -6,7 +6,7 @@
  * ONE (highest priority, respecting the global cross-session cooldown), records
  * that a prompt was shown, and invokes only the winner's `fire`. Everything
  * else stays silent, so a single set save can never fan out into a review +
- * share + supporter pile-up.
+ * share pile-up.
  *
  * The decision + persistence logic lives in `src/lib/promptArbiter.ts`; this
  * composable only wires the two together and owns the side effect of firing.

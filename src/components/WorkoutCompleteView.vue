@@ -180,6 +180,33 @@ onUnmounted(() => {
   display: flex;
   align-items: stretch;
   justify-content: center;
+  animation: overlayFadeIn var(--dur-enter) var(--ease-out);
+}
+
+/* The exit half of the host's <Transition name="overlay">. */
+.wcOverlay.overlay-leave-active {
+  pointer-events: none;
+  animation: overlayFadeOut var(--dur-exit) var(--ease-in) forwards;
+}
+
+/* The summary builds top to bottom: volume, stats, best set, breakdown. The
+   last section starts 180ms in, so nobody waits for a number. `both` keeps a
+   section invisible through its delay. */
+.wcBodyInner > section {
+  animation: wcRise 0.4s var(--ease-out) both;
+}
+.wcBodyInner > section:nth-child(2) { animation-delay: 60ms; }
+.wcBodyInner > section:nth-child(3) { animation-delay: 120ms; }
+.wcBodyInner > section:nth-child(4) { animation-delay: 180ms; }
+
+@keyframes wcRise {
+  from { opacity: 0; translate: 0 12px; }
+  to   { opacity: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The global reduce rule zeroes durations but not delays. */
+  .wcBodyInner > section { animation: none; }
 }
 
 .wcSurface {

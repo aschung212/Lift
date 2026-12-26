@@ -53,7 +53,7 @@ const payload: Ref<PRBurstPayload | null> = ref(null)
 let dismissTimeoutId: ReturnType<typeof setTimeout> | null = null
 
 function presentPRBurst(p: PRBurstPayload): void {
-  // Skip if the user opted out of PR celebrations (Settings → Experience).
+  // Skip if the user opted out of PR celebrations (Settings → Tabs & Feedback).
   try {
     const prefs = usePreferencesStore()
     if (prefs.experience?.prCelebrations === false) return

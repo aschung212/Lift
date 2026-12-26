@@ -14,6 +14,7 @@ import type { Exercise, WorkoutSet } from '../../stores/workout'
 import { setDayKey } from '../../lib/dates'
 import { bodyweightFold } from '../../lib/bodyweightLoad'
 import { epley } from '../../lib/epley'
+import { refreshToday } from '../../lib/today'
 import { searchExerciseDatabase } from '../../lib/exerciseDatabase'
 import { runComponentAxe } from '../../__tests__/axeHelper'
 import { getLocalStorageMock, mockAnalytics, mockTheme, mockWeightUnit, mockRestTimer } from '../../__tests__/helpers'
@@ -44,6 +45,12 @@ import * as weightUnitMockModule from '../../composables/useWeightUnit'
 const setMockUnit = (u: 'lbs' | 'kg') =>
   (weightUnitMockModule as unknown as { __setMockUnit: (u: 'lbs' | 'kg') => void }).__setMockUnit(u)
 vi.mock('../../composables/useRestTimer', () => mockRestTimer())
+const { mockPlaySound, mockImpactLight } = vi.hoisted(() => ({ mockPlaySound: vi.fn(), mockImpactLight: vi.fn() }))
+vi.mock('../../composables/useSound', () => ({ useSound: () => ({ playSound: mockPlaySound }) }))
+vi.mock('../../composables/useHaptics', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../composables/useHaptics')>()
+  return { ...actual, useHaptics: () => ({ ...actual.useHaptics(), impactLight: mockImpactLight }) }
+})
 // Mutable container so gym-filter tests (#961) can drive the synced gym list.
 // `reactive` keeps the mock faithful to the real Pinia store: adding a gym has
 // to invalidate `allGyms` so newly created gyms render without a remount —
@@ -57,49 +64,25 @@ const mockAddGym = vi.fn((name: string) => {
 })
 vi.mock('../../stores/preferences', () => ({
   usePreferencesStore: () => ({
-    experience: { prCelebrations: true, haptics: true, screenWakeLock: true },
+    experience: { prCelebrations: true, haptics: true, sounds: true, screenWakeLock: true },
     filters: { warmupThreshold: 0.75 },
     intensityPresets: [50, 70, 80, 90, 100],
     get gyms() { return mockPrefsState.gyms },
     addGym: mockAddGym,
   }),
 }))
-// Reactive so streak-badge tests (LIFT-1109) can flip progression on and set a
-// streak count without a remount — same mock-fidelity contract as
+// Reactive so streak-badge tests (LIFT-1109) can set a streak count
+// without a remount — same mock-fidelity contract as
 // `mockPrefsState`: a plain object would cache the header computeds forever.
-const mockProgressionState = reactive({ progressionEnabled: false, streakWeeks: 0, weeklyTarget: 4 })
+const mockProgressionState = reactive({ streakWeeks: 0, weeklyTarget: 4 })
 vi.mock('../../stores/progression', () => ({
   useProgressionStore: () => ({
-    get progressionEnabled() { return mockProgressionState.progressionEnabled },
     get streakWeeks() { return mockProgressionState.streakWeeks },
     get weeklyTarget() { return mockProgressionState.weeklyTarget },
-    showProgression: false,
     streakHistory: [],
-    currentMultiplier: 1,
-    logSetXP: vi.fn(),
-    recordSetXP: vi.fn(),
-    creditSetXP: vi.fn(),
-    recalcSetXP: vi.fn(),
-    removeSetXP: vi.fn(),
-    checkUnlocks: vi.fn().mockReturnValue([]),
-    starterConfirmed: true,
-    starterTheme: 'fire',
-    epoch: 1,
-    xpPerSet: {},
-    progressPercent: 0,
-    totalXP: 0,
-    nextUnlockThreshold: 5000,
+    pendingTargetChange: null,
   }),
 }))
-vi.mock('../../lib/xp', () => ({
-  calculateSetXP: () => 50,
-  calculateBest1RM: () => null,
-  applyStreakMultiplier: (_xp: number) => _xp,
-  checkRepPR: () => false,
-  isExerciseEstablished: () => false,
-  XP_CONFIG: { warmupThreshold: 0.5, prMultiplier: 3, tieMultiplier: 2, repPRMultiplier: 1.25 },
-}))
-
 // Mock ExerciseGraph (heavy SVG child)
 vi.mock('../ExerciseGraph.vue', () => ({
   default: { name: 'ExerciseGraph', template: '<div class="mock-graph" />' }
@@ -341,7 +324,6 @@ describe('WorkoutTracker', () => {
     mockState.exercises = []
     mockPrefsState.gyms = []
     mockBodyweightState.lbs = null
-    mockProgressionState.progressionEnabled = false
     mockProgressionState.streakWeeks = 0
     mockProgressionState.weeklyTarget = 4
     localStorageMock.clear()
@@ -367,13 +349,9 @@ describe('WorkoutTracker', () => {
       expect(wrapper.find('.wtPageTitle').text()).toBe('Workouts')
     })
 
-    it('does not render the tag filter bar when no tags (only the gym row remains)', () => {
+    it('renders no filter rows until there is a tag or a gym to filter by', () => {
       const wrapper = mountTracker()
-      // The gym row (#963) is always visible in the exercises view; the TAG
-      // bar still keeps its zero-chrome behavior.
-      const bars = wrapper.findAll('.wtTagFilterBar')
-      expect(bars).toHaveLength(1)
-      expect(bars[0].attributes('aria-label')).toBe('Filter by gym')
+      expect(wrapper.findAll('.wtTagFilterBar')).toHaveLength(0)
     })
 
     it('shows fresh-start transition card after clearing sample data', () => {
@@ -392,15 +370,8 @@ describe('WorkoutTracker', () => {
   })
 
   describe('consecutive-week streak badge (LIFT-1109)', () => {
-    it('is hidden when progression is disabled', () => {
-      mockProgressionState.progressionEnabled = false
-      mockProgressionState.streakWeeks = 12
-      const wrapper = mountTracker()
-      expect(wrapper.find('.wtStreakBadge').exists()).toBe(false)
-    })
 
-    it('is hidden when the streak is zero even with progression enabled', () => {
-      mockProgressionState.progressionEnabled = true
+    it('is hidden when the streak is zero, while the weekly goal still shows', () => {
       mockProgressionState.streakWeeks = 0
       const wrapper = mountTracker()
       expect(wrapper.find('.wtWeeklyGoal').exists()).toBe(true)
@@ -408,7 +379,6 @@ describe('WorkoutTracker', () => {
     })
 
     it('surfaces the multi-week streak count in the goal banner', () => {
-      mockProgressionState.progressionEnabled = true
       mockProgressionState.streakWeeks = 12
       const wrapper = mountTracker()
       const badge = wrapper.find('.wtStreakBadge')
@@ -418,14 +388,12 @@ describe('WorkoutTracker', () => {
     })
 
     it('renders a one-week streak from the first completed week', () => {
-      mockProgressionState.progressionEnabled = true
       mockProgressionState.streakWeeks = 1
       const wrapper = mountTracker()
       expect(wrapper.find('.wtStreakBadge').text()).toBe('1-week streak')
     })
 
     it('reacts to a streak change without a remount', async () => {
-      mockProgressionState.progressionEnabled = true
       mockProgressionState.streakWeeks = 0
       const wrapper = mountTracker()
       expect(wrapper.find('.wtStreakBadge').exists()).toBe(false)
@@ -1066,6 +1034,28 @@ describe('WorkoutTracker', () => {
       expect(mockLogSet).toHaveBeenCalledWith('ex-1', 185, 5, expect.any(String), expect.objectContaining({}))
     })
 
+    it('answers a save on the button itself, and clears once the tick has played', async () => {
+      const wrapper = mountTracker()
+      await wrapper.findAll('.wtExerciseLogBtn')[0].trigger('click')
+      expect(wrapper.find('.saveTick').exists()).toBe(false)
+
+      await wrapper.find('input[aria-label="Weight"]').setValue('185')
+      await wrapper.find('input[aria-label="Reps"]').setValue('5')
+      await wrapper.find('.repMaxBtn.repMaxBtnCalc').trigger('click')
+
+      const tick = wrapper.find('.repMaxBtnCalc .saveTick')
+      expect(tick.exists()).toBe(true)
+      // Decorative: the live region is what announces the save.
+      expect(tick.attributes('aria-hidden')).toBe('true')
+
+      // The check's own draw animation ends first and bubbles; it must not
+      // cut the hold short.
+      await tick.find('path').trigger('animationend')
+      expect(wrapper.find('.saveTick').exists()).toBe(true)
+      await tick.trigger('animationend')
+      expect(wrapper.find('.saveTick').exists()).toBe(false)
+    })
+
     // LIFT-1148: the log-set modal stays open with cleared fields after a save,
     // so a sighted user sees the emptied form as confirmation but a screen-reader
     // user gets no feedback. A polite live region inside the modal announces the
@@ -1337,184 +1327,6 @@ describe('WorkoutTracker', () => {
     })
   })
 
-  // The RPE selector is five whole points plus a half-step modifier, disclosed
-  // by a pill that stays on screen (#1271 / LIFT-617). Two shipped bugs drove
-  // this: the scale had no visible way back (collapsing meant re-tapping the
-  // already-selected chip), and opening it seeded a 7 that a user who only
-  // peeked would silently save.
-  describe('RPE selector', () => {
-    beforeEach(() => {
-      mockState.exercises = createExercises()
-    })
-
-    async function openLog(wrapper: VueWrapper) {
-      const logBtns = wrapper.findAll('.wtExerciseLogBtn')
-      await logBtns[0].trigger('click')
-      await wrapper.vm.$nextTick()
-    }
-
-    const points = (w: VueWrapper) => w.findAll('.wtRPEPoints .wtRPEChip')
-
-    it('keeps the scale hidden until the pill is tapped', async () => {
-      const wrapper = mountTracker()
-      await openLog(wrapper)
-
-      expect(wrapper.find('.wtRPEScale').exists()).toBe(false)
-      const pill = wrapper.find('.wtRPEToggle')
-      expect(pill.attributes('aria-expanded')).toBe('false')
-      expect(pill.text()).toBe('RPE')
-
-      await pill.trigger('click')
-      expect(wrapper.find('.wtRPEScale').exists()).toBe(true)
-      expect(wrapper.find('.wtRPEToggle').attributes('aria-expanded')).toBe('true')
-    })
-
-    // The reported bug: once expanded there was no way back. The pill is the
-    // one control that opens AND closes the scale.
-    it('collapses again when the pill is tapped a second time', async () => {
-      const wrapper = mountTracker()
-      await openLog(wrapper)
-
-      await wrapper.find('.wtRPEToggle').trigger('click')
-      expect(wrapper.find('.wtRPEScale').exists()).toBe(true)
-
-      await wrapper.find('.wtRPEToggle').trigger('click')
-      expect(wrapper.find('.wtRPEScale').exists()).toBe(false)
-      expect(wrapper.find('.wtRPEToggle').attributes('aria-expanded')).toBe('false')
-    })
-
-    it('keeps a chosen rating visible on the pill while collapsed', async () => {
-      const wrapper = mountTracker()
-      await openLog(wrapper)
-
-      await wrapper.find('.wtRPEToggle').trigger('click')
-      await points(wrapper)[2].trigger('click') // RPE 8
-      await wrapper.find('.wtRPEToggle').trigger('click')
-
-      expect(wrapper.find('.wtRPEScale').exists()).toBe(false)
-      expect(wrapper.find('.wtRPEToggle').text()).toBe('RPE 8')
-    })
-
-    // Opening a picker is not choosing a value. The old selector set 7 on tap,
-    // so peeking at the scale and dismissing it recorded an RPE of 7.
-    it('does not seed a rating just for opening the scale', async () => {
-      const wrapper = mountTracker()
-      await openLog(wrapper)
-      await wrapper.find('.wtRPEToggle').trigger('click')
-
-      expect(points(wrapper).every(c => c.attributes('aria-checked') === 'false')).toBe(true)
-      expect(wrapper.find('.wtRPEToggle').text()).toBe('RPE')
-
-      const inputs = wrapper.findAll('.repMaxModal input')
-      await inputs.find(i => i.attributes('inputmode') === 'decimal')!.setValue('185')
-      await inputs.find(i => i.attributes('inputmode') === 'numeric')!.setValue('5')
-      await wrapper.find('.repMaxBtn.repMaxBtnCalc').trigger('click')
-
-      // `logSet` only stores an rpe when it is non-null, so an unset rating
-      // must arrive as undefined rather than a seeded number.
-      expect(mockLogSet.mock.calls[0][4].rpe).toBeUndefined()
-    })
-
-    // Nine 44pt chips needed 428px in a 350px row, so 9 / 9.5 / 10 sat off
-    // screen behind a scroller with no visible edge. Six chips fit outright.
-    it('shows the whole scale — five points and the half modifier', async () => {
-      const wrapper = mountTracker()
-      await openLog(wrapper)
-      await wrapper.find('.wtRPEToggle').trigger('click')
-
-      expect(points(wrapper).map(c => c.text())).toEqual(['6', '7', '8', '9', '10'])
-      expect(wrapper.find('.wtRPEHalfChip').exists()).toBe(true)
-    })
-
-    it('composes a half-point rating from a point plus the modifier', async () => {
-      const wrapper = mountTracker()
-      await openLog(wrapper)
-      await wrapper.find('.wtRPEToggle').trigger('click')
-
-      await points(wrapper)[2].trigger('click') // 8
-      await wrapper.find('.wtRPEHalfChip').trigger('click')
-
-      expect(wrapper.find('.wtRPEToggle').text()).toBe('RPE 8.5')
-      expect(points(wrapper)[2].attributes('aria-checked')).toBe('true')
-      expect(wrapper.find('.wtRPEHalfChip').attributes('aria-pressed')).toBe('true')
-
-      const inputs = wrapper.findAll('.repMaxModal input')
-      await inputs.find(i => i.attributes('inputmode') === 'decimal')!.setValue('185')
-      await inputs.find(i => i.attributes('inputmode') === 'numeric')!.setValue('5')
-      await wrapper.find('.repMaxBtn.repMaxBtnCalc').trigger('click')
-
-      expect(mockLogSet.mock.calls[0][4]).toMatchObject({ rpe: 8.5 })
-    })
-
-    // The half is a modifier on the current rating, not a tenth value, so it
-    // rides along as the point moves.
-    it('carries the half across a change of point', async () => {
-      const wrapper = mountTracker()
-      await openLog(wrapper)
-      await wrapper.find('.wtRPEToggle').trigger('click')
-
-      await points(wrapper)[2].trigger('click') // 8
-      await wrapper.find('.wtRPEHalfChip').trigger('click') // 8.5
-      await points(wrapper)[3].trigger('click') // 9 -> 9.5
-
-      expect(wrapper.find('.wtRPEToggle').text()).toBe('RPE 9.5')
-    })
-
-    // 10.5 is not an RPE, so the modifier goes inert at the top of the scale —
-    // and has nothing to modify before a point is picked.
-    it('disables the half modifier with no point picked and at RPE 10', async () => {
-      const wrapper = mountTracker()
-      await openLog(wrapper)
-      await wrapper.find('.wtRPEToggle').trigger('click')
-
-      expect(wrapper.find('.wtRPEHalfChip').attributes('disabled')).toBeDefined()
-
-      await points(wrapper)[4].trigger('click') // 10
-      expect(wrapper.find('.wtRPEHalfChip').attributes('disabled')).toBeDefined()
-      expect(wrapper.find('.wtRPEToggle').text()).toBe('RPE 10')
-    })
-
-    it('drops the half when a half rating moves up to 10', async () => {
-      const wrapper = mountTracker()
-      await openLog(wrapper)
-      await wrapper.find('.wtRPEToggle').trigger('click')
-
-      await points(wrapper)[3].trigger('click') // 9
-      await wrapper.find('.wtRPEHalfChip').trigger('click') // 9.5
-      await points(wrapper)[4].trigger('click') // 10, not 10.5
-
-      expect(wrapper.find('.wtRPEToggle').text()).toBe('RPE 10')
-      expect(wrapper.find('.wtRPEHalfChip').attributes('aria-pressed')).toBe('false')
-    })
-
-    // Clearing is the chips' job; collapsing is the pill's. Re-tapping the
-    // selected point clears the rating and leaves the scale open.
-    it('clears the rating when the selected point is tapped again', async () => {
-      const wrapper = mountTracker()
-      await openLog(wrapper)
-      await wrapper.find('.wtRPEToggle').trigger('click')
-
-      await points(wrapper)[1].trigger('click') // 7
-      expect(wrapper.find('.wtRPEToggle').text()).toBe('RPE 7')
-
-      await points(wrapper)[1].trigger('click')
-      expect(wrapper.find('.wtRPEToggle').text()).toBe('RPE')
-      expect(wrapper.find('.wtRPEScale').exists()).toBe(true)
-    })
-
-    // Both annotations are optional and neither fills half the row, so they
-    // share one line rather than costing the sheet 112px unconditionally.
-    it('puts the effort toggle and the RPE pill in the same row', async () => {
-      const wrapper = mountTracker()
-      await openLog(wrapper)
-
-      const row = wrapper.find('.wtEffortRow')
-      expect(row.find('.wtEffortToggle').exists()).toBe(true)
-      expect(row.find('.wtRPEToggle').exists()).toBe(true)
-      expect(wrapper.findAll('.wtEffortRow')).toHaveLength(1)
-    })
-  })
-
   describe('usual ladder & ghost logging (#741)', () => {
     /** Local calendar date, matching the component's todayISO(). */
     function localDay(daysAgo = 0): string {
@@ -1574,7 +1386,10 @@ describe('WorkoutTracker', () => {
       expect(wrapper.find('.wtPrevSessionLabel').text()).toContain('Last session')
       const chips = wrapper.findAll('.wtPrevSessionChip')
       expect(chips).toHaveLength(2)
+      mockImpactLight.mockClear()
       await chips[0].trigger('click')
+      // Same tap feedback as the routine rungs beside it (#1487).
+      expect(mockImpactLight).toHaveBeenCalledTimes(1)
       expect((wrapper.find('input[aria-label="Weight"]').element as HTMLInputElement).value).toBe('185')
       expect((wrapper.find('input[aria-label="Reps"]').element as HTMLInputElement).value).toBe('5')
     })
@@ -2622,7 +2437,7 @@ describe('WorkoutTracker', () => {
         expect(isSaveEnabled(wrapper)).toBe(true)
         await saveBtn(wrapper).trigger('click')
         expect(mockUpdateSet).toHaveBeenCalledWith(
-          'ex-1', 's-2', 0, 5, expect.any(String), null, false,
+          'ex-1', 's-2', 0, 5, expect.any(String), undefined, false,
         )
       })
     })
@@ -2650,7 +2465,7 @@ describe('WorkoutTracker', () => {
       it('announces a pure-bodyweight save as "Bodyweight"', async () => {
         const wrapper = mountTracker()
         await openPullupModal(wrapper)
-        expect(await saveAndRead(wrapper, '0', '12')).toBe('Logged Pull-Up: Bodyweight × 12 reps')
+        expect(await saveAndRead(wrapper, '0', '12')).toBe('Logged Pull-Up: Bodyweight × 12 reps, new personal record')
       })
 
       it('announces an added weight as added', async () => {
@@ -3435,7 +3250,7 @@ describe('WorkoutTracker', () => {
 
       await wrapper.find('.repMaxBtn.repMaxBtnCalc').trigger('click')
 
-      expect(mockUpdateSet).toHaveBeenCalledWith('ex-1', expect.any(String), 200, 6, expect.any(String), null, false)
+      expect(mockUpdateSet).toHaveBeenCalledWith('ex-1', expect.any(String), 200, 6, expect.any(String), undefined, false)
     })
 
     it('shows date picker in edit mode', async () => {
@@ -3588,6 +3403,7 @@ describe('WorkoutTracker', () => {
       })
 
       it('the tag row is an introduced group, like its gym sibling', () => {
+        mockPrefsState.gyms = ['Gym A']
         mockState.exercises = createExercises()
         const wrapper = mountTracker()
         const bars = wrapper.findAll('.wtTagFilterBar')
@@ -4117,22 +3933,14 @@ describe('WorkoutTracker', () => {
       return wrapper.findAll('.wtExerciseName').map(n => n.text())
     }
 
-    it('renders the zero-state chip row: All Gyms active + a labeled Add Gym chip (#963)', () => {
+    it('shows no gym row until a gym exists', async () => {
       mockState.exercises = createGymExercises()
       const wrapper = mountTracker()
-      const chips = gymChipRow(wrapper).findAll('.wtTagChip')
-      expect(chips.map(c => c.text())).toEqual(['All Gyms', 'Add Gym'])
-      expect(chips[0].classes()).toContain('wtTagChipActive')
-      // The labeled manage chip is the create-first-gym entry point in the
-      // logging surface — Settings must not be the only way in.
-      expect(gymChipRow(wrapper).find('[aria-label="Add a gym"]').exists()).toBe(true)
-    })
+      expect(gymChipRow(wrapper).exists()).toBe(false)
 
-    it('opens the gym manager from the zero-state Add Gym chip', async () => {
-      mockState.exercises = createGymExercises()
-      const wrapper = mountTracker()
-      await gymChipRow(wrapper).find('[aria-label="Add a gym"]').trigger('click')
-      expect(wrapper.find('[aria-labelledby="gym-manager-title"]').exists()).toBe(true)
+      mockPrefsState.gyms = ['Gym A']
+      await wrapper.vm.$nextTick()
+      expect(gymChipRow(wrapper).exists()).toBe(true)
     })
 
     it('routes EditExerciseModal create-gym to the preferences store (#963)', () => {
@@ -5392,5 +5200,162 @@ describe('WorkoutTracker', () => {
       expect(toggle().attributes('aria-labelledby')).toBe(labelId)
       expect(toggle().attributes('aria-label')).toBeUndefined()
     })
+  })
+})
+
+/**
+ * The tracker sits under `<KeepAlive>` in an app that is resumed far more often
+ * than it is relaunched, so "today" at mount is not "today" at the next tap.
+ */
+describe('WorkoutTracker across midnight', () => {
+  const evening = new Date(2026, 5, 10, 20, 0, 0)
+
+  function resumeAt(when: Date) {
+    vi.setSystemTime(when)
+    refreshToday()
+    return nextTick()
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(evening)
+    refreshToday()
+    vi.clearAllMocks()
+    mockGetUsualLadder.mockReturnValue(null)
+    mockGetLastSession.mockReturnValue(null)
+    mockGetOverloadSuggestion.mockReturnValue(null)
+    mockState.exercises = [{
+      id: 'ex-1',
+      name: 'Bench Press',
+      tags: [],
+      sets: [{ id: 's-1', date: '2026-06-10T23:59:01.000Z', weight: 185, reps: 5, estimated1RM: 216 }],
+    }]
+    mockLogSet.mockReturnValue({ id: 'new', date: '', weight: 185, reps: 5, estimated1RM: 216 })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    refreshToday()
+  })
+
+  const openLog = (w: VueWrapper) => w.find('.wtExerciseItem .wtExerciseLogBtn').trigger('click')
+  const closeLog = (w: VueWrapper) => w.find('.repMaxBtnClose').trigger('click')
+  const sheetDate = (w: VueWrapper) => (w.find('.wtDateOverlayInput').element as HTMLInputElement).value
+
+  it('opens the log sheet on the new day the next morning', async () => {
+    const wrapper = mountTracker()
+    await openLog(wrapper)
+    expect(sheetDate(wrapper)).toBe('2026-06-10')
+    await closeLog(wrapper)
+
+    await resumeAt(new Date(2026, 5, 11, 7, 0, 0))
+    await openLog(wrapper)
+    expect(sheetDate(wrapper)).toBe('2026-06-11')
+  })
+
+  it('moves a sheet that was left open overnight', async () => {
+    const wrapper = mountTracker()
+    await openLog(wrapper)
+    await resumeAt(new Date(2026, 5, 11, 7, 0, 0))
+    expect(sheetDate(wrapper)).toBe('2026-06-11')
+  })
+
+  it('keeps a session that runs past midnight on the day it started', async () => {
+    vi.setSystemTime(new Date(2026, 5, 10, 23, 50, 0))
+    const wrapper = mountTracker()
+    await openLog(wrapper)
+    await resumeAt(new Date(2026, 5, 11, 0, 20, 0))
+    expect(sheetDate(wrapper)).toBe('2026-06-10')
+    await closeLog(wrapper)
+    await openLog(wrapper)
+    expect(sheetDate(wrapper)).toBe('2026-06-10')
+  })
+
+  it('stops offering to finish yesterday’s workout, and says "yesterday" on its rows', async () => {
+    const wrapper = mountTracker()
+    expect(wrapper.text()).toContain('Finish workout')
+    expect(wrapper.find('.wtExerciseStat').text()).toContain('today')
+
+    await resumeAt(new Date(2026, 5, 11, 7, 0, 0))
+    expect(wrapper.text()).not.toContain('Finish workout')
+    expect(wrapper.find('.wtExerciseStat').text()).toContain('yesterday')
+  })
+
+  it('shows the latest day’s set on the row, not a backfilled one', async () => {
+    const wrapper = mountTracker()
+    mockState.exercises[0].sets.push({ id: 's-2', date: '2026-06-03T23:59:01.000Z', weight: 95, reps: 12, estimated1RM: 133 })
+    triggerRef(mockExercises)
+    await nextTick()
+    expect(wrapper.find('.wtExerciseStat').text()).toMatch(/^185 lbs\s+× 5\s+· today$/)
+  })
+
+  it('re-renders the memoised row when its set is edited', async () => {
+    const wrapper = mountTracker()
+    mockState.exercises[0].sets[0].reps = 6
+    triggerRef(mockExercises)
+    await nextTick()
+    expect(wrapper.find('.wtExerciseStat').text()).toContain('× 6')
+  })
+
+  it('names a UI-logged set’s own day east of UTC', () => {
+    const original = process.env.TZ
+    process.env.TZ = 'Asia/Tokyo'
+    try {
+      // The 10th's 23:59Z stamp is 08:59 on the 11th in Tokyo.
+      vi.setSystemTime(new Date(2026, 5, 11, 9, 0, 0))
+      refreshToday()
+      expect(mountTracker().find('.wtExerciseStat').text()).toContain('yesterday')
+    } finally {
+      process.env.TZ = original
+    }
+  })
+
+  it('reads a session-plan row’s top set to a screen reader (#1488)', async () => {
+    await resumeAt(new Date(2026, 5, 11, 7, 0, 0))
+    const wrapper = mountTracker()
+    await wrapper.find('.wtSessionPlan button').trigger('click')
+    expect(wrapper.find('.wtSessionPlanRow').attributes('aria-label'))
+      .toBe('Bench Press, 0 of 1 sets done, top set 185 lbs × 5. Log a set.')
+  })
+})
+
+describe('WorkoutTracker kg to-beat weight (#1570)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockGetUsualLadder.mockReturnValue(null)
+    mockGetLastSession.mockReturnValue(null)
+    mockGetOverloadSuggestion.mockReturnValue(null)
+    setMockUnit('kg')
+  })
+  afterEach(() => setMockUnit('lbs'))
+
+  async function toBeat(pr: number, reps: number): Promise<number> {
+    mockState.exercises = [{
+      id: 'ex-1',
+      name: 'Bench Press',
+      tags: [],
+      sets: [{ id: 's-1', date: '2026-01-15T12:00:00', weight: pr, reps: 1, estimated1RM: pr }],
+    }]
+    const wrapper = mountTracker()
+    await wrapper.find('.wtExerciseItem .wtExerciseLogBtn').trigger('click')
+    const vm = wrapper.vm as unknown as { reps: number | null; prTargetWeight: number | null }
+    vm.reps = reps
+    await nextTick()
+    const target = vm.prTargetWeight!
+    wrapper.unmount()
+    return target
+  }
+
+  it('does not overshoot by a plate step', async () => {
+    expect(await toBeat(134, 5)).toBe(52.5)
+  })
+
+  it('always beats the PR as stored, and is the lightest step that does', async () => {
+    const stored = (kg: number) => +(kg / 0.453592).toFixed(1)
+    for (let pr = 60; pr <= 400; pr += 7) {
+      const kg = await toBeat(pr, 5)
+      expect(epley(stored(kg), 5)).toBeGreaterThan(pr)
+      expect(epley(stored(kg - 2.5), 5)).toBeLessThanOrEqual(pr)
+    }
   })
 })

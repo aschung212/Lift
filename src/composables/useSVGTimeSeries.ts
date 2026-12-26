@@ -1,5 +1,5 @@
 import { computed, type ComputedRef, type Ref } from 'vue'
-import { formatShortDate } from '../lib/dates'
+import { daysBetweenISO, formatAxisMonth, formatHistoryDate, formatShortDate, todayISO } from '../lib/dates'
 
 /** Input data point: a date string (YYYY-MM-DD) and a numeric value. */
 export interface TimeSeriesEntry {
@@ -55,6 +55,7 @@ export interface UseSVGTimeSeriesReturn {
   shouldShowLabel: (i: number) => boolean
   valueToY: (value: number) => number
   formatDate: (iso: string) => string
+  formatAxisDate: (iso: string) => string
   readoutBox: (point: { x: number; y: number }, label: string) => ReadoutBox
 }
 
@@ -191,10 +192,22 @@ export function useSVGTimeSeries(
     return PAD_T + chartH - ((value - minVal.value) / range) * chartH
   }
 
-  /** Format a YYYY-MM-DD key for x-axis labels (e.g. "Jan 5"). Noon-anchored
-   *  so the rendered day can't roll over at the timezone boundary. */
+  /** Format a YYYY-MM-DD key for the readout and description, with the year
+   *  when it isn't this one. */
   function formatDate(iso: string): string {
-    return formatShortDate(iso + 'T12:00:00')
+    return formatHistoryDate(iso, todayISO())
+  }
+
+  /** Whether the axis covers more than a year, so "Jan 5" would be ambiguous. */
+  const spansYears = computed(() => {
+    const entries = data.value
+    if (entries.length < 2) return false
+    return daysBetweenISO(entries[0].date, entries[entries.length - 1].date) > 366
+  })
+
+  /** X-axis tick label: the day, or month and year once the axis passes a year. */
+  function formatAxisDate(iso: string): string {
+    return spansYears.value ? formatAxisMonth(iso) : formatShortDate(iso + 'T12:00:00')
   }
 
   /**
@@ -238,6 +251,7 @@ export function useSVGTimeSeries(
     shouldShowLabel,
     valueToY,
     formatDate,
+    formatAxisDate,
     readoutBox,
   }
 }

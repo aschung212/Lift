@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { todayISO, localDateKey, toLocalDateKey, setDayKey, formatShortDate, daysBetweenISO, isEndOfDayStamp } from '../dates'
+import { todayISO, localDateKey, toLocalDateKey, setDayKey, formatShortDate,
+  formatHistoryDate,
+  formatAxisMonth, daysBetweenISO, isEndOfDayStamp } from '../dates'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -172,6 +174,34 @@ describe('formatShortDate', () => {
     expect(out).toContain('5')
     // Default test locale is en-US; month renders as its short name.
     expect(out.toLowerCase()).toContain('jan')
+  })
+})
+
+describe('history and axis labels', () => {
+  it('names the year only when it is not the current one', () => {
+    expect(formatHistoryDate('2026-01-05', '2026-06-10')).toBe('Jan 5')
+    expect(formatHistoryDate('2025-01-05', '2026-06-10')).toBe('Jan 5, 2025')
+  })
+
+  it('labels a multi-year axis with month and year', () => {
+    expect(formatAxisMonth('2025-01-05')).toBe('Jan ’25')
+  })
+
+  it('follows a time zone change made after the formatters were built', () => {
+    // 02:00Z is the evening of the 4th in Los Angeles and the 5th in Tokyo. A
+    // cached formatter without an explicit zone keeps the one it was built in.
+    withTZ('America/Los_Angeles', () => {
+      expect(formatShortDate('2026-01-05T02:00:00Z')).toBe('Jan 4')
+      expect(formatHistoryDate('2026-01-05', '2026-06-10')).toBe('Jan 5')
+    })
+    withTZ('Asia/Tokyo', () => {
+      expect(formatShortDate('2026-01-05T02:00:00Z')).toBe('Jan 5')
+      expect(formatHistoryDate('2026-01-05', '2026-06-10')).toBe('Jan 5')
+    })
+  })
+
+  it('keeps answering "Invalid Date" for an unreadable stamp instead of throwing', () => {
+    expect(formatShortDate('not a date')).toBe('Invalid Date')
   })
 })
 

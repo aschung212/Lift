@@ -157,3 +157,40 @@ describe('WorkoutTimeline warmup switch (#1275)', () => {
     expect(wrapper.find('.wtWarmupToggle').exists()).toBe(true)
   })
 })
+
+describe('WorkoutTimeline history', () => {
+  it('names the year on a day from an earlier one', () => {
+    const year = new Date().getFullYear()
+    const wrapper = mountTimeline([{
+      id: 'ex-1',
+      name: 'Bench Press',
+      tags: [],
+      sets: [
+        makeSet({ id: 'old', date: `${year - 1}-01-05T23:59:00.000Z` }),
+        makeSet({ id: 'new', date: `${year}-01-05T23:59:00.000Z` }),
+      ],
+    }])
+    expect(wrapper.findAll('.wtTimelineDateHeader').map(h => h.text())).toEqual(['Jan 5', `Jan 5, ${year - 1}`])
+  })
+
+  it('marks the best reps at a repeated weight, and only there', () => {
+    const wrapper = mountTimeline([{
+      id: 'ex-1',
+      name: 'Bench Press',
+      tags: [],
+      sets: [
+        makeSet({ id: 'pr', weight: 200, reps: 5, estimated1RM: 233 }),
+        makeSet({ id: 'a', weight: 150, reps: 8, estimated1RM: 190 }),
+        makeSet({ id: 'b', weight: 150, reps: 10, estimated1RM: 200 }),
+        // The only set at this weight: nothing to beat, so no rep PR.
+        makeSet({ id: 'c', weight: 100, reps: 12, estimated1RM: 140 }),
+      ],
+    }])
+    const badged = wrapper.findAll('.wtTimelineRowMain')
+      .map(r => r.attributes('aria-label') ?? '')
+      .filter(l => /record|rep/i.test(l.replace(/^.*?× \d+/, '')))
+    expect(badged).toHaveLength(2)
+    expect(badged.some(l => l.includes('200 lbs × 5'))).toBe(true)
+    expect(badged.some(l => l.includes('150 lbs × 10'))).toBe(true)
+  })
+})

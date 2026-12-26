@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 
 const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), 'fixtures')
 
-// CSV import lives in Settings → Data → Import. It exercises the full
+// CSV import lives in Settings → Data & Privacy → Import. It exercises the full
 // file-upload → parse → store hydration → timeline render path that the
 // csvImport unit tests (parse-only) don't cover.
 test.beforeEach(async ({ page }) => {
@@ -28,16 +28,15 @@ test.beforeEach(async ({ page }) => {
 async function importFixture(page: Page, file: string) {
   await page.locator('.settingsGearBtn').click()
   await expect(page.locator('.settingsSheet')).toBeVisible()
+  await page.locator('[data-settings-page="data"]').click()
   await page.locator('.hiddenFileInput').setInputFiles(join(fixturesDir, file))
 }
 
 /**
- * Close the settings sheet. Escape is handled on the overlay div, so press it
- * on the sheet element (bubbles up) rather than page-level, where focus may
- * sit on document.body after interacting with the file input.
+ * Close the settings sheet from inside a page. (Escape would only go back.)
  */
 async function closeSettings(page: Page) {
-  await page.locator('.settingsSheet').press('Escape')
+  await page.locator('.settingsNavDone').click()
   await expect(page.locator('.settingsSheet')).toBeHidden()
 }
 

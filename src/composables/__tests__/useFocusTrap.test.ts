@@ -34,6 +34,53 @@ describe('useFocusTrap', () => {
     expect(document.activeElement).toBe(modal.querySelector('#btn1'))
   })
 
+  // #1302: every trap listens on document, so the outer one used to pull focus
+  // out of the inner dialog and the inner one pull it back to its FIRST control,
+  // leaving the dialog's other buttons unreachable with Tab.
+  describe('stacked traps', () => {
+    const tab = () => {
+      const e = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+      document.dispatchEvent(e)
+      return e
+    }
+
+    it('only the innermost trap handles Tab, and the outer one resumes after it', () => {
+      modal = createModal('<button id="outer1">A</button><button id="outer2">B</button>')
+      const dialog = createModal('<button id="cancel">Cancel</button><button id="confirm">Confirm</button>')
+      const outer = useFocusTrap()
+      const inner = useFocusTrap()
+      deactivateFn = outer.deactivate
+      outer.activate(modal)
+      inner.activate(dialog)
+
+      // Cancel is not the last control, so the browser moves on by itself.
+      expect(document.activeElement?.id).toBe('cancel')
+      expect(tab().defaultPrevented).toBe(false)
+      expect(document.activeElement?.id).toBe('cancel')
+
+      inner.deactivate()
+      dialog.remove()
+      modal.querySelector<HTMLElement>('#outer2')!.focus()
+      expect(tab().defaultPrevented).toBe(true)
+      expect(document.activeElement?.id).toBe('outer1')
+    })
+
+    it('a trap whose element left the DOM unreleased does not disable the one beneath', () => {
+      modal = createModal('<button id="outer1">A</button><button id="outer2">B</button>')
+      const dialog = createModal('<button>Only</button>')
+      const outer = useFocusTrap()
+      const inner = useFocusTrap()
+      deactivateFn = () => { inner.deactivate(); outer.deactivate() }
+      outer.activate(modal)
+      inner.activate(dialog)
+      dialog.remove()
+
+      modal.querySelector<HTMLElement>('#outer2')!.focus()
+      tab()
+      expect(document.activeElement?.id).toBe('outer1')
+    })
+  })
+
   it('focuses the container when no focusable elements exist', () => {
     modal = createModal('<p>No buttons here</p>')
     const { activate, deactivate } = useFocusTrap()

@@ -1,6 +1,5 @@
 /**
- * #1293 — `weeklyGoal` and `trainingReport` bucket a stored `set.date` /
- * `entry.date` through `setDayKey` (#746), not a raw `toLocalDateKey` or a
+ * #1293 — `weeklyGoal` buckets a stored `set.date` through `setDayKey` (#746), not a raw `toLocalDateKey` or a
  * raw `slice(0, 10)`.
  *
  * The app writes dates in TWO conventions and CLAUDE.md names `setDayKey` as
@@ -17,13 +16,11 @@
  *
  * These tests force a non-UTC process timezone because CI runs UTC, where both
  * derivations agree — which is exactly why `weeklyGoal.test.ts` (whose fixtures
- * are all local-naive stamps) and `trainingReport.test.ts` never caught this.
+ * are all local-naive stamps) never caught this.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { computeWeeklyGoal } from '../weeklyGoal'
-import { buildTrainingReport, type ReportInput } from '../trainingReport'
 import type { Exercise } from '../../stores/workout'
-import type { BodyweightEntry } from '../../stores/bodyweight'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -64,10 +61,6 @@ function makeExercise(
   }
 }
 
-function makeBW(date: string, weight: number): BodyweightEntry {
-  return { id: `bw-${date}`, date, weight }
-}
-
 // ── computeWeeklyGoal ────────────────────────────────────────────
 
 describe('computeWeeklyGoal day bucketing (#1293)', () => {
@@ -91,11 +84,13 @@ describe('computeWeeklyGoal day bucketing (#1293)', () => {
   it('does not raise a false "streak at risk" alarm on a week that is on track', () => {
     withTZ('Asia/Tokyo', () => {
       const ex = makeExercise([
+        { date: endOfDay('2026-04-24') },
         { date: endOfDay('2026-04-25') },
-        { date: endOfDay('2026-04-26') },
       ])
-      // target 3, trained 2, 1 day left (Sunday) → needed 1 is coverable.
-      const result = computeWeeklyGoal([ex], 3, new Date(sundayEvening))
+      // Saturday evening, target 3, trained Fri + Sat: Sunday covers the one
+      // still needed. A raw derivation drops Saturday's sets as "tomorrow" and
+      // counts Friday's as today's, so it needs two days and finds one.
+      const result = computeWeeklyGoal([ex], 3, new Date('2026-04-25T20:00:00'))
       expect(result.atRisk).toBe(false)
     })
   })
@@ -132,126 +127,6 @@ describe('computeWeeklyGoal day bucketing (#1293)', () => {
       ])
       const result = computeWeeklyGoal([ex], 3, new Date(sundayEvening))
       expect(result.trained).toBe(1)
-    })
-  })
-})
-
-// ── buildTrainingReport ──────────────────────────────────────────
-
-const monthInput: ReportInput = {
-  exercises: [],
-  bodyweight: [],
-  period: 'month',
-  referenceDate: '2026-04-20',
-}
-
-describe('buildTrainingReport day bucketing (#1293)', () => {
-  it('keeps a set logged on the last day of the period east of UTC', () => {
-    withTZ('Asia/Tokyo', () => {
-      const ex = makeExercise([
-        { date: endOfDay('2026-04-15') },
-        { date: endOfDay('2026-04-30') }, // last day of April
-      ])
-      const report = buildTrainingReport({ ...monthInput, exercises: [ex] })
-
-      // A raw toLocalDateKey keys Apr 30 to May 1, outside `start..end`.
-      expect(report.totalSets).toBe(2)
-      expect(report.totalWorkoutDays).toBe(2)
-      expect(report.totalVolume).toBe(2250)
-    })
-  })
-
-  it('attributes each set to the right day in the e1RM timeline east of UTC', () => {
-    withTZ('Asia/Tokyo', () => {
-      const ex = makeExercise([
-        { date: endOfDay('2026-04-10'), e1RM: 300 },
-        { date: endOfDay('2026-04-17'), e1RM: 320 },
-      ])
-      const report = buildTrainingReport({ ...monthInput, exercises: [ex] })
-      expect(report.exerciseProgressions[0].timeline.map(t => t.date)).toEqual([
-        '2026-04-10',
-        '2026-04-17',
-      ])
-    })
-  })
-
-  it('counts a set from the day BEFORE the period as prior history, not a PR', () => {
-    withTZ('Asia/Tokyo', () => {
-      const ex = makeExercise([
-        { date: endOfDay('2026-03-31'), e1RM: 400 }, // last day of March
-        { date: endOfDay('2026-04-10'), e1RM: 300 },
-      ])
-      const report = buildTrainingReport({ ...monthInput, exercises: [ex] })
-
-      // Raw bucketing keys Mar 31 to Apr 1: it leaks into the period AND
-      // vanishes from `priorSets`, so a 300 e1RM reads as an all-time PR.
-      expect(report.totalSets).toBe(1)
-      expect(report.prCount).toBe(0)
-    })
-  })
-
-  it('buckets a Sunday set into its own week, not the next one', () => {
-    withTZ('Asia/Tokyo', () => {
-      const ex = makeExercise([{ date: endOfDay('2026-04-26') }]) // Sunday
-      const report = buildTrainingReport({ ...monthInput, exercises: [ex] })
-
-      const byWeek = new Map(report.weeklyConsistency.map(w => [w.weekStart, w]))
-      expect(byWeek.get('2026-04-20')?.sets).toBe(1)
-      expect(byWeek.get('2026-04-27')?.sets).toBe(0)
-    })
-  })
-
-  it('keeps a real-time evening instant inside the period west of UTC', () => {
-    withTZ('America/Los_Angeles', () => {
-      // 2026-04-30 19:00 PDT — a blanket slice(0, 10) reads 2026-05-01.
-      const ex = makeExercise([{ date: '2026-05-01T02:00:00.000Z' }])
-      const report = buildTrainingReport({ ...monthInput, exercises: [ex] })
-      expect(report.totalSets).toBe(1)
-      expect(report.totalWorkoutDays).toBe(1)
-    })
-  })
-
-  it('buckets bodyweight entries by the same rule as sets', () => {
-    withTZ('America/Los_Angeles', () => {
-      const report = buildTrainingReport({
-        ...monthInput,
-        bodyweight: [
-          makeBW(endOfDay('2026-04-02'), 180), // UI-logged
-          makeBW('2026-05-01T02:00:00.000Z', 176), // real-time Apr 30 evening
-        ],
-      })
-      expect(report.bodyweight.timeline.map(t => t.date)).toEqual([
-        '2026-04-02',
-        '2026-04-30',
-      ])
-      expect(report.bodyweight.delta).toBe(-4)
-    })
-  })
-
-  it('keeps an endOfDayISO bodyweight entry on its prefix day east of UTC', () => {
-    withTZ('Asia/Tokyo', () => {
-      const report = buildTrainingReport({
-        ...monthInput,
-        bodyweight: [makeBW(endOfDay('2026-04-30'), 176)],
-      })
-      expect(report.bodyweight.timeline.map(t => t.date)).toEqual(['2026-04-30'])
-    })
-  })
-
-  it('defaults referenceDate to the LOCAL day, not the UTC day', () => {
-    withTZ('America/Los_Angeles', () => {
-      vi.useFakeTimers()
-      // 2026-08-31 19:00 PDT — `toISOString().slice(0, 10)` reads 2026-09-01
-      // and reports an empty September to a user still training in August.
-      vi.setSystemTime(new Date('2026-09-01T02:00:00.000Z'))
-      const report = buildTrainingReport({
-        exercises: [],
-        bodyweight: [],
-        period: 'month',
-      })
-      expect(report.periodLabel).toBe('August 2026')
-      expect(report.startDate).toBe('2026-08-01')
-      expect(report.endDate).toBe('2026-08-31')
     })
   })
 })

@@ -9,8 +9,8 @@
  *      Dev" button that calls devSignIn(), which fabricates a
  *      `{ id: 'local-dev' }` session and skips the entire auth gate. It lives
  *      in src/views/DevSignInButton.vue.
- *   2. The Settings dev tools (#1425): Seed XP, Reset Onboarding, Run
- *      Migration, Clear All Data. They live in src/views/DevToolsGroup.vue.
+ *   2. The Settings dev tools (#1425): Reset Onboarding, Clear All
+ *      Data. They live in src/views/DevToolsGroup.vue.
  *      Until #1425 they were an inline group behind a localhost/LAN hostname
  *      test, and the bundled Capacitor app — served from capacitor://localhost
  *      — rendered them on every native install, App Store build included.
@@ -122,8 +122,8 @@ const SURFACES = [
       'AuthScreen.vue was removed. See LIFT-1123.',
   },
   {
-    name: 'Settings dev tools (Seed XP / Clear All Data)',
-    markers: ['devToolsGrid', 'Seed 80k XP'],
+    name: 'Settings dev tools (Reset Onboarding / Clear All Data)',
+    markers: ['devToolsGrid', 'Reset Onboarding'],
     hint:
       'The Dev Tools settings group must never ship to production — on the ' +
       'native build it renders for every user. This usually means VITE_E2E was ' +

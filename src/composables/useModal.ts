@@ -27,6 +27,17 @@ function applyScrollLock() {
   document.documentElement.classList.toggle('modal-open', scrollLockCount > 0)
 }
 
+/**
+ * First match that is not on its way out. A closing modal stays in the DOM for
+ * its exit animation, so when one modal hands over to another sharing the same
+ * selector (exercise picker → log sheet, both `.repMaxModal`) a bare
+ * querySelector can trap focus in the one that is leaving.
+ */
+function findOpenModal(selector: string): HTMLElement | null {
+  return Array.from(document.querySelectorAll<HTMLElement>(selector))
+    .find(el => !el.closest('.overlay-leave-active')) ?? null
+}
+
 export interface UseModalOptions {
   /**
    * CSS selector to find the modal element for focus trapping.
@@ -140,9 +151,7 @@ export function useModal(options: UseModalOptions = {}) {
     if (open) {
       attachEscape()
       await nextTick()
-      const el = options.selector
-        ? document.querySelector<HTMLElement>(options.selector)
-        : trapRef.value
+      const el = options.selector ? findOpenModal(options.selector) : trapRef.value
       if (el) focusTrap.activate(el, { focusContainer: options.focusContainer })
       options.onOpen?.()
     } else {

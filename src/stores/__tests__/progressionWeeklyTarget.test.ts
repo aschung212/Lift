@@ -15,11 +15,10 @@
  * permanent in both directions:
  *
  *  - HIGH freezes the streak forever — no amount of training meets a 99-day
- *    goal, so the duration multiplier never tiers up and the goal pill reads
+ *    goal, and the goal pill reads
  *    "0 of 99 days" with nothing saying it is unreachable.
  *  - ZERO or negative fakes it — every week counts, untrained ones included, so
- *    a dormant account accrues streak weeks and inflates XP on the first set
- *    logged after a layoff.
+ *    a dormant account accrues streak weeks it never trained.
  *
  * And it propagates: `_syncToSupabase` pushes `weekly_target` back verbatim, so
  * a value corrupted on one device reaches every other device on its next fetch
@@ -61,25 +60,16 @@ vi.mock('../../lib/supabase', () => ({
 }))
 
 import { useProgressionStore } from '../progression'
-import { MIN_WEEKLY_TARGET, MAX_WEEKLY_TARGET, DEFAULT_WEEKLY_TARGET } from '../../lib/xp'
+import { MIN_WEEKLY_TARGET, MAX_WEEKLY_TARGET, DEFAULT_WEEKLY_TARGET } from '../../lib/weeklyTarget'
 
 /** A `user_progression` row as PostgREST returns it. */
 function remoteRow(over: Record<string, unknown> = {}) {
   return {
     user_id: 'u1',
-    total_xp: 0,
     streak_weeks: 0,
     weekly_target: 3,
     pending_target_change: null,
-    show_progression: true,
-    progression_enabled: true,
-    unlocked_themes: ['pearl'],
-    starter_theme: 'fire',
-    starter_confirmed: true,
-    epoch: 1,
     streak_history: [],
-    xp_per_set: {},
-    bodyweight_xp_dates: [],
     ...over,
   }
 }
@@ -108,7 +98,7 @@ describe('weekly target range (LIFT-1505)', () => {
 
   describe('localStorage hydration', () => {
     it('clamps a high target so the streak can still advance', () => {
-      const store = storeFromBlob({ weeklyTarget: 99, progressionEnabled: true })
+      const store = storeFromBlob({ weeklyTarget: 99 })
       expect(store.weeklyTarget).toBe(MAX_WEEKLY_TARGET)
 
       // The whole point: a week that met the real goal now counts. Unclamped,
@@ -118,11 +108,11 @@ describe('weekly target range (LIFT-1505)', () => {
     })
 
     it('clamps a zero target so an untrained week still breaks the streak', () => {
-      const store = storeFromBlob({ weeklyTarget: 0, streakWeeks: 4, progressionEnabled: true })
+      const store = storeFromBlob({ weeklyTarget: 0, streakWeeks: 4 })
       expect(store.weeklyTarget).toBe(MIN_WEEKLY_TARGET)
 
       // Unclamped, `0 >= 0` was true and a dormant week extended the streak to
-      // 5, inflating the duration multiplier on the next set logged.
+      // 5.
       store.evaluateWeek(0, '2026-08-17')
       expect(store.streakWeeks).toBe(0)
     })
@@ -137,7 +127,6 @@ describe('weekly target range (LIFT-1505)', () => {
       const store = storeFromBlob({
         weeklyTarget: 3,
         pendingTargetChange: 99,
-        progressionEnabled: true,
       })
       expect(store.pendingTargetChange).toBe(MAX_WEEKLY_TARGET)
 
@@ -157,7 +146,6 @@ describe('weekly target range (LIFT-1505)', () => {
         weeklyTarget: 5,
         streakWeeks: 6,
         pendingTargetChange: 'three',
-        progressionEnabled: true,
       })
       expect(store.pendingTargetChange).toBeNull()
 
@@ -266,11 +254,11 @@ describe('weekly target range (LIFT-1505)', () => {
       expect(store.pendingTargetChange).toBe(DEFAULT_WEEKLY_TARGET)
     })
 
-    it('setStarterTheme clamps the goal it is handed', () => {
-      // The onboarding / re-pick flow is the one writer that sets the target
+    it('setInitialWeeklyTarget clamps the goal it is handed', () => {
+      // Onboarding is the one writer that sets the target
       // outright instead of staging it.
       const store = useProgressionStore()
-      store.setStarterTheme('fire', 99)
+      store.setInitialWeeklyTarget(99)
       expect(store.weeklyTarget).toBe(MAX_WEEKLY_TARGET)
     })
   })

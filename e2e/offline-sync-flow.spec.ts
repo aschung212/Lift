@@ -62,6 +62,7 @@ async function expectSetCount(page: Page, name: string, count: number): Promise<
 async function signOutViaSettings(page: Page): Promise<void> {
   await page.locator('.settingsGearBtn').click()
   await expect(page.locator('.settingsSheet')).toBeVisible()
+  await page.locator('[data-settings-page="account"]').click()
   await page.locator('.settingsSignOut').click()
   // Sign-out routes through the shared confirm dialog (alertdialog).
   await page.locator('.confirmBtnConfirm').click()

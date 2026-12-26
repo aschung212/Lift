@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import {
-  COACH_MODE,
   RECOMMENDED_COACH_PROMPT,
   buildCoachExportText,
   coachExportFilename,
@@ -83,11 +82,5 @@ describe('coachExport — coachExportFilename', () => {
 
   it('falls back safely when handed a non-date-key string', () => {
     expect(coachExportFilename('not-a-date')).toBe('logbook-ai-review-review.md')
-  })
-})
-
-describe('coachExport — mode switch', () => {
-  it('defaults to the client-side bring-your-own transport', () => {
-    expect(COACH_MODE).toBe('byo')
   })
 })

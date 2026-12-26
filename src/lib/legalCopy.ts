@@ -39,7 +39,7 @@ export interface LegalDocument {
 }
 
 /** ISO date of the latest change to either document. Bump when the words change. */
-export const LEGAL_UPDATED = '2026-12-25'
+export const LEGAL_UPDATED = '2026-12-26'
 
 export const LEGAL_CONTACT_EMAIL = 'aschung212@gmail.com'
 
@@ -67,10 +67,10 @@ export const PRIVACY_POLICY: LegalSection[] = [
     ],
   },
   {
-    heading: 'AI coach (optional)',
+    heading: 'AI Review (optional)',
     paragraphs: [
-      'The AI coach is off by default, and nothing is sent unless you use it. When you ask for a review, Logbook sends the training summary it shows you, which is your sets, reps, weights and personal records, derived volume and consistency figures, and your bodyweight unless you opt out, to Anthropic, the AI provider, through Logbook\'s own server to generate the review.',
-      'Your name, email address and account identifiers are never included. The profile fields you may fill in, such as age and injuries, are included only when you copy or download a review yourself. Logbook records that you consented and logs each request for rate limiting. You can turn the coach off at any time.',
+      'AI Review writes a summary of your training that you can paste into an AI chat of your choice. Logbook does not send it anywhere: it leaves the app only when you copy or download it. It holds your sets, reps, weights, personal records and training figures, your bodyweight unless you turn that off, and anything you add to the optional profile, such as injuries. It never includes your name, email address or account identifiers.',
+      'If you paste it into another service, that service\'s own privacy policy applies.',
     ],
   },
   {
@@ -86,7 +86,6 @@ export const PRIVACY_POLICY: LegalSection[] = [
       { term: 'Supabase', text: 'sign-in and cloud sync of your data' },
       { term: 'Vercel', text: 'hosting, and anonymous analytics on the web app' },
       { term: 'Sentry', text: 'crash reporting, with personal data removed' },
-      { term: 'Anthropic', text: 'generating AI coach reviews, only when you use the coach' },
       { term: 'Apple Health', text: 'on your device, only if you turn on Sync bodyweight' },
       { term: 'Google', text: 'only if you choose to sign in with Google' },
     ],
@@ -94,8 +93,8 @@ export const PRIVACY_POLICY: LegalSection[] = [
   {
     heading: 'Your data, your choice',
     paragraphs: [
-      'Export everything as CSV or JSON at any time from Settings, under Data.',
-      'Delete your account and every synced record from Settings, under Danger Zone, with Delete Account. This removes your data from Logbook\'s database and your sign-in immediately; there is nothing to request and no waiting period. Without an account, Delete All Data in the same place erases the device copy.',
+      'Export everything as CSV or JSON at any time from Settings, under Data & Privacy.',
+      'Delete your account and every synced record from Settings, under Account, with Delete Account. This removes your data from Logbook\'s database and your sign-in immediately; there is nothing to request and no waiting period. Without an account, Delete All Data in the same place erases the device copy.',
     ],
   },
   {
@@ -140,7 +139,7 @@ export const TERMS_OF_SERVICE: LegalSection[] = [
   {
     heading: 'Health disclaimer',
     paragraphs: [
-      'Logbook, including its AI coach, is a tracking tool, not medical advice. Consult a medical professional before starting or changing an exercise program, and stop if something hurts.',
+      'Logbook, including AI Review, is a tracking tool, not medical advice. Consult a medical professional before starting or changing an exercise program, and stop if something hurts.',
     ],
   },
   {
@@ -161,7 +160,7 @@ export const TERMS_OF_SERVICE: LegalSection[] = [
 
 /**
  * The App Store Support URL (App Review 1.5: an easy way to contact a person).
- * Static page only; in the app, Settings → Contact Support opens the same address.
+ * Static page only; in the app, Settings → Share & Support → Contact Support opens the same address.
  */
 export const SUPPORT_PAGE: { title: string; path: string; sections: LegalSection[] } = {
   title: 'Support',
@@ -179,8 +178,8 @@ export const SUPPORT_PAGE: { title: string; path: string; sections: LegalSection
         { term: 'I forgot my password', text: 'enter your email on the sign-in screen and tap Forgot password. Type the code from the email together with a new password.' },
         { term: 'I signed up with Google and use the iOS app', text: 'the iOS app signs in with email and password. Enter your Google email, tap Forgot password, and set a password. Your account and history stay the same.' },
         { term: 'My other device is missing workouts', text: 'sign in to the same account on both devices and open Logbook while online. The sync icon at the top shows anything still waiting.' },
-        { term: 'I want a copy of my data', text: 'export it as CSV or JSON from Settings, under Data.' },
-        { term: 'I want to delete my account', text: 'use Delete Account in Settings, under Danger Zone. It removes your account and every synced record immediately.' },
+        { term: 'I want a copy of my data', text: 'export it as CSV or JSON from Settings, under Data & Privacy.' },
+        { term: 'I want to delete my account', text: 'use Delete Account in Settings, under Account. It removes your account and every synced record immediately.' },
       ],
     },
   ],

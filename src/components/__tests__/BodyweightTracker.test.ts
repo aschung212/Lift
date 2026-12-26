@@ -8,6 +8,8 @@ const localStorageMock = getLocalStorageMock()
 vi.mock('../../composables/useAnalytics', () => mockAnalytics())
 vi.mock('../../composables/useTheme', () => mockTheme())
 vi.mock('../../composables/useWeightUnit', () => mockWeightUnit())
+const { mockConfirmSave } = vi.hoisted(() => ({ mockConfirmSave: vi.fn() }))
+vi.mock('../../composables/useSaveFeedback', () => ({ useSaveFeedback: () => ({ confirmSave: mockConfirmSave }) }))
 vi.mock('../../stores/progression', () => ({
   useProgressionStore: () => ({
     progressionEnabled: false,
@@ -365,6 +367,15 @@ describe('BodyweightTracker', () => {
 
       expect(wrapper.find('.repMaxBtnCalc').text()).toBe('Save')
       expect(wrapper.find('.repMaxBtnClose').text()).toBe('Cancel')
+    })
+
+    it('confirms a saved weigh-in once', async () => {
+      const wrapper = mountTracker()
+      await wrapper.find('.wtLogBtn').trigger('click')
+      await wrapper.find('.repMaxModal input[type="number"]').setValue('180')
+      mockConfirmSave.mockClear()
+      await wrapper.find('.repMaxBtnCalc').trigger('click')
+      expect(mockConfirmSave).toHaveBeenCalledTimes(1)
     })
 
     it('disables save when weight is empty', async () => {
@@ -892,6 +903,31 @@ describe('BodyweightTracker', () => {
       const sentiment = changeStat.find('.bwSentiment')
       // Within range → neutral → no sentiment shown
       expect(sentiment.exists()).toBe(false)
+    })
+  })
+
+  describe('long histories', () => {
+    it('mounts a page of weigh-ins at a time', async () => {
+      entries = Array.from({ length: 120 }, (_, i) => makeEntry(`e-${i}`, 180 - i * 0.5, daysAgo(i)))
+      const wrapper = mountTracker()
+      expect(wrapper.findAll('.bwEntryList .wtSetRow')).toHaveLength(50)
+      // The 50th row's change is measured against the 51st, which is not mounted.
+      expect(wrapper.findAll('.bwEntryList .wtSetRow')[49].find('.bwDelta').text()).toContain('+')
+
+      const more = wrapper.find('.wtTimelineShowMore')
+      expect(more.text()).toBe('Show more (70 remaining)')
+      await more.trigger('click')
+      expect(wrapper.findAll('.bwEntryList .wtSetRow')).toHaveLength(100)
+      await wrapper.find('.wtTimelineShowMore').trigger('click')
+      expect(wrapper.findAll('.bwEntryList .wtSetRow')).toHaveLength(120)
+      expect(wrapper.find('.wtTimelineShowMore').exists()).toBe(false)
+      expect(wrapper.findAll('.bwEntryList .wtSetRow')[119].find('.bwDelta').exists()).toBe(false)
+    })
+
+    it('names the year on a weigh-in from an earlier one', () => {
+      const year = new Date().getFullYear() - 1
+      entries = [makeEntry('old', 180, `${year}-01-05`)]
+      expect(mountTracker().find('.wtSetDate').text()).toBe(`Jan 5, ${year}`)
     })
   })
 })

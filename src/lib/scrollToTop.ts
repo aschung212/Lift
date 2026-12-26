@@ -12,7 +12,7 @@ export function scrollToTop(el: HTMLElement): void {
  */
 export function frontmostScroller(): HTMLElement | null {
   const inSheet = Array.from(document.querySelectorAll<HTMLElement>(
-    '.settingsScrollBody, .wtDetailBody, .repMaxModal, .themeStatsSheet, .legalBody',
+    '.settingsScrollBody, .wtDetailBody, .repMaxModal, .legalBody',
   )).filter(el => el.scrollHeight > el.clientHeight)
   if (inSheet.length > 0) return inSheet[inSheet.length - 1]
   if (document.documentElement.classList.contains('modal-open')) return null

@@ -175,6 +175,22 @@ describe('useModal', () => {
     trigger.remove()
   })
 
+  // The exercise picker and the log sheet share a selector, and picking an
+  // exercise closes one as the other opens: for the length of the exit
+  // animation both are in the DOM, the leaving one first.
+  it('traps focus in the opening modal, not one still animating out', async () => {
+    const leaving = createModal('swap-title')
+    leaving.classList.add('overlay-leave-active')
+    modalEl = createModal('swap-title')
+    const { open, close } = useModal({ selector: '[aria-labelledby="swap-title"]' })
+    open()
+    await nextTick()
+    await nextTick()
+    expect(modalEl.contains(document.activeElement)).toBe(true)
+    close()
+    leaving.remove()
+  })
+
   it('does not activate trap when no element matches selector', async () => {
     const onOpen = vi.fn()
     const { open, close } = useModal({

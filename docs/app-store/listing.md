@@ -26,7 +26,7 @@ identity, not branding, and cannot change once the record exists.
 | Subtitle (30) | `Log sets, track PRs, no paywall` |
 | Category | Health & Fitness (primary), Sports (secondary) |
 | Price | Free, no in-app purchases |
-| Age rating | **9+**. Answer Yes to "Health or Wellness Topics", which Apple defines to include exercise recommendations and which sets 9+ ([definitions](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/)). Medical or Treatment Information is "None": the coach is training feedback, not medical advice, and the terms say so. Everything else is None/No |
+| Age rating | **9+**. Answer Yes to "Health or Wellness Topics", which Apple defines to include exercise recommendations and which sets 9+ ([definitions](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/)). Medical or Treatment Information is "None": AI Review only writes a prompt for the user's own AI chat, not medical advice, and the terms say so. Everything else is None/No |
 | Regulated medical device | **No**. Health & Fitness apps must [declare this](https://developer.apple.com/help/app-store-connect/manage-app-information/declare-regulated-medical-device-status/) for the US, UK and EEA |
 | EU trader status | Asked on a first submission, wherever the app is sold; TestFlight alone doesn't make anyone a trader. Aaron has to judge it: Apple says a hobbyist with no intention of commercializing may not be one, and lists revenue as a factor. A trader's address, phone and email are published on the store page ([Apple's guide](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/)) |
 | Privacy Policy URL | `https://spa-rho-sandy.vercel.app/legal/privacy.html` |
@@ -63,7 +63,7 @@ PLAN
 KEEP
 • Local-first: everything works offline; sign in to sync across devices
 • Export CSV or JSON any time; delete your account and data in-app
-• Ten themes unlocked by training, light and dark
+• Ten themes, light and dark
 
 PRIVACY
 Logbook stores what you enter and nothing else. No ads, no tracking, no selling data. Apple
@@ -91,8 +91,8 @@ theme (dark):
 3. An exercise detail with the progress chart and PR history
 4. Calendar / week view
 5. Weight tab with the chart and goal line
-6. Settings → Apple Health switch on (shows the native integration)
-7. A theme that is not the default, to show the unlock system
+6. Settings → Data & Privacy → Apple Health switch on (shows the native integration)
+7. A theme that is not the default
 
 iPad screenshots are not needed: the target is iPhone-only.
 
@@ -106,9 +106,9 @@ iPad screenshots are not needed: the target is iPhone-only.
 ```
 Logbook is a workout tracker. No account is required (tap "Continue without an account");
 a demo account is provided above for the synced experience. Apple Health is used only to
-WRITE bodyweight entries the user logs, opt-in from Settings → Apple Health; the app reads
+WRITE bodyweight entries the user logs, opt-in from Settings → Data & Privacy → Apple Health; the app reads
 back only the samples it wrote. There is no third-party sign-in on this build; Sign in
 with Apple will ship together with Google sign-in in a later version. Account deletion is
-in Settings → Danger Zone → Delete Account. The AI coach sends nothing to an AI provider
-in this version: it builds a text summary that the user can copy or save themselves.
+in Settings → Account → Delete Account. AI Review sends nothing to an AI
+provider: it builds a text summary that the user can copy or save themselves.
 ```

@@ -268,7 +268,7 @@ test.describe('Calendar View', () => {
     await expect(todayCell.locator('.calDot')).toHaveCount(2)
   })
 
-  test('week view renders 7 day rows and a "+" log button per day', async ({ page }) => {
+  test('week view renders 7 day rows and a "+" log button up to today', async ({ page }) => {
     await page.locator('.calToggleBtn', { hasText: 'Week' }).click()
 
     const rows = page.locator('.calWeekRow')
@@ -280,10 +280,10 @@ test.describe('Calendar View', () => {
     await expect(todayRow.locator('.calExRowName', { hasText: 'Bench Press' })).toBeVisible()
     await expect(todayRow.locator('.calExRowName', { hasText: 'Back Squat' })).toBeVisible()
 
-    // Every day exposes a per-day "+" button (44pt iOS minimum target).
-    // We assert presence by aria-label rather than counting the visual "+".
-    const logBtns = page.locator('.calWeekDayLogBtn')
-    await expect(logBtns).toHaveCount(7)
+    // Every day up to today exposes a "+" button; a day that hasn't happened
+    // has nothing to log (#1382).
+    const todayIndex = await rows.evaluateAll(els => els.findIndex(e => e.classList.contains('calWeekRowToday')))
+    await expect(page.locator('.calWeekDayLogBtn')).toHaveCount(todayIndex + 1)
   })
 
   test('rest days show "Rest" placeholder in week view', async ({ page }) => {

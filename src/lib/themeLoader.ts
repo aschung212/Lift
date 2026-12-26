@@ -100,24 +100,6 @@ function revertToEternal(): void {
   if (link) link.remove()
 }
 
-/**
- * Preload a theme CSS file without applying it.
- * Used during theme picker hover/preview for instant switch.
- */
-export function preloadThemeCSS(themeId: string): void {
-  const url = themeUrls[themeId]
-  if (!url) return
-
-  // Check if already preloaded
-  if (document.querySelector(`link[rel="preload"][href="${url}"]`)) return
-
-  const link = document.createElement('link')
-  link.rel = 'preload'
-  link.as = 'style'
-  link.href = url
-  document.head.appendChild(link)
-}
-
 /** Get all available theme IDs that have CSS files */
 export function getAvailableThemeIds(): string[] {
   return Object.keys(themeUrls)

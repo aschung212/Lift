@@ -21,11 +21,8 @@ app only and is off on iOS: `main.ts` gates it on `!isNative`).
 
 **Tracking:** No. `NSPrivacyTracking` is `false` and there are no tracking domains.
 
-**Third-party partners that receive data:** Supabase (auth + sync), Sentry (diagnostics),
-Anthropic (AI coach input, only when the user runs a server review; identifiers are never sent).
-The current build uses the copy-it-yourself coach, so nothing reaches Anthropic from it.
-Anthropic does not add a data type above: what it receives is the Fitness/Health data
-already declared, sent for app functionality.
+**Third-party partners that receive data:** Supabase (auth + sync) and Sentry
+(diagnostics). AI Review sends nothing: it writes a text the user copies or downloads.
 
 **HealthKit note for the reviewer** (App Review asks): the app requests write access for
 Weight only, reads back only samples it authored (`HKSource` = this app) to avoid

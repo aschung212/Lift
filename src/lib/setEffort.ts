@@ -20,7 +20,7 @@
  * What this module deliberately does NOT do: it never touches `estimated1RM`.
  * Awarding a fraction of a rep for a failed attempt would inflate e1RM and
  * mint phantom PRs off a self-reported flag — the PR burst, plateau detection,
- * the intensity-table anchor and XP all read that number. The attempt is a
+ * and the intensity-table anchor all read that number. The attempt is a
  * TIEBREAK and a coaching signal, not extra load.
  */
 

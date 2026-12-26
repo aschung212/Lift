@@ -1,7 +1,7 @@
 /**
  * PR baseline — the anchor date against which PRs are evaluated.
  *
- * `prBaselineDate` is the EFFECTIVE baseline day key and the only value PR/XP
+ * `prBaselineDate` is the EFFECTIVE baseline day key and the only value PR
  * consumers should read. It is resolved from two stored preferences (#1272):
  *
  *  - `prBaselineAnchor` — the manual date the user picks in Settings, or that
@@ -15,16 +15,12 @@
  * get both modes for free; only Settings needs `prBaselineAnchor`.
  *
  * Semantics of the resolved value:
- * - `null` (default) → preserve legacy behavior: display PRs use all-time max,
- *   XP system uses the rolling XP_CONFIG.best1RMWindowMonths window.
+ * - `null` (default) → PRs use the all-time best.
  * - ISO date (YYYY-MM-DD) → PRs are evaluated only against sets on or after
- *   that date. Applies to both display badges and future XP evaluation.
+ *   that date.
  *
- * Ledger invariant: historical `isPR`/`isRepPR` flags stored in the
- * progression store are NEVER rewritten when the baseline changes. XP already
- * awarded stays awarded. The baseline only affects:
- *   1. Future set evaluations (XP + zone detection at log time).
- *   2. Display badges computed on-the-fly (timeline, calendar, graph).
+ * Every PR is computed from the sets on the fly, so changing the baseline
+ * rewrites nothing that was logged.
  *
  * Storage: all three fields live in the preferences store, which syncs to
  * Supabase via the user_preferences JSONB column. This ensures the baseline
@@ -33,7 +29,7 @@
 
 import { computed, type ComputedRef } from 'vue'
 import { usePreferencesStore } from '../stores/preferences'
-import { todayISO } from '../lib/dates'
+import { useToday } from '../lib/today'
 import {
   resolveStrengthBaseline,
   type StrengthBaselineMode,
@@ -41,8 +37,8 @@ import {
 
 export interface UsePRBaselineReturn {
   /**
-   * The effective baseline day key — mode-resolved. Every PR/XP consumer
-   * (`getExercisePR`, `scoreSet`, the intensity anchor, PR badges) reads this.
+   * The effective baseline day key — mode-resolved. Every PR consumer
+   * (`getExercisePR`, the intensity anchor, PR badges) reads this.
    */
   prBaselineDate: ComputedRef<string | null>
   /** The raw stored anchor date, for the Settings date input only. */
@@ -58,21 +54,19 @@ export interface UsePRBaselineReturn {
 
 export function usePRBaseline(): UsePRBaselineReturn {
   const prefs = usePreferencesStore()
+  const today = useToday()
 
   const prBaselineAnchor = computed(() => prefs.prBaselineDate)
   const strengthBaselineMode = computed(() => prefs.strengthBaselineMode)
   const recentBaselineWeeks = computed(() => prefs.recentBaselineWeeks)
 
-  // Recomputes when any stored input changes. `todayISO()` is read inside, so a
-  // session left open across midnight keeps yesterday's window start until the
-  // next preference change — an off-by-one-day boundary on a multi-week window,
-  // which is the same staleness every other `todayISO()` call site accepts.
+  // Recomputes when any stored input changes, and when the day rolls over.
   const prBaselineDate = computed(() =>
     resolveStrengthBaseline({
       mode: prefs.strengthBaselineMode,
       anchor: prefs.prBaselineDate,
       weeks: prefs.recentBaselineWeeks,
-      todayKey: todayISO(),
+      todayKey: today.value,
     }),
   )
 

@@ -1,22 +1,13 @@
 /**
- * AI Coach egress leak tripwire (LIFT-850).
+ * AI Review egress tripwire (LIFT-850).
  *
- * The Anthropic API key and provider origin are the entire trust boundary for
- * the AI Coach feature. They live ONLY in the server-side function under `api/`
- * (which is never bundled into the client), and the browser/native client only
- * ever talks to our own same-origin proxy (`/api/coach`).
- *
- * This test fails loudly if any of the following leak into the CLIENT surface:
- *   - the Anthropic origin (`api.anthropic.com`) or any LLM-provider origin,
- *   - the provider key name (`ANTHROPIC_API_KEY`) or the `x-api-key` header,
- * anywhere under `src/` (which compiles to `dist/`), or into the CSP
+ * AI Review builds a text on the device and the user decides where to paste it.
+ * The privacy policy says Logbook sends it nowhere, so this fails if an
+ * LLM-provider origin or key name appears anywhere under `src/`, or in the CSP
  * `connect-src` in vercel.json.
  *
- * Why scan source, not `dist/`? `src/` is the sole input to the client bundle
- * and doesn't require a build step, so this stays fast and CI-friendly while
- * proving the same invariant: a provider secret/origin can only reach the
- * shipped bundle by first appearing in `src/`. `api/coach.ts` is intentionally
- * NOT scanned — that's the server function where these values belong.
+ * It scans `src/` rather than `dist/` because that is the sole input to the
+ * bundle and needs no build step.
  */
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -55,7 +46,7 @@ const FORBIDDEN: Array<{ label: string; pattern: RegExp }> = [
   { label: 'the provider key header', pattern: /['"]x-api-key['"]/i },
 ]
 
-describe('AI Coach egress leak tripwire (LIFT-850)', () => {
+describe('AI Review egress leak tripwire (LIFT-850)', () => {
   const sourceFiles = collectSourceFiles(SRC_DIR).filter(
     (f) => !f.includes('__tests__'),
   )

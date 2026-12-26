@@ -66,8 +66,8 @@ const config: CapacitorConfig = {
     //
     // The WebView's ORIGIN is a different option: `server.iosScheme` (default
     // `capacitor`), which Logbook does not set — so the bundled app is served from
-    // `capacitor://localhost`, the origin #1425's dev-surface gate, #1430's
-    // password-reset flow and api/coach.ts's CORS allow-list all reason about.
+    // `capacitor://localhost`, the origin #1425's dev-surface gate and #1430's
+    // password-reset flow both reason about.
     // Wanting a custom URL scheme is a separate decision that also needs the
     // matching `CFBundleURLTypes` work; it is not a rename of this key.
   },

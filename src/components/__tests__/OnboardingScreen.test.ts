@@ -19,7 +19,7 @@ const mockSetExerciseInputMode = vi.fn().mockImplementation((id: string, mode: s
   if (ex) ex.inputMode = mode
 })
 
-const mockSetStarterTheme = vi.fn()
+const mockSetInitialWeeklyTarget = vi.fn()
 
 vi.mock('../../stores/workout', () => ({
   ExerciseInputMode: {},
@@ -39,7 +39,7 @@ vi.mock('../../stores/bodyweight', () => ({
 
 vi.mock('../../stores/progression', () => ({
   useProgressionStore: () => ({
-    setStarterTheme: mockSetStarterTheme,
+    setInitialWeeklyTarget: mockSetInitialWeeklyTarget,
   })
 }))
 
@@ -68,22 +68,22 @@ describe('OnboardingScreen', () => {
   const EMPTY = 1
   const EXPLORE = 2
 
-  /** The starter flow stacks its secondaries as [Skip, Back] — target by text. */
-  function starterButton(label: string) {
-    const btn = wrapper.findAll('.spfSecondary').find(b => b.text().startsWith(label))
+  /** The goal step stacks its secondaries as [Skip, Back] — target by text. */
+  function goalButton(label: string) {
+    const btn = wrapper.findAll('.obSecondary').find(b => b.text().startsWith(label))
     expect(btn, `a "${label}" button should be rendered`).toBeDefined()
     return btn!
   }
 
   /**
-   * Walk the whole flow: pick a path, then Skip out of the starter picker.
+   * Walk the whole flow: pick a path, then Skip the weekly goal.
    * Nothing is written until onboarding actually COMPLETES (#1461), so every
    * assertion about seeded data has to go through here rather than stopping at
    * the choice tap.
    */
   async function completeVia(optionIndex: number) {
     await wrapper.findAll('.obOption')[optionIndex].trigger('click')
-    await starterButton('Skip').trigger('click')
+    await goalButton('Skip').trigger('click')
   }
 
   describe('rendering', () => {
@@ -134,13 +134,12 @@ describe('OnboardingScreen', () => {
   describe('Start empty', () => {
     const chooseEmptyAndSkip = () => completeVia(EMPTY)
 
-    it('advances to progression explainer step', async () => {
-      await wrapper.findAll('.obOption')[1].trigger('click')
-      expect(wrapper.text()).toContain('Theme Progression')
-      expect(wrapper.find('.spfExplainer').exists()).toBe(true)
+    it('advances to the weekly goal step', async () => {
+      await wrapper.findAll('.obOption')[EMPTY].trigger('click')
+      expect(wrapper.find('h1').text()).toBe('Set your weekly goal')
     })
 
-    it('emits complete event after skipping starter', async () => {
+    it('emits complete event after skipping the goal', async () => {
       await chooseEmptyAndSkip()
       expect(wrapper.emitted('complete')).toHaveLength(1)
     })
@@ -177,7 +176,7 @@ describe('OnboardingScreen', () => {
       expect(mockAddExercise).toHaveBeenCalledWith('Pull-ups', ['Pull', 'Back'])
     })
 
-    it('emits complete event after skipping starter', async () => {
+    it('emits complete event after skipping the goal', async () => {
       await completeVia(POPULAR)
       expect(wrapper.emitted('complete')).toHaveLength(1)
     })
@@ -217,12 +216,12 @@ describe('OnboardingScreen', () => {
       expect(mockAddEntry.mock.calls.length).toBe(78)
     })
 
-    it('sets sample-data flag in localStorage after skipping starter', async () => {
+    it('sets sample-data flag in localStorage after skipping the goal', async () => {
       await completeVia(EXPLORE)
       expect(localStorageMock.setItem).toHaveBeenCalledWith('sample-data', 'true')
     })
 
-    it('emits complete event after skipping starter', async () => {
+    it('emits complete event after skipping the goal', async () => {
       await completeVia(EXPLORE)
       expect(wrapper.emitted('complete')).toHaveLength(1)
     })
@@ -301,10 +300,10 @@ describe('OnboardingScreen', () => {
   })
 
   /**
-   * #1461. The 4-dot progress indicator advertises a flow you can move around
+   * #1461. The progress indicator advertises a flow you can move around
    * in, but the path choice used to be a one-way door: all three options wrote
    * to the stores on the first tap (the starter path with Supabase sync on) and
-   * no step before the weekly goal had a Back. A mis-tap on "Popular exercises"
+   * no step had a Back. A mis-tap on "Popular exercises"
    * was therefore unrecoverable — the user could not return to reconsider
    * "Start empty", and the 6 exercises they never wanted were already synced.
    *
@@ -328,22 +327,22 @@ describe('OnboardingScreen', () => {
       }
     })
 
-    it('offers a Back on the explainer step that returns to the path choice', async () => {
+    it('offers a Back on the goal step that returns to the path choice', async () => {
       await wrapper.findAll('.obOption')[POPULAR].trigger('click')
       expect(wrapper.find('.obOption').exists()).toBe(false)
       expect(wrapper.find('.obDots').attributes('aria-valuenow')).toBe('2')
 
-      await starterButton('Back').trigger('click')
+      await goalButton('Back').trigger('click')
 
       expect(wrapper.findAll('.obOption')).toHaveLength(3)
       expect(wrapper.text()).toContain('get started')
       expect(wrapper.find('.obDots').attributes('aria-valuenow')).toBe('1')
-      expect(wrapper.find('.obDots').attributes('aria-label')).toBe('Step 1 of 4')
+      expect(wrapper.find('.obDots').attributes('aria-label')).toBe('Step 1 of 2')
     })
 
     it('seeds only the re-chosen path after backing out of the first one', async () => {
       await wrapper.findAll('.obOption')[POPULAR].trigger('click')
-      await starterButton('Back').trigger('click')
+      await goalButton('Back').trigger('click')
       await completeVia(EMPTY)
 
       // The abandoned starter path leaves nothing behind.
@@ -354,7 +353,7 @@ describe('OnboardingScreen', () => {
 
     it('does not flag sample data after backing out of Explore first', async () => {
       await wrapper.findAll('.obOption')[EXPLORE].trigger('click')
-      await starterButton('Back').trigger('click')
+      await goalButton('Back').trigger('click')
       await completeVia(POPULAR)
 
       expect(mockLogSet).not.toHaveBeenCalled()
@@ -369,7 +368,7 @@ describe('OnboardingScreen', () => {
 
     it('seeds exactly once when the same path is re-chosen after Back', async () => {
       await wrapper.findAll('.obOption')[POPULAR].trigger('click')
-      await starterButton('Back').trigger('click')
+      await goalButton('Back').trigger('click')
       await completeVia(POPULAR)
 
       expect(mockAddExercise).toHaveBeenCalledTimes(6)
@@ -377,105 +376,56 @@ describe('OnboardingScreen', () => {
   })
 
   describe('step indicator dots', () => {
-    it('renders 4 step dots', () => {
-      const dots = wrapper.findAll('.obDot')
-      expect(dots.length).toBe(4)
+    const activeDots = () => wrapper.findAll('.obDot').map((d) => d.classes().includes('obDotActive'))
+
+    it('marks the current one of two steps', async () => {
+      expect(activeDots()).toEqual([true, false])
+      await wrapper.findAll('.obOption')[POPULAR].trigger('click')
+      expect(activeDots()).toEqual([false, true])
     })
 
-    it('first dot is active on setup step', () => {
-      const dots = wrapper.findAll('.obDot')
-      expect(dots[0].classes()).toContain('obDotActive')
-      expect(dots[1].classes()).not.toContain('obDotActive')
-      expect(dots[2].classes()).not.toContain('obDotActive')
-      expect(dots[3].classes()).not.toContain('obDotActive')
-    })
+    it('exposes the position as a labelled progressbar', async () => {
+      const dots = wrapper.find('.obDots')
+      expect(dots.attributes('role')).toBe('progressbar')
+      expect(dots.attributes('aria-valuenow')).toBe('1')
+      expect(dots.attributes('aria-valuemin')).toBe('1')
+      expect(dots.attributes('aria-valuemax')).toBe('2')
+      expect(dots.attributes('aria-label')).toBe('Step 1 of 2')
 
-    it('second dot is active on explainer step', async () => {
-      await wrapper.findAll('.obOption')[0].trigger('click') // → explainer
-      const dots = wrapper.findAll('.obDot')
-      expect(dots[0].classes()).not.toContain('obDotActive')
-      expect(dots[1].classes()).toContain('obDotActive')
-    })
-
-    it('third dot is active on starter pick step', async () => {
-      await wrapper.findAll('.obOption')[0].trigger('click') // → explainer
-      await wrapper.find('.spfPrimary').trigger('click') // → pick
-      const dots = wrapper.findAll('.obDot')
-      expect(dots[2].classes()).toContain('obDotActive')
-    })
-
-    it('fourth dot is active on weekly goal step', async () => {
-      await wrapper.findAll('.obOption')[0].trigger('click') // → explainer
-      await wrapper.find('.spfPrimary').trigger('click') // → pick
-      await wrapper.findAll('.spfCard')[0].trigger('click') // select Fire
-      await wrapper.findAll('.spfPrimary').at(-1)!.trigger('click') // → goal
-      const dots = wrapper.findAll('.obDot')
-      expect(dots[3].classes()).toContain('obDotActive')
-    })
-
-    it('has progressbar role with correct aria attributes', () => {
-      const dotsContainer = wrapper.find('.obDots')
-      expect(dotsContainer.attributes('role')).toBe('progressbar')
-      expect(dotsContainer.attributes('aria-valuenow')).toBe('1')
-      expect(dotsContainer.attributes('aria-valuemin')).toBe('1')
-      expect(dotsContainer.attributes('aria-valuemax')).toBe('4')
-      expect(dotsContainer.attributes('aria-label')).toBe('Step 1 of 4')
-    })
-
-    it('aria-label updates as steps progress', async () => {
-      await wrapper.findAll('.obOption')[0].trigger('click') // → explainer
-      const dotsContainer = wrapper.find('.obDots')
-      expect(dotsContainer.attributes('aria-valuenow')).toBe('2')
-      expect(dotsContainer.attributes('aria-label')).toBe('Step 2 of 4')
+      await wrapper.findAll('.obOption')[POPULAR].trigger('click')
+      expect(dots.attributes('aria-valuenow')).toBe('2')
+      expect(dots.attributes('aria-label')).toBe('Step 2 of 2')
     })
   })
 
-  describe('starter theme picker', () => {
-    async function goToStarterPicker() {
-      await wrapper.findAll('.obOption')[0].trigger('click') // → explainer
-      await wrapper.find('.spfPrimary').trigger('click') // → starter picker
-    }
+  describe('weekly goal', () => {
+    const increase = () => wrapper.find('[aria-label="Increase weekly goal"]')
+    const decrease = () => wrapper.find('[aria-label="Decrease weekly goal"]')
 
-    it('shows explainer before starter picker', async () => {
-      await wrapper.findAll('.obOption')[0].trigger('click')
-      expect(wrapper.text()).toContain('Theme Progression')
-      expect(wrapper.text()).toContain('Every set you log earns XP')
+    beforeEach(async () => {
+      await wrapper.findAll('.obOption')[EMPTY].trigger('click')
     })
 
-    it('shows three starter theme options after explainer', async () => {
-      await goToStarterPicker()
-      expect(wrapper.findAll('.spfCard')).toHaveLength(3)
-      expect(wrapper.text()).toContain('Intensity')
-      expect(wrapper.text()).toContain('Flow')
-      expect(wrapper.text()).toContain('Luck')
-    })
-
-    it('confirm button is disabled until a theme is selected', async () => {
-      await goToStarterPicker()
-      const confirm = wrapper.findAll('.spfPrimary').at(-1)!
-      expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
-    })
-
-    it('selecting a theme enables the confirm button', async () => {
-      await goToStarterPicker()
-      await wrapper.findAll('.spfCard')[0].trigger('click')
-      const confirm = wrapper.findAll('.spfPrimary').at(-1)!
-      expect((confirm.element as HTMLButtonElement).disabled).toBe(false)
-    })
-
-    it('confirming a starter calls setStarterTheme after goal step', async () => {
-      await goToStarterPicker()
-      await wrapper.findAll('.spfCard')[0].trigger('click') // Fire
-      await wrapper.findAll('.spfPrimary').at(-1)!.trigger('click') // → goal step
-      await wrapper.find('.spfPrimary').trigger('click') // → confirm
-      expect(mockSetStarterTheme).toHaveBeenCalledWith('fire', 3)
+    it('starts at three days and saves the chosen number', async () => {
+      expect(wrapper.find('.iosStepperValue').text()).toBe('3 days')
+      await increase().trigger('click')
+      await wrapper.find('.obPrimary').trigger('click')
+      expect(mockSetInitialWeeklyTarget).toHaveBeenCalledWith(4)
       expect(wrapper.emitted('complete')).toHaveLength(1)
     })
 
-    it('skipping from explainer does not call setStarterTheme', async () => {
-      await wrapper.findAll('.obOption')[0].trigger('click') // → explainer
-      await wrapper.find('.spfSecondary').trigger('click') // skip
-      expect(mockSetStarterTheme).not.toHaveBeenCalled()
+    it('stops at one and seven days', async () => {
+      for (let i = 0; i < 9; i++) await increase().trigger('click')
+      expect(wrapper.find('.iosStepperValue').text()).toBe('7 days')
+      expect(increase().attributes('disabled')).toBeDefined()
+      for (let i = 0; i < 9; i++) await decrease().trigger('click')
+      expect(wrapper.find('.iosStepperValue').text()).toBe('1 day')
+      expect(decrease().attributes('disabled')).toBeDefined()
+    })
+
+    it('leaves the default goal alone when skipped', async () => {
+      await goalButton('Skip').trigger('click')
+      expect(mockSetInitialWeeklyTarget).not.toHaveBeenCalled()
       expect(wrapper.emitted('complete')).toHaveLength(1)
     })
   })

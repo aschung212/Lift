@@ -82,11 +82,14 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, nextTick } from 'vue'
+import { useToday } from '../lib/today'
 
 export interface HeatmapDay {
   date: string   // YYYY-MM-DD
   sets: number
 }
+
+const today = useToday()
 
 const props = defineProps<{
   year: number
@@ -173,15 +176,13 @@ const cells = computed(() => {
   const isLeap = (props.year % 4 === 0 && props.year % 100 !== 0) || props.year % 400 === 0
   const daysInYear = isLeap ? 366 : 365
 
-  const today = new Date()
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
 
   for (let dayIdx = 0; dayIdx < daysInYear; dayIdx++) {
     const d = new Date(props.year, 0, 1 + dayIdx)
     const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
     // Skip future dates
-    if (dateStr > todayStr) break
+    if (dateStr > today.value) break
 
     const dow = (startDow + dayIdx) % 7  // 0=Sun, 6=Sat
     const col = Math.floor((dayIdx + startDow) / 7) + 1  // 1-indexed for CSS grid

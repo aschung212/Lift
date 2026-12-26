@@ -252,8 +252,21 @@ describe('CSS regression tests', () => {
     const lines = getRuleLines('.settingsSheet')
 
     // Regression: drag handle hidden behind Dynamic Island in PWA mode (PR #28)
-    it('accounts for safe-area-inset-top in max-height', () => {
+    it('accounts for safe-area-inset-top in its height', () => {
       expect(lines.some(l => l.includes('safe-area-inset-top'))).toBe(true)
+    })
+
+    // Pages differ in length; a max-height sheet resizes to each one and moves
+    // Back and Done out from under the thumb.
+    it('has a fixed height, so navigating between pages cannot resize it', () => {
+      expect(lines.some(l => /^height\s*:/.test(l))).toBe(true)
+      expect(lines.some(l => /^max-height\s*:/.test(l))).toBe(false)
+    })
+  })
+
+  describe('settings navigation touch targets', () => {
+    it.each(['.settingsNavBtn', '.settingsRowBtn'])('%s has min-height: 44px', sel => {
+      expect(getRuleLines(sel).some(l => l.includes('min-height') && l.includes('44px'))).toBe(true)
     })
   })
 
@@ -438,17 +451,6 @@ describe('CSS regression tests', () => {
       expect(lines.some(l => l.includes('color: var(--text-on-accent)'))).toBe(true)
       expect(lines.some(l => /#[0-9a-fA-F]{3,8}/.test(l))).toBe(false)
     })
-
-    it('.resetConfirmDanger uses --danger and drops the !important literal', () => {
-      // Scoped to .unlockDismiss so the token wins on specificity, not !important.
-      const lines = getRuleLines('.unlockDismiss.resetConfirmDanger')
-      expect(lines.length, '.unlockDismiss.resetConfirmDanger rule not found').toBeGreaterThan(0)
-      expect(lines.some(l => l.includes('background: var(--danger)'))).toBe(true)
-      expect(lines.some(l => l.includes('!important'))).toBe(false)
-      expect(lines.some(l => /#[0-9a-fA-F]{3,8}/.test(l))).toBe(false)
-      // The unscoped literal must be gone so the accent base cannot win.
-      expect(css).not.toContain('#ff4444 !important')
-    })
   })
 
   describe('.bwExportBtn bodyweight Health-export button (#1159)', () => {
@@ -541,72 +543,17 @@ describe('CSS regression tests', () => {
     })
   })
 
-  // #617: the RPE chips are a tiling radiogroup, so they must be SIZED to the
-  // 44pt floor — an absolutely-positioned ::before overlay would butt against
-  // the neighbouring chip and a near-miss would pick the wrong RPE (#990).
-  describe('RPE controls touch targets (#617)', () => {
-    it('.wtRPEChip is sized to 44px in both dimensions, not overlay-extended', () => {
-      const lines = getRuleLines('.wtRPEChip')
-      expect(lines.some(l => l.includes('min-height') && l.includes('44px'))).toBe(true)
-      expect(lines.some(l => l.includes('min-width') && l.includes('44px'))).toBe(true)
+  describe('.wtEffortRow', () => {
+    it('is a flex row', () => {
+      expect(getRuleLines('.wtEffortRow').some(l => l.includes('display') && l.includes('flex'))).toBe(true)
     })
 
-    it('.wtRPEToggle has min-height: 44px for iOS HIG compliance', () => {
-      const lines = getRuleLines('.wtRPEToggle')
-      expect(lines.some(l => l.includes('min-height') && l.includes('44px'))).toBe(true)
-    })
-
-    // The chips flex to share the row now that the scale is five points plus a
-    // half modifier. `flex: 1 1 0` alone would happily shrink them under the
-    // floor on a narrow sheet, so the min-width above has to stay paired with a
-    // wrapping container — the ½ chip drops to a second line instead.
-    it('.wtRPEScale wraps rather than shrinking chips below the 44pt floor', () => {
-      const lines = getRuleLines('.wtRPEScale')
-      expect(lines.some(l => l.includes('flex-wrap') && l.includes('wrap'))).toBe(true)
-      const points = getRuleLines('.wtRPEPoints')
-      expect(points.some(l => l.includes('flex-wrap') && l.includes('wrap'))).toBe(true)
-    })
-
-    it('.wtRPEChip flexes to share the row', () => {
-      const lines = getRuleLines('.wtRPEChip')
-      expect(lines.some(l => l.includes('flex:') && l.includes('1 1 0'))).toBe(true)
-    })
-
-    // The ½ chip reads quieter than the five value chips, but only while it is
-    // OFF. `.wtRPEHalfChip` and `.wtRPEChipActive` are both single-class, so an
-    // unscoped muted colour sitting later in the file wins on source order and
-    // paints --text-muted onto the accent fill — measured at 3.31:1, under the
-    // 4.5:1 AA floor, on a chip that looks selected.
-    it('.wtRPEHalfChip only dims itself while inactive', () => {
-      expect(getRuleLines('.wtRPEHalfChip')).toEqual([])
-      const scoped = getRuleLines('.wtRPEHalfChip:not(.wtRPEChipActive)')
-      expect(scoped.some(l => l.includes('color') && l.includes('--text-muted'))).toBe(true)
-    })
-  })
-
-  // The effort toggle and the RPE pill share ONE row (#1271 / LIFT-617).
-  // Stacking them cost 112px of sheet height unconditionally — both rows were
-  // already at the 44pt floor, so the sheet paid the same whether or not
-  // either annotation was used.
-  describe('set-annotation row shares one line', () => {
-    it('.wtEffortRow is a flex row so both annotations sit side by side', () => {
-      const lines = getRuleLines('.wtEffortRow')
-      expect(lines.some(l => l.includes('display') && l.includes('flex'))).toBe(true)
-      expect(lines.some(l => l.includes('gap') && l.includes('8px'))).toBe(true)
-    })
-
-    // Only the effort label grows ("Went for rep 12"), so it must take the
-    // truncation rather than push the RPE pill off the row.
+    // The label grows ("Went for rep 12"), so it truncates instead of overflowing.
     it('.wtEffortToggleLabel truncates instead of overflowing the row', () => {
       const lines = getRuleLines('.wtEffortToggleLabel')
       expect(lines.some(l => l.includes('text-overflow') && l.includes('ellipsis'))).toBe(true)
       expect(lines.some(l => l.includes('min-width') && l.includes('0'))).toBe(true)
       expect(getRuleLines('.wtEffortToggle').some(l => l.includes('min-width') && l.includes('0'))).toBe(true)
-    })
-
-    // The pill is fixed-width so a long rep label never squeezes the value out.
-    it('.wtRPEToggle does not shrink', () => {
-      expect(getRuleLines('.wtRPEToggle').some(l => l.includes('flex') && l.includes('none'))).toBe(true)
     })
   })
 
@@ -811,7 +758,7 @@ describe('CSS regression tests', () => {
         }
       }
       // Non-vacuity: a walk that reached nothing would pass this silently.
-      expect(scanned.length).toBeGreaterThan(25)
+      expect(scanned.length).toBeGreaterThan(15)
       expect(scanned.some((f) => f.startsWith('src/views/'))).toBe(true)
       expect(scanned.some((f) => f.startsWith('src/components/share/'))).toBe(true)
     })
@@ -985,7 +932,7 @@ describe('CSS regression tests', () => {
       // Non-vacuity. A walk that reached almost nothing is exactly what was
       // passing here for a long time (LIFT-1412's class), so the sweep has to
       // assert it arrived somewhere before the checks below mean anything.
-      expect(scannedFiles.length).toBeGreaterThan(25)
+      expect(scannedFiles.length).toBeGreaterThan(15)
       expect(scannedFiles.some(f => f.startsWith('src/views/'))).toBe(true)
       expect(scannedFiles).toContain('src/components/share/SharePickerSheet.vue')
       expect(scannedFiles.some(f => f.startsWith(CARD_DIR))).toBe(true)
@@ -1113,7 +1060,6 @@ describe('CSS regression tests', () => {
 
     const focusInputs = [
       { selector: '.settingsInput:focus-visible', shadow: '--accent-subtle' },
-      { selector: '.settingsRange:focus-visible', shadow: '--accent-subtle' },
       { selector: '.wtSearchInput:focus-visible', shadow: '--accent-subtle' },
       { selector: '.wtTagInlineInput:focus-visible', shadow: '--accent-subtle' },
       { selector: '.logSetSheet .logSetFieldInput:focus-visible', shadow: '--accent-subtle' },
@@ -1164,7 +1110,6 @@ describe('CSS regression tests', () => {
     const glassSurfaces = [
       '.tabBar',
       '.repMaxModal',
-      '.kbSheet',
       '.legalSheet',
       '.confirmSheet',
       '.settingsSheet',
@@ -1595,7 +1540,7 @@ describe('Custom-property token definitions', () => {
   // --- .vue <style> blocks (#1261) ---
   // The check above reads index.css and nothing else, which is exactly why a
   // `var(--card-bg)` typo in index.css was caught on sight while the identical
-  // one in StarterPickerFlow.vue survived: component <style> blocks consume the
+  // one in TagManagerModal.vue survived: component <style> blocks consume the
   // same global tokens but were never in scope. The guard has to cover every
   // file that can CONSUME a token, not just the file that declares them.
   const vueFiles = collectVueFiles(resolve(__dirname, '../..'))
@@ -1604,7 +1549,7 @@ describe('Custom-property token definitions', () => {
     // Guards the sweep itself: an empty or components-only file list would let
     // the undefined-reference check below pass vacuously.
     expect(vueFiles.length).toBeGreaterThan(20)
-    expect(vueFiles.some((f) => f.endsWith('StarterPickerFlow.vue'))).toBe(true)
+    expect(vueFiles.some((f) => f.endsWith('TagManagerModal.vue'))).toBe(true)
     // The walk must recurse — these two live outside src/components/.
     expect(vueFiles.some((f) => f.includes('/views/'))).toBe(true)
     expect(vueFiles.some((f) => f.includes('/share/'))).toBe(true)
@@ -1640,7 +1585,7 @@ describe('Custom-property token definitions', () => {
   })
 
   it('does not reintroduce the undefined --card-bg or --text-tertiary tokens', () => {
-    // Pin the two tokens that regressed in StarterPickerFlow.vue. They failed
+    // Pin the two tokens that regressed in TagManagerModal.vue. They failed
     // differently, which is why neither surfaced as an obvious break:
     // `background` is not inherited, so --card-bg resolved to transparent (no
     // track behind the progress fill); `color` IS inherited, so --text-tertiary
@@ -1829,13 +1774,12 @@ describe('iOS focus-zoom floor: text controls are at least 16px (LIFT-1376)', ()
  * 68–110px because it normally holds three digits, and they are 360px-wide
  * surfaces rasterised offscreen — there is no viewport to reflow against and
  * no user to see the overflow before the PNG is posted, so the word has to be
- * sized down deliberately. `BestSetStory` additionally sets `white-space:
- * nowrap`, which turns an overflow into text running clean off the card.
+ * sized down deliberately.
  *
  * Neither half is visible to a render test: happy-dom has no layout engine, so
  * `cardRender.test.ts` can prove a card says "Bodyweight" while it sits
  * entirely outside the frame. The pairs are DERIVED from the templates' own
- * `loadIsWord` bindings, so a fourth card that adopts the pattern is covered
+ * `loadIsWord` bindings, so another card that adopts the pattern is covered
  * by adopting it.
  */
 describe('worded loads are sized for the fixed share canvas (#1385)', () => {
@@ -1871,7 +1815,6 @@ describe('worded loads are sized for the fixed share canvas (#1385)', () => {
     // nothing while the assertion below passes over an empty list.
     expect(pairs.map((p) => p.file).sort()).toEqual([
       'BestSetCard.vue',
-      'BestSetStory.vue',
       'PrFocusCard.vue',
     ])
   })
@@ -1917,7 +1860,7 @@ describe('sheets fit above the iOS keyboard', () => {
 })
 
 describe('compact controls still have a 44px hit area (#1343, #1275, #1378)', () => {
-  it.each(['.iosToggle', '.glassToggle', '.wtWarmupToggle', '.calWeekDayLogBtn', '.themeStatsClose'])('%s', (selector) => {
+  it.each(['.iosToggle', '.glassToggle', '.wtWarmupToggle', '.calWeekDayLogBtn'])('%s', (selector) => {
     const rule = getRuleLines(selector)
     const height = parseInt(rule.find(l => /^(min-)?height:/.test(l))!.split(':')[1])
     const inset = parseInt(getRuleLines(`${selector}::before`).find(l => l.startsWith('inset:'))!.split(':')[1])
@@ -1929,5 +1872,59 @@ describe('compact controls still have a 44px hit area (#1343, #1275, #1378)', ()
     expect(getRuleLines('.iosStepperBtn')).toContain('height: 44px;')
     // The value's line-height is the row height, so a wrapped "45 lbs" doubles it.
     expect(getRuleLines('.iosStepperValue')).toContain('white-space: nowrap;')
+  })
+})
+
+describe('motion', () => {
+  const srcRoot = resolve(__dirname, '../..')
+  const vueFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e =>
+    e.isDirectory() ? vueFiles(resolve(dir, e.name)) : e.name.endsWith('.vue') ? [resolve(dir, e.name)] : [])
+  const token = (name: string) => Number(css.match(new RegExp(`${name}:\\s*(\\d+)ms`))?.[1])
+
+  // Derived, not listed: a new modal that skips the wrapper would snap shut
+  // while every sibling animates, and nothing behavioural would notice.
+  it('every conditional .repMaxOverlay leaves through <Transition name="overlay">', () => {
+    let seen = 0
+    const bare: string[] = []
+    for (const file of vueFiles(srcRoot)) {
+      const src = readFileSync(file, 'utf-8').replace(/<!--[\s\S]*?-->/g, '')
+      for (const m of src.matchAll(/<div\b[^>]*\bclass="repMaxOverlay\b[^>]*>/g)) {
+        if (!/\bv-if=/.test(m[0])) continue
+        seen++
+        if (!/<Transition name="overlay">\s*$/.test(src.slice(0, m.index))) bare.push(relative(srcRoot, file))
+      }
+    }
+    expect(seen).toBeGreaterThanOrEqual(8)
+    expect(bare).toEqual([])
+  })
+
+  it('a leaving overlay lets taps through, and outlives its panel', () => {
+    const overlay = getRuleLines('.repMaxOverlay.overlay-leave-active')
+    expect(overlay).toContain('pointer-events: none;')
+    for (const sel of [
+      '.repMaxOverlay.overlay-leave-active',
+      '.repMaxOverlay.overlay-leave-active > *',
+      '.repMaxOverlay.overlay-leave-active > .repMaxModal.logSetSheet',
+    ]) {
+      expect(getRuleLines(sel).find(l => l.startsWith('animation:')), sel).toContain('var(--dur-exit)')
+    }
+    expect(token('--dur-exit')).toBeGreaterThan(0)
+    expect(token('--dur-exit')).toBeLessThan(token('--dur-enter'))
+  })
+
+  it('shared sheet and exit keyframes never animate `transform`, which the swipe gesture owns (LIFT-1463)', () => {
+    for (const name of ['sheetSlideUp', 'sheetSlideDown', 'panelOut']) {
+      const frames = getKeyframes(name)
+      expect(frames, name).not.toBe('')
+      expect(frames, name).not.toMatch(/\btransform\s*:/)
+      expect(css.split(`@keyframes ${name} {`).length - 1, `${name} defined once`).toBe(1)
+    }
+  })
+
+  it('the tab pill and the rest-timer bar move on the compositor, not through layout', () => {
+    for (const sel of ['.tabIndicator', '.wtRestBarProgress']) {
+      const transition = getRuleLines(sel).find(l => l.startsWith('transition:'))
+      expect(transition, sel).toMatch(/^transition: transform /)
+    }
   })
 })

@@ -57,7 +57,7 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 ### Gym Filtering
 - Assign exercises to the gyms you train at (multi-gym membership; leave empty to show an exercise everywhere)
 - Exclusive gym filter row above the tag chips — pick where you're training today and other gyms' equipment disappears
-- Always-visible row defaulting to "All Gyms"; the zero state shows an "Add Gym" chip so your first gym is one tap away
+- The row appears once you have a gym; add the first one from Settings or while editing an exercise
 - Composes with tags: gym narrows the list, tags filter within it (quick-log picker follows too)
 - Gym manager for create/rename/delete plus bulk per-gym exercise assignment; gyms can also be created inline while editing an exercise, or from Settings
 - Active gym selection remembered per device (not synced — your phone can be at Gym A while your iPad stays on All)
@@ -82,11 +82,6 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 - Surfaces as a tappable suggestion card right before your habitual top set — only on high-confidence signals
 - Rate-limited so it never nags: at most one nudge per day across all exercises, 7-day per-exercise cooldown, and ignoring it backs off further (14/28 days, then muted until your top weight changes)
 
-### Workout Templates
-- Save current exercise list as a named template
-- Load templates to quickly set up a workout
-- Manage saved templates from the workout screen
-
 ### Rest Timer
 - Circular progress ring with countdown display — Apple Timer style
 - Dedicated play/pause/restart button below the ring
@@ -106,7 +101,14 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 - Set count badge on each exercise tag
 - Log sets directly from the calendar
 - Tag filtering shared with workouts tab
-- Weekly view surfaces a muscle-group volume snapshot (tap any tag to drill into its week-over-week volume trend) plus an overall training-volume trend line (hand-rolled SVG)
+- Weekly view surfaces a muscle-group volume snapshot (tap any tag to drill into its week-over-week volume trend)
+
+### Weekly Goal
+- Set how many days a week you want to train; meeting it builds a week streak shown on the Workouts tab
+- A banner celebrates the week you reach it
+
+### AI Review
+- Copies or downloads your training history as a prompt for whichever AI chat you use; Logbook itself sends nothing
 
 ### Body Weight Tracking
 - Log daily weigh-ins with date
@@ -116,7 +118,7 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 - Per-entry delta from previous weigh-in (green for down, red for up)
 - Entries sorted by date
 - Smart date label spacing to prevent overlap
-- Apple Health sync on the native iOS build — Settings → Apple Health writes each weigh-in to Health once (backfilling history when first enabled); the PWA's path into Health is the CSV export below
+- Apple Health sync on the native iOS build — Settings → Data & Privacy → Apple Health writes each weigh-in to Health once (backfilling history when first enabled); the PWA's path into Health is the CSV export below
 
 ### Tag Management
 - Rename and delete tags from a dedicated tag manager
@@ -135,15 +137,15 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 
 ### UI & Experience
 - Bottom tab bar with sliding liquid glass indicator (when glass mode is on)
-- Tab animation on switch
+- Directional tab transitions, and modals that animate closed as well as open (all off under Reduce Motion)
+- Save confirmation on the button itself, with soft synthesized sounds for saves, finished workouts and PRs (Settings → Sounds)
 - 10 themes with visual preview dots: Eternal, Origin, Fortitude, Intensity, Flow, Stability, Luck, Focus, Energy, Love
 - Light / Auto / Dark mode — auto follows system `prefers-color-scheme`
 - Liquid Glass mode — frosted glass cards, tab bar, and modals with per-theme ambient mesh gradients
-- Settings bottom sheet — iOS-style grouped sections for Appearance, Features, and Account
+- Settings bottom sheet — a short main screen plus one page per topic
 - Swipe-to-dismiss on bottom sheets and modals with velocity-based flick detection
 - Undo toast for destructive actions (delete exercise, delete set, clear data)
 - Service worker update prompt — "New version available" banner with one-tap update
-- Keyboard shortcuts for power users — press `?` to view the shortcut help dialog
 - CSV and JSON data export from settings
 - Apple Health-compatible bodyweight CSV export from the Weight tab (share sheet → Files / AirDrop / Health importer apps)
 - Active tab persisted across sessions
@@ -183,7 +185,7 @@ Tab content components are lazy-loaded via `defineAsyncComponent()` with dynamic
 ### PR detection
 `getExercisePR(exerciseId, sinceDate)` returns the max `estimated1RM` across an exercise's sets on or after `sinceDate` (all-time when it is null). Any set where `set.estimated1RM === PR` gets the gold treatment — in both the workout list and the calendar.
 
-`sinceDate` comes from one place, `usePRBaseline().prBaselineDate`, which resolves the **strength baseline mode** (#1272): *Lifetime* uses the manual "evaluate PRs since" anchor as-is, while *Recent* uses a rolling window (8 weeks by default) so a cut is measured against recent work instead of an out-of-reach peak-bulk PR. Both modes collapse to that single day key, so badges, log-set suggestions, and XP scoring stay in agreement without any of them knowing the mode exists.
+`sinceDate` comes from one place, `usePRBaseline().prBaselineDate`, which resolves the **strength baseline mode** (#1272): *Lifetime* uses the manual "evaluate PRs since" anchor as-is, while *Recent* uses a rolling window (8 weeks by default) so a cut is measured against recent work instead of an out-of-reach peak-bulk PR. Both modes collapse to that single day key, so badges, log-set suggestions, and PR detection stay in agreement without any of them knowing the mode exists.
 
 ### Calendar PR map
 A `prMap` computed property (`YYYY-MM-DD → Set<exerciseName>`) is derived from the store at render time. The calendar reads this to show trophy badges on cells and exercise tags without any extra queries.
@@ -210,10 +212,10 @@ All interactive elements meet Apple's 44pt minimum touch target. Font sizes are 
 
 | Layer | What's covered |
 |---|---|
-| **Stores** | Exercise/set CRUD, Epley 1RM, PR detection, bodyweight stats, preference toggles, progression XP and theme unlocks, sync fuzzing |
-| **Composables** | Theme switching, color modes, auth flows (OAuth, email, sign-up with duplicate detection), keyboard shortcuts, undo toast, swipe-to-dismiss, focus trap, haptics, PR burst, tag recovery/volume |
-| **Library** | Sync queue debouncing/coalescing, conflict resolver (last-write-wins, merge strategies), CSS/meta/manifest/SEO/theme-contrast/vercel-headers regression suites, CSV import, data export, plate calculator, XP migration |
-| **Components** | WorkoutTracker, BodyweightTracker, AuthScreen, ExerciseGraph, OnboardingScreen, CalendarView, ErrorBoundary, StarterPickerFlow, SkeletonLoader, MuscleGroupChart/Recovery, VolumeTrendChart, PR target, accessibility attributes |
+| **Stores** | Exercise/set CRUD, Epley 1RM, PR detection, bodyweight stats, preference toggles, weekly goal and streak, sync fuzzing |
+| **Composables** | Theme switching, color modes, auth flows (OAuth, email, sign-up with duplicate detection), undo toast, swipe-to-dismiss, focus trap, haptics, PR burst, tag recovery/volume |
+| **Library** | Sync queue debouncing/coalescing, conflict resolver (last-write-wins, merge strategies), CSS/meta/manifest/SEO/theme-contrast/vercel-headers regression suites, CSV import, data export, plate calculator |
+| **Components** | WorkoutTracker, BodyweightTracker, AuthScreen, ExerciseGraph, OnboardingScreen, CalendarView, ErrorBoundary, SkeletonLoader, MuscleGroupChart/Recovery, PR target, accessibility attributes |
 
 ```bash
 npm test           # run all tests
@@ -366,7 +368,7 @@ launch screen come from the same sources as the PWA's: `public/icon-source.png` 
 into the asset catalog, and `node scripts/generate-launch-screens.js --native` renders the
 Eternal mark at 2732×2732 into `Splash.imageset`. The Simulator needs no signing; a
 physical iPhone needs a signing team, and a free Personal Team works, HealthKit included.
-**Settings → Apple Health** appears only in this build (HealthKit has no web API). Re-run
+**Settings → Data & Privacy → Apple Health** appears only in this build (HealthKit has no web API). Re-run
 `npm run cap:build` after any web change to re-sync the `dist/` bundle into the native
 shell.
 
@@ -400,13 +402,12 @@ shell.
 │   │   ├── useAnalytics.ts          # Lightweight event logging
 │   │   ├── useUndoToast.ts          # Undo toast with timed rollback
 │   │   ├── useSwipeToDismiss.ts     # Touch gesture dismissal for modals and sheets
-│   │   ├── useKeyboardShortcuts.ts  # Global keyboard shortcuts with help dialog
 │   │   └── __tests__/               # Composable tests (43 tests)
 │   ├── stores/
 │   │   ├── workout.ts           # Exercises + sets CRUD, Epley 1RM, PR getter, tags, Supabase sync
 │   │   ├── bodyweight.ts        # Weight entries CRUD, min/max getters, Supabase sync
 │   │   ├── preferences.ts       # Feature toggles (tab visibility), Supabase sync
-│   │   ├── templates.ts         # Workout template save/load
+│   │   ├── progression.ts       # Weekly training goal and streak, Supabase sync
 │   │   └── __tests__/           # Store tests (76 tests)
 │   ├── lib/
 │   │   ├── supabase.ts          # Supabase client singleton

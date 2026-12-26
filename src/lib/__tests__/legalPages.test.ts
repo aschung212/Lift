@@ -55,7 +55,7 @@ describe('the Privacy Policy says what the app actually does', () => {
   const policy = allText(PRIVACY_POLICY).join('\n')
 
   it('names every third party the app talks to', () => {
-    for (const party of ['Supabase', 'Vercel', 'Sentry', 'Anthropic', 'Apple Health', 'Google']) {
+    for (const party of ['Supabase', 'Vercel', 'Sentry', 'Apple Health', 'Google']) {
       expect(policy).toContain(party)
     }
   })
@@ -66,10 +66,11 @@ describe('the Privacy Policy says what the app actually does', () => {
     expect(policy).toMatch(/never reads any other Health data/)
   })
 
-  it('covers the AI coach: off by default, what is sent, identifiers never included', () => {
-    expect(policy).toMatch(/off by default/)
-    expect(policy).toMatch(/Anthropic/)
-    expect(policy).toMatch(/never included/)
+  it('says AI Review sends nothing itself, and leaves identifiers out', () => {
+    expect(policy).toMatch(/does not send it anywhere/)
+    expect(policy).toMatch(/never includes your name, email address or account identifiers/)
+    // No AI provider receives data from Logbook, so none may be listed.
+    expect(policy).not.toMatch(/Anthropic|OpenAI/)
   })
 
   it('points at the in-app deletion path, not a "contact us" (#1299 made deletion self-serve)', () => {

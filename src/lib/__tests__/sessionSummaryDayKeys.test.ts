@@ -124,47 +124,6 @@ describe('#1291 session summary day bucketing', () => {
     })
   })
 
-  it('assigns week and prior-week volume to the right buckets east of UTC', () => {
-    withTZ('Asia/Tokyo', () => {
-      // Week of rawDate is Mon 2026-04-20 → Sun 2026-04-26; the prior week is
-      // Apr 13 → 19. Under the raw derivation the Sunday-before rolled INTO the
-      // current week and the Sunday-after fell out of both, so the WeekChart's
-      // delta compared the wrong two weeks.
-      const exercises = [
-        exercise('ex1', 'Bench', [
-          set('a', '2026-04-19T23:59:10.000Z', 100, 10, 133), // prior week, Sun
-          set('b', '2026-04-21T23:59:10.000Z', 100, 10, 133), // this week, Tue
-          set('c', '2026-04-26T23:59:10.000Z', 100, 10, 133), // this week, Sun
-        ]),
-      ]
-
-      const summary = buildSessionSummary({ rawDate: '2026-04-21', exercises })
-      expect(summary.weekVolume).toEqual([0, 1000, 0, 0, 0, 0, 1000])
-      expect(summary.priorWeekVolume).toBe(1000)
-    })
-  })
-
-  it('dates the progress story from the true first day east of UTC', () => {
-    withTZ('Asia/Tokyo', () => {
-      // A mixed history — the shape real accounts have. The raw derivation
-      // merged the UI-logged Jan 20 into the real-time Jan 21, moving the
-      // story's starting point and shrinking the gain it reports.
-      const exercises = [
-        exercise('ex1', 'Bench', [
-          set('p1', '2026-01-20T23:59:10.000Z', 135, 1, 135), // UI-logged, Jan 20
-          set('p2', '2026-01-21T01:00:00.000Z', 140, 1, 140), // real-time, Jan 21
-          set('s1', '2026-04-21T01:00:00.000Z', 175, 1, 175), // real-time, today
-        ]),
-      ]
-
-      const summary = buildSessionSummary({ rawDate: '2026-04-21', exercises })
-      expect(summary.progress?.startE1RM).toBe(135)
-      expect(summary.progress?.currentE1RM).toBe(175)
-      expect(summary.progress?.delta).toBe(40)
-      expect(summary.progress?.spanDays).toBe(91)
-    })
-  })
-
   it('agrees with store.setsLoggedOn about how many sets a day holds', () => {
     withTZ('Asia/Tokyo', () => {
       // The contradiction users actually saw: WorkoutTracker offers "Finish

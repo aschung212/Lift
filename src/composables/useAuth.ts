@@ -5,7 +5,6 @@ import { useWorkoutStore } from '../stores/workout'
 import { useBodyweightStore } from '../stores/bodyweight'
 import { usePreferencesStore } from '../stores/preferences'
 import { useProgressionStore } from '../stores/progression'
-import { resetXPCeremony } from '../composables/xpCeremonyUI'
 import { syncQueue } from '../lib/syncQueue'
 import { deleteAllIDB } from '../lib/durableStorage'
 import { onForegroundResume } from '../lib/foregroundResume'
@@ -208,8 +207,7 @@ async function syncStores(userId: string, isCurrent: () => boolean): Promise<voi
   // Writes before reads, as useSyncRecovery's run() does. The user can act
   // while the migration is out, and rehydrate() has just re-queued what the
   // last session left unsent. A read that lands ahead of those writes merges
-  // the server's older copy over them: a settings change flips back, and
-  // progression's union merge re-adds a deleted set's XP, then pushes it.
+  // the server's older copy over them: a settings change flips back.
   await syncQueue.flush()
   if (!isCurrent()) return
   // allSettled (not all): each store's read already swallows its own failures,
@@ -659,10 +657,6 @@ function resetStores(): void {
   useBodyweightStore().$reset()
   usePreferencesStore().$reset()
   useProgressionStore().$reset()
-  // Transient XP-ceremony UI lives outside the stores (LIFT-823); clear it and
-  // its auto-dismiss timer so a shared device never shows the previous user's
-  // toast/celebration.
-  resetXPCeremony()
 }
 
 /**

@@ -67,6 +67,8 @@ import {
   JOURNAL_SCHEMA_VERSION,
   type SyncDescriptor,
 } from '../syncQueue'
+import { backupToIDB } from '../durableStorage'
+import { syncQueueStats } from '../syncActivity'
 import { FAKE_NETWORK_ERROR_RESULT } from '../../__tests__/fakeSupabase'
 
 const UPSERT: SyncDescriptor = { op: 'upsert', table: 'sets', row: { id: 's1', weight: 100 } }
@@ -93,15 +95,29 @@ describe('SyncQueue durable journal (LIFT-706)', () => {
     vi.useRealTimers()
   })
 
-  it('journals an operation enqueued with a descriptor and persists it to IDB', () => {
+  it('journals an operation enqueued with a descriptor and persists it to IDB', async () => {
     const queue = new SyncQueue(500)
     queue.enqueue('set:s1', () => Promise.resolve(), UPSERT)
+    await Promise.resolve()
 
     expect(queue.journalSize).toBe(1)
     const persisted = JSON.parse(idbStore.get('lift-sync-journal')!)
     expect(persisted.version).toBe(JOURNAL_SCHEMA_VERSION)
     expect(persisted.entries).toHaveLength(1)
     expect(persisted.entries[0]).toMatchObject({ key: 'set:s1', isDelete: false, descriptor: UPSERT })
+  })
+
+  it('writes the journal once for a batch queued in one pass, before any timer runs (#1536)', async () => {
+    const queue = new SyncQueue(500)
+    vi.mocked(backupToIDB).mockClear()
+    for (let i = 0; i < 300; i++) queue.enqueue(`set:${i}`, () => Promise.resolve(), UPSERT)
+    // A microtask is enough: no timer has been advanced.
+    await Promise.resolve()
+
+    expect(backupToIDB).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(idbStore.get('lift-sync-journal')!).entries).toHaveLength(300)
+    expect(syncQueueStats.value.journaled).toBe(300)
+    queue.clear()
   })
 
   it('does NOT journal descriptor-less (legacy) operations', () => {
@@ -771,10 +787,11 @@ describe('journal schema versioning (LIFT-1132)', () => {
     vi.useRealTimers()
   })
 
-  it('persists journals inside a versioned envelope stamped with the current generation', () => {
+  it('persists journals inside a versioned envelope stamped with the current generation', async () => {
     const queue = new SyncQueue(500)
     queue.enqueue('set:s1', () => Promise.resolve(), UPSERT)
 
+    await Promise.resolve()
     const persisted = JSON.parse(idbStore.get('lift-sync-journal')!)
     expect(persisted.version).toBe(JOURNAL_SCHEMA_VERSION)
     expect(persisted.entries).toHaveLength(1)

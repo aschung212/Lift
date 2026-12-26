@@ -35,9 +35,8 @@ describe('decidePrompt — priority', () => {
     expect(decidePrompt(candidates, { lastShownAt: 0 }, NOW)).toBe('share')
   })
 
-  it('prefers review over share over supporter when several are eligible', () => {
+  it('prefers review over share when several are eligible', () => {
     const all: PromptCandidate[] = [
-      { kind: 'supporter', eligible: true },
       { kind: 'share', eligible: true },
       { kind: 'review', eligible: true },
     ]
@@ -50,7 +49,6 @@ describe('decidePrompt — priority', () => {
     const candidates: PromptCandidate[] = [
       { kind: 'review', eligible: false },
       { kind: 'share', eligible: true },
-      { kind: 'supporter', eligible: true },
     ]
     expect(decidePrompt(candidates, { lastShownAt: 0 }, NOW)).toBe('share')
   })
