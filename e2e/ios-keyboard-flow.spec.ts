@@ -120,6 +120,7 @@ test('tapping the active tab returns the list to the top', async ({ page }) => {
 
 test('Escape on the delete dialog closes only that dialog, and nothing raises the keyboard', async ({ page }) => {
   await page.locator('.settingsGearBtn').tap()
+  await page.locator('[data-settings-page="account"]').tap()
   await page.locator('.settingsDeleteAccount').tap()
   const dialog = page.locator('.deleteConfirmSheet')
   await expect(dialog).toBeFocused()
