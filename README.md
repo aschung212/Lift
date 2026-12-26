@@ -116,7 +116,7 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 - Per-entry delta from previous weigh-in (green for down, red for up)
 - Entries sorted by date
 - Smart date label spacing to prevent overlap
-- Apple Health sync on the native iOS build — Settings → Apple Health writes each weigh-in to Health once (backfilling history when first enabled); the PWA's path into Health is the CSV export below
+- Apple Health sync on the native iOS build — Settings → Data & Privacy → Apple Health writes each weigh-in to Health once (backfilling history when first enabled); the PWA's path into Health is the CSV export below
 
 ### Tag Management
 - Rename and delete tags from a dedicated tag manager
@@ -365,7 +365,7 @@ launch screen come from the same sources as the PWA's: `public/icon-source.png` 
 into the asset catalog, and `node scripts/generate-launch-screens.js --native` renders the
 Eternal mark at 2732×2732 into `Splash.imageset`. The Simulator needs no signing; a
 physical iPhone needs a signing team, and a free Personal Team works, HealthKit included.
-**Settings → Apple Health** appears only in this build (HealthKit has no web API). Re-run
+**Settings → Data & Privacy → Apple Health** appears only in this build (HealthKit has no web API). Re-run
 `npm run cap:build` after any web change to re-sync the `dist/` bundle into the native
 shell.
 

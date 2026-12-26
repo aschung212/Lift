@@ -37,7 +37,7 @@ let clearPayloadId: ReturnType<typeof setTimeout> | null = null
 
 /** Present the banner. No-ops under the celebrations opt-out. */
 function presentGoalCelebration(p: GoalCelebrationPayload): void {
-  // Honor the celebrations opt-out (Settings → Experience).
+  // Honor the celebrations opt-out (Settings → Tabs & Feedback).
   try {
     const prefs = usePreferencesStore()
     if (prefs.experience?.prCelebrations === false) return

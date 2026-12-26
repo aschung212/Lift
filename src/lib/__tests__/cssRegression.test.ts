@@ -252,8 +252,21 @@ describe('CSS regression tests', () => {
     const lines = getRuleLines('.settingsSheet')
 
     // Regression: drag handle hidden behind Dynamic Island in PWA mode (PR #28)
-    it('accounts for safe-area-inset-top in max-height', () => {
+    it('accounts for safe-area-inset-top in its height', () => {
       expect(lines.some(l => l.includes('safe-area-inset-top'))).toBe(true)
+    })
+
+    // Pages differ in length; a max-height sheet resizes to each one and moves
+    // Back and Done out from under the thumb.
+    it('has a fixed height, so navigating between pages cannot resize it', () => {
+      expect(lines.some(l => /^height\s*:/.test(l))).toBe(true)
+      expect(lines.some(l => /^max-height\s*:/.test(l))).toBe(false)
+    })
+  })
+
+  describe('settings navigation touch targets', () => {
+    it.each(['.settingsNavBtn', '.settingsRowBtn'])('%s has min-height: 44px', sel => {
+      expect(getRuleLines(sel).some(l => l.includes('min-height') && l.includes('44px'))).toBe(true)
     })
   })
 

@@ -116,14 +116,20 @@ test.describe('Tab Navigation', () => {
 })
 
 test.describe('Settings', () => {
-  test('opens settings and shows appearance options with theme grid', async ({ page }) => {
+  test('opens settings, drills into a page and comes back', async ({ page }) => {
     await page.locator('.settingsGearBtn').click()
     await expect(page.locator('.settingsSheet')).toBeVisible()
-    await expect(page.getByText('Appearance')).toBeVisible()
+    // Everyday settings are on the root, with no navigation.
+    await expect(page.getByRole('button', { name: 'Use kilograms' })).toBeVisible()
+    await expect(page.locator('[aria-labelledby="settings-rest-timer-label"]')).toBeVisible()
+    await page.locator('[data-settings-page="theme"]').click()
+    await expect(page.getByRole('heading', { name: 'Theme', exact: true })).toBeVisible()
     // Verify theme grid is rendered with actual theme buttons
     await expect(page.locator('.settingsThemeGrid')).toBeVisible()
     // Check that at least one theme preview button exists with a known theme label
     await expect(page.locator('.themePreview').first()).toBeVisible()
+    await page.locator('.settingsNavBack').click()
+    await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
   })
 })
 

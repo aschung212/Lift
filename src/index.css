@@ -1790,13 +1790,86 @@ html.theme-fading .settingsSheet {
 .settingsSheet {
   width: 100%;
   max-width: 520px;
-  max-height: calc(85svh - env(safe-area-inset-top, 0px));
+  /* A fixed height, not a max: pages differ in length, and a sheet that resized
+     to each would move Back and Done out from under the thumb. */
+  height: calc(85svh - env(safe-area-inset-top, 0px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
   background: var(--bg-primary);
   border-radius: 16px 16px 0 0;
   animation: sheetSlideUp 0.25s ease-out;
+}
+
+/* Title bar: Back (inside a page) · title · Done. Equal outer columns keep the
+   title centred whichever side is empty. */
+.settingsNavBar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 0 8px 8px;
+}
+
+.settingsNavTitle {
+  grid-column: 2;
+  margin: 0;
+  font-size: var(--font-body);
+  font-weight: 600;
+  color: var(--text-primary);
+  text-align: center;
+  outline: none; /* focused by script to announce the page, never a tab stop */
+}
+
+.settingsNavBtn {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: var(--font-callout);
+  font-family: inherit;
+  color: var(--accent);
+  background: none;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.settingsNavBtn:active {
+  opacity: 0.6;
+}
+
+.settingsNavBack {
+  grid-column: 1;
+  justify-self: start;
+}
+
+.settingsNavDone {
+  grid-column: 3;
+  justify-self: end;
+  font-weight: 600;
+}
+
+.settingsPage {
+  animation: settingsPageIn 0.2s ease-out;
+}
+
+.settingsPageRoot {
+  animation-name: settingsRootIn;
+}
+
+/* The first paint rides the sheet's own slide-up; only a return from a page moves. */
+.settingsPageFirst {
+  animation: none;
+}
+
+@keyframes settingsPageIn {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes settingsRootIn {
+  from { opacity: 0; transform: translateX(-24px); }
+  to { opacity: 1; transform: none; }
 }
 
 .settingsScrollBody {
@@ -1864,6 +1937,43 @@ html.theme-fading .settingsSheet {
   font-size: var(--font-subhead);
   font-weight: 400;
   color: var(--text-primary);
+}
+
+/* ── Root list rows: icon · label · current value · chevron ── */
+.settingsNavRow {
+  gap: 12px;
+}
+
+.settingsNavIcon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.settingsNavLabel {
+  flex-shrink: 0;
+}
+
+.settingsNavValue {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.settingsNavLabel + .settingsChevron {
+  margin-left: auto;
+}
+
+.settingsHeaderInline {
+  padding: 0;
+}
+
+.settingsWideBtn {
+  width: 100%;
 }
 
 .settingsLabelSecondary {
@@ -2185,8 +2295,7 @@ html.theme-fading .settingsSheet {
 /* ─── Privacy transparency ──────────────────────────────────────────────── */
 
 .privacyTransparency {
-  padding: 8px 16px 12px;
-  border-top: 1px solid var(--border);
+  padding: 0 16px 8px;
 }
 
 .privacyRow {
@@ -8354,6 +8463,7 @@ html.theme-fading .settingsSheet {
 /* ── Legal pages ────────────────────────────────────────────────── */
 
 .settingsRowBtn {
+  font-family: inherit;
   background: none;
   border: none;
   cursor: pointer;

@@ -10,6 +10,21 @@ const FOCUSABLE = [
 ].join(', ')
 
 /**
+ * Active traps, innermost last. Only the top one handles Tab: every trap listens
+ * on `document`, so a dialog opened over a sheet used to have the sheet's trap
+ * pull focus out first and its own trap pull it back to the FIRST control, which
+ * left the dialog's other buttons unreachable by keyboard (#1302). An element
+ * that has left the DOM no longer counts, so a trap its owner never released
+ * can't disable the one beneath it.
+ */
+const trapStack: HTMLElement[] = []
+
+function isTopTrap(el: HTMLElement): boolean {
+  const live = trapStack.filter(t => t.isConnected)
+  return live[live.length - 1] === el
+}
+
+/**
  * Traps keyboard focus within a modal element and restores focus
  * to the previously-focused element when the modal closes.
  *
@@ -42,7 +57,7 @@ export function useFocusTrap(): UseFocusTrapReturn {
   let previouslyFocused: HTMLElement | null = null
 
   function onKeyDown(e: KeyboardEvent) {
-    if (e.key !== 'Tab' || !trapEl) return
+    if (e.key !== 'Tab' || !trapEl || !isTopTrap(trapEl)) return
 
     // NOTE (LIFT-1266): the `!trapEl.contains(document.activeElement)` branches
     // below reclaim focus whenever it sits outside the trap. That is right for
@@ -77,10 +92,19 @@ export function useFocusTrap(): UseFocusTrapReturn {
     }
   }
 
+  function releaseTrap() {
+    if (!trapEl) return
+    const i = trapStack.lastIndexOf(trapEl)
+    if (i !== -1) trapStack.splice(i, 1)
+    trapEl = null
+  }
+
   function activate(el: HTMLElement, opts: FocusTrapActivateOptions = {}) {
     // Store the element that was focused before the modal opened
     previouslyFocused = document.activeElement as HTMLElement | null
+    releaseTrap()
     trapEl = el
+    trapStack.push(el)
 
     // Focus the first focusable element, or the container itself.
     // focusContainer skips the first-focusable lookup so the container takes
@@ -98,7 +122,7 @@ export function useFocusTrap(): UseFocusTrapReturn {
 
   function deactivate() {
     document.removeEventListener('keydown', onKeyDown)
-    trapEl = null
+    releaseTrap()
 
     // Restore focus to the element that triggered the modal
     if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
