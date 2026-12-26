@@ -76,8 +76,8 @@ export function allowsZeroWeight(exercise?: Pick<Exercise, 'bodyweightLoaded'> |
 /**
  * Is `weight` a value this exercise can log? The single owner of the log
  * sheet's weight floor, shared by every gate that used to hand-roll
- * `weight > 0` — the entry gate, the live estimate, the to-beat cards and the
- * XP preview all have to agree, or Save enables on a value the surfaces above
+ * `weight > 0` — the entry gate, the live estimate and the to-beat cards
+ * all have to agree, or Save enables on a value the surfaces above
  * it refuse to describe.
  *
  * Unit-agnostic: this is a floor test, so it holds in display units (the log

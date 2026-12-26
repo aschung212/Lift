@@ -1,17 +1,16 @@
 /**
  * Peak-moment prompt arbiter (LIFT-1202).
  *
- * Several high-value prompts want to fire at the same satisfaction moments — a
- * new PR, a theme unlock, a streak/volume milestone: the App Store review
- * request (LIFT-602), a contextual share prompt (LIFT-716), and a Supporter
- * upsell nudge. Firing two or three of them back-to-back off a single set save
+ * High-value prompts want to fire at the same satisfaction moments (a new PR, a
+ * streak milestone): the App Store review request (LIFT-602) and a contextual
+ * share prompt (LIFT-716). Firing two of them back-to-back off a single set save
  * is exactly the collision already documented for haptics (LIFT-778) and would
  * feel spammy — the app's whole posture is "no nagging".
  *
  * This module is the single coordination point: given the candidate prompts
  * that are individually eligible at a moment, it picks AT MOST ONE by priority
  * and enforces a global cross-session cooldown so peak moments in quick
- * succession (e.g. a set that is both a PR and unlocks a theme) can't stack.
+ * succession can't stack.
  * Each prompt kind keeps its OWN policy (Apple's per-year review caps, per-week
  * share limits, etc.); the arbiter only decides which single one — if any — is
  * allowed to surface right now.
@@ -28,15 +27,12 @@ import { loadJSON, isPlainObject } from './storage'
  *   - `review`   — Apple caps this to 3/year and 14 days apart, so when it is
  *                  eligible it is rare and precious; it wins.
  *   - `share`    — growth (UGC); fires when review is spent or unavailable.
- *   - `supporter`— the monetization ask is the most intrusive, so it never
- *                  pre-empts a review or share opportunity.
  */
-export type PromptKind = 'review' | 'share' | 'supporter'
+export type PromptKind = 'review' | 'share'
 
 const PROMPT_PRIORITY: Record<PromptKind, number> = {
-  review: 3,
-  share: 2,
-  supporter: 1,
+  review: 2,
+  share: 1,
 }
 
 export interface PromptCandidate {

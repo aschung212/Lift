@@ -32,6 +32,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Run actionlint
         uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
@@ -169,6 +171,8 @@ jobs:
         shardTotal: [3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
@@ -228,6 +232,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
@@ -321,23 +327,20 @@ jobs:
       - name: Measure bundle sizes
         id: bundle
         run: |
-          # Total JS bundle budget: 640 KB (currently ~597 KB).
-          # Sums every emitted JS chunk, so code-splitting does not lower the total —
-          # bumped 500 → 550 → 570 → 600 → 640 → 672 → 680 KB as the app legitimately outgrew each
-          # ceiling (last bump: master had drifted to 597 KB, leaving 3 KB of headroom,
-          # so the exercise database (#615, +6 KB) and consistency heatmap (#620, +7 KB)
-          # both failed the gate on size alone; the 672 KB bump: master sat within 1 KB
-          # of 640 KB, and the privacy policy + terms shipping in-app (#537) and the
-          # password reset (#1430) — App Store content, not bloat — tripped it; the 680 KB
-          # bump: master was 329 bytes under 672 KB, and the App Review fixes in #1636
-          # add 1.2 KB).
+          # Total JS bundle budget: 620 KB (580 KB when it was set).
+          # Sums every emitted JS chunk, so code-splitting does not lower the total.
+          # It had climbed to 680 KB as features were added, and came down with the
+          # feature cut in December 2026. Raise it only for something worth its size.
           TOTAL_JS=$(find dist/assets -name '*.js' ! -name 'workbox-*' ! -name 'sw.*' -exec wc -c {} + | tail -1 | awk '{print $1}')
           TOTAL_CSS=$(find dist/assets -name '*.css' -exec wc -c {} + | tail -1 | awk '{print $1}')
           TOTAL_CSS=${TOTAL_CSS:-0}
-          BUDGET=696320
+          BUDGET=634880
 
-          echo "js_bytes=$TOTAL_JS" >> "$GITHUB_OUTPUT"
-          echo "css_bytes=$TOTAL_CSS" >> "$GITHUB_OUTPUT"
+          {
+            echo "js_bytes=$TOTAL_JS"
+            echo "css_bytes=$TOTAL_CSS"
+            echo "budget_bytes=$BUDGET"
+          } >> "$GITHUB_OUTPUT"
           echo "JS bundle size: $(( TOTAL_JS / 1024 )) KB (budget: $(( BUDGET / 1024 )) KB)"
           echo "CSS bundle size: $(( TOTAL_CSS / 1024 )) KB"
 
@@ -364,8 +367,7 @@ jobs:
             const fs = require('fs');
             const jsBytes = parseInt('${{ steps.bundle.outputs.js_bytes }}', 10);
             const cssBytes = parseInt('${{ steps.bundle.outputs.css_bytes }}', 10);
-            // Keep in sync with BUDGET in the "Measure bundle sizes" step above.
-            const budget = 696320;
+            const budget = parseInt('${{ steps.bundle.outputs.budget_bytes }}', 10);
 
             let body = '## 📦 Bundle Size Report\n\n';
 
@@ -730,8 +732,21 @@ jobs:
       # true, renumber the offending file past the remote's last applied
       # migration instead of widening this flag.
       - name: Push migrations
-        run: supabase db push --linked --include-all
+        # CLI v3 will not change a hosted database without a confirmation, and a
+        # CI run cannot answer a prompt, so the push needs `--yes`. That answers
+        # every prompt, so it is only given for migrations confirmed by name: a
+        # pull request that adds one sets CONFIRMED_THROUGH to its timestamp.
+        # supabaseCli.test.ts fails that pull request until it does (#1660).
+        run: |
+          MIGRATIONS=(supabase/migrations/*.sql) # a glob expands in sorted order
+          NEWEST=$(basename "${MIGRATIONS[-1]}" | cut -d_ -f1)
+          if [ "$NEWEST" -gt "$CONFIRMED_THROUGH" ]; then
+            echo "::error::Migration $NEWEST is not confirmed for production. Set CONFIRMED_THROUGH in ci.yml in the pull request that adds it."
+            exit 1
+          fi
+          supabase db push --linked --include-all --yes
         env:
+          CONFIRMED_THROUGH: '20261226010000'
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
 
@@ -877,12 +892,13 @@ jobs:
           node-version: 24
           cache: npm
 
-      # Floating, unlike supabase/setup-cli's pinned version above: pinning a
-      # CLI version here would mean inventing one, and a stale pin silently
-      # diverges from the builder Vercel itself runs.
+      # Pinned (#1372): this tool holds VERCEL_TOKEN and builds what users
+      # receive, so a new release must not run here before anyone has seen it.
+      # 69.10.0 is the version the last successful production deploy used. Bump it
+      # by hand, in a PR; Dependabot does not see a global install.
       - name: Install Vercel CLI
         if: steps.deploy_gate.outputs.deploy == 'true'
-        run: npm install -g vercel@latest
+        run: npm install -g vercel@69.10.0
 
       - name: Pull production environment
         if: steps.deploy_gate.outputs.deploy == 'true'

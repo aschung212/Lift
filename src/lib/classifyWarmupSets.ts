@@ -13,6 +13,9 @@ export interface SetLike {
   estimated1RM: number
 }
 
+/** Fixed: a pre-top set under 75% of the session's best e1RM is a warmup. */
+export const WARMUP_THRESHOLD = 0.75
+
 interface ExerciseLike {
   sets: SetLike[]
 }
@@ -31,7 +34,7 @@ function sessionKey(date: string): string {
  */
 export function buildWarmupSetIds(
   exercises: ExerciseLike[],
-  threshold: number,
+  threshold: number = WARMUP_THRESHOLD,
 ): Set<string> {
   const warmupIds = new Set<string>()
   if (threshold <= 0 || threshold > 1) return warmupIds
@@ -79,12 +82,12 @@ export function buildWarmupSetIds(
  * are warmups; all others are working sets.
  *
  * @param sets       flat array of sets in chronological order
- * @param threshold  e1RM ratio (0–1); defaults to 0.75
+ * @param threshold  e1RM ratio (0–1); defaults to `WARMUP_THRESHOLD`
  * @returns Map from set ID → isWarmup boolean
  */
 export function classifyWarmupSets(
   sets: SetLike[],
-  threshold = 0.75,
+  threshold: number = WARMUP_THRESHOLD,
 ): Map<string, boolean> {
   const result = new Map<string, boolean>()
   if (sets.length === 0) return result

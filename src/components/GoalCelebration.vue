@@ -4,7 +4,7 @@
   the full-bleed PR burst: this is the quieter, recurring habit-loop reward.
 
   - Pins below the safe-area inset at the top of the screen
-  - Flame icon + headline; "milestone" variant when the streak multiplier bumps
+  - Flame icon + headline; "milestone" variant at 2, 4, 8 and 12 weeks
   - Tap anywhere (or press Escape) to dismiss; otherwise auto-dismisses
 -->
 <template>
@@ -42,7 +42,6 @@ const title = computed(() => {
 const subtitle = computed(() => {
   const p = payload.value
   if (!p) return ''
-  if (p.milestone) return 'Your streak multiplier just leveled up'
   if (p.streak > 1) return `${p.streak} weeks in a row — keep it going`
   return `${p.target} ${p.target === 1 ? 'day' : 'days'} trained this week`
 })

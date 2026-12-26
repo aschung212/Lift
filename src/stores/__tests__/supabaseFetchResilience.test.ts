@@ -112,28 +112,23 @@ describe('Supabase fetch resilience (#503)', () => {
     )
   })
 
-  it('progression store does not reject and preserves local XP when Supabase fetch throws (LIFT-820)', async () => {
+  it('progression store does not reject and preserves the local streak when Supabase fetch throws (LIFT-820)', async () => {
     // Seed localStorage with cached progression data
     const cachedProgression = {
-      totalXP: 12_345,
       streakWeeks: 3,
       weeklyTarget: 4,
-      progressionEnabled: true,
-      starterTheme: 'fire',
-      unlockedThemes: [{ id: 'pearl', unlockedAt: '2026-01-01T00:00:00.000Z' }],
     }
     localStorageMock.setItem('user-progression', JSON.stringify(cachedProgression))
 
     setActivePinia(createPinia())
     const store = useProgressionStore()
-    expect(store.totalXP).toBe(12_345)
+    expect(store.streakWeeks).toBe(3)
 
     // _fetchFromSupabase awaits .single(), which rejects here — previously this
     // had no try/catch and would reject init(), aborting Promise.allSettled.
     await expect(store.init('user-123')).resolves.toBeUndefined()
 
     // Local data survives and the failure is observable, not silent
-    expect(store.totalXP).toBe(12_345)
     expect(store.streakWeeks).toBe(3)
     expect(store.lastSyncError).toBe('network')
     expect(store.syncing).toBe(false)
@@ -147,7 +142,7 @@ describe('Supabase fetch resilience (#503)', () => {
     localStorageMock.setItem('workout-exercises', JSON.stringify([
       { id: 'ex-1', name: 'Squat', tags: [], sets: [], updated_at: '2026-05-01T00:00:00.000Z' },
     ]))
-    localStorageMock.setItem('user-progression', JSON.stringify({ totalXP: 999 }))
+    localStorageMock.setItem('user-progression', JSON.stringify({ streakWeeks: 9 }))
     setActivePinia(createPinia())
 
     const workout = useWorkoutStore()
@@ -163,7 +158,7 @@ describe('Supabase fetch resilience (#503)', () => {
     ])
     expect(results.every(r => r.status === 'fulfilled')).toBe(true)
     expect(workout.exercises).toHaveLength(1)
-    expect(progression.totalXP).toBe(999)
+    expect(progression.streakWeeks).toBe(9)
   })
 
   it('workout init() does not reject (caller does not need try/catch)', async () => {

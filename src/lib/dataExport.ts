@@ -6,13 +6,8 @@ interface BodyweightEntry {
 }
 
 interface ProgressionSnapshot {
-  totalXP: number
-  epoch: number
   streakWeeks: number
   weeklyTarget: number
-  starterTheme: string | null
-  unlockedThemes: unknown[]
-  xpPerSet: Record<string, unknown>
 }
 
 export interface ExportMetadata {

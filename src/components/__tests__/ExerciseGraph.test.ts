@@ -445,3 +445,31 @@ describe('ExerciseGraph', () => {
     })
   })
 })
+
+describe('ExerciseGraph axis', () => {
+  function longHistory(days: number, step: number): Exercise {
+    const sets: WorkoutSet[] = []
+    for (let d = days; d >= 0; d -= step) sets.push(makeSet(135 + (days - d) / 10, 5, daysAgo(d)))
+    return makeExercise(sets)
+  }
+
+  async function showAll(exercise: Exercise) {
+    const wrapper = mount(ExerciseGraph, { props: { exercise } })
+    const all = wrapper.findAll('button').find(b => b.text() === 'All')
+    await all?.trigger('click')
+    return wrapper
+  }
+
+  it('renders only the date labels it shows, not a hidden one per session', async () => {
+    const wrapper = await showAll(longHistory(300, 3))
+    expect(wrapper.findAll('circle').length).toBeGreaterThan(90)
+    const labels = wrapper.findAll('.wtGDateLabel')
+    expect(labels.length).toBeGreaterThan(1)
+    expect(labels.length).toBeLessThan(12)
+  })
+
+  it('labels a history longer than a year with month and year', async () => {
+    const wrapper = await showAll(longHistory(700, 20))
+    for (const label of wrapper.findAll('.wtGDateLabel')) expect(label.text()).toMatch(/^[A-Z][a-z]+ ’\d\d$/)
+  })
+})

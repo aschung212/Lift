@@ -29,18 +29,14 @@ describe('v-memo performance directives', () => {
     )
   })
 
-  it('v-memo includes exercise.sets.length to trigger on new sets', () => {
-    expect(workoutTracker).toMatch(/v-memo=".*exercise\.sets\.length/)
-  })
-
-  it('v-memo includes exercise.name for rename detection', () => {
-    expect(workoutTracker).toMatch(/v-memo=".*exercise\.name/)
-  })
-
-  it('v-memo includes last-set weight/reps so the row summary re-renders on edits', () => {
-    // Recency ordering (#936) removed manual reorder, so the row no longer
-    // depends on drag state — the memo keys on the data the row actually
-    // renders (name, set count, last-set weight/reps, tags, baseline, unit).
-    expect(workoutTracker).toMatch(/v-memo=".*exercise\.sets\[exercise\.sets\.length - 1\]\?\.weight/)
+  it('v-memo keys on everything the row renders', () => {
+    // The memo used to list raw set fields (count, last weight/reps). That list
+    // missed what the row derives from the calendar ("today" / "yesterday", the
+    // fresh-PR badge), so those stayed stale after midnight. The row's metadata
+    // now carries one key built from all of it; WorkoutTracker.test.ts pins that
+    // the key moves when a set is edited, re-dated or the day rolls over.
+    expect(workoutTracker).toMatch(
+      /v-memo="\[exercise\.name, exercise\.tags, rowMetaByExercise\[exercise\.id\]\?\.key\]"/
+    )
   })
 })

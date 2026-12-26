@@ -21,7 +21,7 @@ import { join, relative, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import { dirname } from 'path'
 import { notNullColumns } from '../../__tests__/migrationSchema'
-import { MIN_WEEKLY_TARGET, MAX_WEEKLY_TARGET } from '../xp'
+import { MIN_WEEKLY_TARGET, MAX_WEEKLY_TARGET } from '../weeklyTarget'
 
 // ── Shared helpers ──────────────────────────────────────────────────
 
@@ -322,12 +322,13 @@ function countCallArgs(source: string, start: number): number {
 describe('Invariant: store writes carry a durable descriptor (LIFT-1239)', () => {
   /**
    * An enqueue may opt out of the journal only with this marker plus a written
-   * justification. No call site carries it today. The last one was
-   * bodyweight's `clearAll`, an unbounded "soft-delete every live row for this
-   * user" whose `.is('deleted_at', null)` guard a descriptor of `eq` filters
-   * could not express, and which would have re-wiped another device's entries
-   * if replayed. It was removed with its only caller, the sample-data banner
-   * (LIFT-1527). An unbounded match is the shape to be suspicious of here.
+   * justification. One call site carries it: the workout store's bulk upload
+   * (LIFT-1526). It builds its rows from the store when it runs, so a journaled
+   * snapshot replayed after a relaunch could put back a value edited since,
+   * while every row it carries is one the next fetch finds missing from the
+   * server and pushes again anyway. An unbounded match is the shape to be
+   * suspicious of here: bodyweight's `clearAll`, since removed (LIFT-1527),
+   * would have re-wiped another device's entries if replayed.
    */
   const EXEMPT_MARKER = 'durable-journal-exempt'
 
@@ -387,6 +388,77 @@ describe('Invariant: store writes carry a durable descriptor (LIFT-1239)', () =>
       )
 
     expect(violations).toEqual([])
+  })
+})
+
+// ── Invariant 2c: only the onboarding demo mints sample rows (LIFT-1526) ──
+// Guard: `addExercise` and bodyweight's `addEntry` stamp `sample: true` when
+// passed `{ sync: false }`, and every push filters a sample row out: it is the
+// "onboarding demo, never upload" flag. The CSV import passed `sync: false` to
+// defer its writes, one day before #232 gave the option that meaning, and from
+// then on every imported history stayed on the importing device with the suite
+// green. The parser was tested; the handler never was. A behavioural test only
+// covers the caller it drives, so this covers every caller there will ever be.
+
+describe('Invariant: only the onboarding demo mints sample rows (LIFT-1526)', () => {
+  const SEEDER = 'views/OnboardingScreen.vue'
+  const MINTING_CALL = /\b(addExercise|addEntry)\s*\(/g
+  const NO_SYNC = /\bsync\s*:\s*false\b|\bnoSync\b/
+
+  /** The argument text of the call whose `(` is at `open`, nested calls included. */
+  function callArguments(source: string, open: number): string {
+    let depth = 0
+    let quote: string | null = null
+    for (let i = open; i < source.length; i++) {
+      const ch = source[i]
+      if (quote) {
+        if (ch === '\\') i++
+        else if (ch === quote) quote = null
+        continue
+      }
+      if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue }
+      if (ch === '(' || ch === '{' || ch === '[') depth++
+      else if ((ch === ')' || ch === '}' || ch === ']') && --depth === 0) return source.slice(open + 1, i)
+    }
+    return ''
+  }
+
+  /** Every `addExercise(…)` / `addEntry(…)` call whose arguments ask for no sync. */
+  function sampleMintingCalls(files: { path: string; content: string }[]): string[] {
+    const calls: string[] = []
+    for (const { path, content } of files) {
+      const source = stripComments(content)
+      for (const m of source.matchAll(MINTING_CALL)) {
+        const args = callArguments(source, (m.index ?? 0) + m[0].length - 1)
+        if (NO_SYNC.test(args)) calls.push(`${path}: ${m[1]}(${args.replace(/\s+/g, ' ').trim()})`)
+      }
+    }
+    return calls
+  }
+
+  it('finds the demo seeder’s calls and reads past nested calls (non-vacuity)', () => {
+    const seeder = getSourceFiles().filter(f => f.path === SEEDER)
+    expect(seeder).toHaveLength(1)
+    // Two exercise seeds and the bodyweight seed, all through `noSync`.
+    expect(sampleMintingCalls(seeder).length).toBeGreaterThanOrEqual(3)
+    // The shape the import shipped: a nested call ahead of the option, which a
+    // `[^)]*` match would stop inside of and miss.
+    const shipped = "store.addExercise(ex.name, ex.tags.slice(0, 2), { sync: false })"
+    expect(sampleMintingCalls([{ path: 'x.vue', content: shipped }])).toHaveLength(1)
+    // A definition's defaults are not a call that asks for no sync.
+    const definition = 'function addExercise(name: string, { sync = true }: { sync?: boolean } = {}) {}'
+    expect(sampleMintingCalls([{ path: 'y.ts', content: definition }])).toEqual([])
+  })
+
+  it('no other caller passes sync: false to addExercise or addEntry', () => {
+    const offenders = sampleMintingCalls(getSourceFiles().filter(f => f.path !== SEEDER))
+    expect(
+      offenders,
+      'Only the "Explore first" demo may create sample rows. `sync: false` on these ' +
+        'calls does not mean "upload later": it flags the row as demo data that no ' +
+        'push will ever send. Create the rows normally (or through a store action ' +
+        'that uploads them, like importHistory).',
+    ).toEqual([])
   })
 })
 
@@ -684,7 +756,7 @@ describe('Invariant: useModal is the only owner of html.modal-open (#830)', () =
 // ── Invariant: one resolution point for the PR baseline (#1272) ──────
 
 /**
- * `preferences.prBaselineDate` is the RAW manual anchor. The baseline PR and XP
+ * `preferences.prBaselineDate` is the RAW manual anchor. The baseline PR
  * consumers must use is the mode-resolved one from `usePRBaseline()`, which
  * folds in `strengthBaselineMode` / `recentBaselineWeeks` — the whole reason
  * lifetime and recent collapse to a single `sinceDate` day key instead of two
@@ -744,7 +816,7 @@ describe('Invariant: usePRBaseline is the only reader of the raw PR-baseline anc
 })
 
 // ── Invariant: union-typed preferences are sanitized, never assigned raw ──
-// Guard: LIFT-1494. `theme`, `colorMode`, `weightUnit` and `appIcon` were typed
+// Guard: LIFT-1494. `theme`, `colorMode` and `weightUnit` were typed
 // as bare `string` in the store and re-narrowed by unchecked cast at every
 // accessor (`prefs.weightUnit as WeightUnit`), so a corrupt or future-version
 // value from the blob flowed through the whole pipeline: an unknown unit
@@ -767,18 +839,18 @@ describe('Invariant: union-typed preferences are assigned through a sanitizer (L
 
   /**
    * The appearance fields, DERIVED from the state factory's declarations rather
-   * than listed here: a fifth union-typed setting joins this rule by being
-   * declared like its four siblings, which is the whole point — a hardcoded list
+   * than listed here: another union-typed setting joins this rule by being
+   * declared like its siblings, which is the whole point — a hardcoded list
    * would only ever pin the fields that existed when it was written.
    */
-  const UNION_FIELDS = [...BODY.matchAll(/^\s*(\w+):\s*DEFAULT_[A-Z_]+ as (ThemeId|ColorMode|WeightUnit|AppIconId),/gm)]
+  const UNION_FIELDS = [...BODY.matchAll(/^\s*(\w+):\s*DEFAULT_[A-Z_]+ as (ThemeId|ColorMode|WeightUnit),/gm)]
     .map(m => ({ field: m[1], union: m[2] }))
 
   it('found the union-typed appearance fields in the state factory', () => {
     // Non-vacuity: a regex that matched nothing would make every assertion
     // below pass on an empty list.
     expect(UNION_FIELDS.map(f => f.field).sort())
-      .toEqual(['appIcon', 'colorMode', 'theme', 'weightUnit'])
+      .toEqual(['colorMode', 'theme', 'weightUnit'])
     // Each union must have a sanitizer imported to assign through.
     for (const { union } of UNION_FIELDS) {
       expect(BODY).toMatch(new RegExp(`\\bsanitize${union === 'ThemeId' ? 'ThemeId' : union}\\b`))
@@ -796,7 +868,6 @@ describe('Invariant: union-typed preferences are assigned through a sanitizer (L
 
     // Non-vacuity: the field is written by at least the shared blob parser,
     // which every hydration path reads through (LIFT-1495), and its setter.
-    // `appIcon` has no legacy key, so two is its exact count.
     expect(assignments.length).toBeGreaterThanOrEqual(2)
 
     const raw = assignments
@@ -810,12 +881,12 @@ describe('Invariant: union-typed preferences are assigned through a sanitizer (L
     // two that shipped; the rule is that a NEW accessor reads the store's typed
     // field instead of inventing a third copy of the narrowing.
     const violations = getSourceFiles()
-      .filter(f => /\bprefs\s*\.\s*(theme|colorMode|weightUnit|appIcon)\s+as\s+\w/.test(stripComments(f.content)))
+      .filter(f => /\bprefs\s*\.\s*(theme|colorMode|weightUnit)\s+as\s+\w/.test(stripComments(f.content)))
       .map(f => `${f.path} — casts a preferences appearance field; the store state already carries the union.`)
     expect(violations).toEqual([])
 
     // Non-vacuity for the matcher: it must fire on the shape being banned.
-    expect(/\bprefs\s*\.\s*(theme|colorMode|weightUnit|appIcon)\s+as\s+\w/.test('prefs.weightUnit as WeightUnit'))
+    expect(/\bprefs\s*\.\s*(theme|colorMode|weightUnit)\s+as\s+\w/.test('prefs.weightUnit as WeightUnit'))
       .toBe(true)
   })
 })
@@ -1003,6 +1074,99 @@ describe('Invariant: RLS enabled on every Supabase table (LIFT-1130)', () => {
     )
 
     expect(violations).toEqual([])
+  })
+})
+
+// ── Invariant: a client may only execute a definer function that is about itself ──
+// Guard: SECURITY DEFINER functions run past row level security, and every
+// function in `public` is callable over PostgREST by whoever may execute it.
+// Supabase's default privileges grant that to anon and authenticated by name.
+// So a definer function is safe to leave client-callable only when it takes its
+// user from auth.uid() AND touches no table that clients are kept out of
+// entirely (RLS on, no policy at all): such a table is the server's own
+// bookkeeping, and a function writing it for a client hands that over.
+// Everything else has to be revoked from both roles.
+
+interface DefinerFunction {
+  name: string
+  body: string
+}
+
+/** The SECURITY DEFINER functions left standing once every migration has run. */
+function definerFunctions(sql: string): DefinerFunction[] {
+  const live = new Map<string, DefinerFunction>()
+  const re = new RegExp(
+    `drop\\s+function\\s+(?:if\\s+exists\\s+)?${SCHEMA}(\\w+)|` +
+    `create\\s+(?:or\\s+replace\\s+)?function\\s+${SCHEMA}(\\w+)([\\s\\S]*?)\\$\\$([\\s\\S]*?)\\$\\$`, 'gi')
+  let m: RegExpExecArray | null
+  while ((m = re.exec(sql)) !== null) {
+    const name = (m[1] ?? m[2]).toLowerCase()
+    live.delete(name)
+    if (!m[1] && /security\s+definer/i.test(m[3])) live.set(name, { name, body: m[4] })
+  }
+  return [...live.values()]
+}
+
+/** Whether anon or authenticated can still execute `fn`, by its last grant or revoke. */
+function isClientExecutable(sql: string, fn: string): boolean {
+  const state: Record<string, boolean> = { anon: true, authenticated: true }
+  const re = new RegExp(
+    `(grant|revoke)\\s+(?:all|execute)\\s+on\\s+function\\s+${SCHEMA}${fn}\\s*\\([^)]*\\)\\s+(?:to|from)\\s+([^;]+);`, 'gi')
+  let m: RegExpExecArray | null
+  while ((m = re.exec(sql)) !== null) {
+    for (const role of m[2].toLowerCase().split(',').map(r => r.trim())) {
+      if (role in state) state[role] = m[1].toLowerCase() === 'grant'
+    }
+  }
+  return state.anon || state.authenticated
+}
+
+/** Tables with RLS on and no policy, i.e. closed to clients altogether. */
+function serverOnlyTables(sql: string): string[] {
+  const withPolicy = new Set(policyStatements(sql).map(p => p.table))
+  return [...rlsEnabledTables(sql)].filter(t => !withPolicy.has(t))
+}
+
+function definerViolations(sql: string): string[] {
+  const closed = serverOnlyTables(sql)
+  return definerFunctions(sql).filter(fn => isClientExecutable(sql, fn.name)).flatMap((fn) => {
+    const touched = closed.filter(t => new RegExp(`\\b${t}\\b`, 'i').test(fn.body))
+    return [
+      ...(/auth\.uid\(\)/i.test(fn.body) ? [] : [`${fn.name}: client-executable but not scoped to auth.uid()`]),
+      ...touched.map(t => `${fn.name}: client-executable but touches ${t}, which clients have no access to`),
+    ]
+  })
+}
+
+describe('Invariant: client-executable SECURITY DEFINER functions stay in their lane', () => {
+  const files = readdirSync(MIGRATIONS_DIR).filter(f => f.endsWith('.sql')).sort()
+  const read = (names: string[]) =>
+    stripSqlComments(names.map(f => readFileSync(join(MIGRATIONS_DIR, f), 'utf-8')).join('\n'))
+
+  it('holds once every migration has run', () => {
+    const sql = read(files)
+    expect(definerFunctions(sql).map(f => f.name)).toEqual(
+      expect.arrayContaining(['claim_coach_request', 'record_coach_usage', 'delete_user_account']))
+    expect(serverOnlyTables(sql)).toContain('coach_global_spend')
+    expect(definerViolations(sql)).toEqual([])
+  })
+
+  it('flags the coach functions as they stood before they became server-only', () => {
+    const before = read(files.filter(f => f < '20261226'))
+    expect(definerViolations(before).map(v => v.split(':')[0])).toEqual(['claim_coach_request', 'record_coach_usage'])
+  })
+
+  it('flags a revoke that names only public', () => {
+    const sql = `create function peek(p uuid) returns void language sql security definer as $$ select 1 $$;
+      revoke all on function peek(uuid) from public;`
+    expect(definerViolations(sql)).toHaveLength(1)
+    expect(definerViolations(sql.replace('from public', 'from public, anon, authenticated'))).toEqual([])
+  })
+
+  it('the RLS re-assertion names every table that existed when it was written', () => {
+    const file = files.find(f => f.endsWith('_reassert_row_level_security.sql'))!
+    const listed = /foreach t in array array\[([\s\S]*?)\]/.exec(read([file]))![1].match(/\w+/g)!
+    expect([...listed].sort()).toEqual(createdTables(read(files.filter(f => f < file))).sort())
   })
 })
 
@@ -1232,7 +1396,7 @@ describe('Invariant: automatic reloads go through guardedReload (#1155)', () => 
 // ── Invariant: dev-only UI is gated on build mode, never on hostname (#1425) ─
 // The Settings dev tools were gated on `window.location.hostname` matching
 // localhost / 127. / 192.168. / 10., and the bundled Capacitor app is served
-// from capacitor://localhost — so every native install rendered "Seed 80k XP"
+// from capacitor://localhost — so every native install rendered "Reset Onboarding"
 // and "Clear All Data" as a normal settings group, in a production bundle,
 // and nothing on the web could see it (happy-dom's hostname is localhost too,
 // so every SettingsSheet test mounted WITH the tools and none asserted their
@@ -1359,86 +1523,6 @@ describe('Invariant: component global listeners are lifecycle-scoped (LIFT-1240)
   })
 })
 
-
-// ── Invariant: tests of now-relative windows pin the clock (#1254) ──
-
-describe('Invariant: tests of now-relative windows pin the clock (#1254)', () => {
-  /**
-   * `calculateBest1RM` is the one windowing helper that reads the clock itself
-   * (`Date.now() - windowMonths`) instead of taking a `now` parameter the way
-   * `promptArbiter`, `coachHistory` and `useAppReview` do — and `scoreSet`
-   * inherits that through it. A test that feeds either one absolute dates is
-   * therefore asserting against the calendar rather than the behaviour, and
-   * passes only until wall-clock time carries its fixtures past the cutoff.
-   *
-   * Not hypothetical: `progressionIntegration.test.ts` picked 2026-03-01 as a
-   * date "safely inside" a 6-month window, went red five months later, and took
-   * `master` — and therefore every open PR — with it (#1254).
-   * `setScoring.test.ts` was roughly a month behind it with the same shape.
-   *
-   * `xp.test.ts` had already found the fix (freeze the clock, then date the
-   * fixtures against it) and documented why. The lesson simply had no way to
-   * reach the next file that needed it, which is what this scan is for: pinning
-   * the clock is cheap, and it is the difference between a test that measures
-   * the window and one that measures the day it was written.
-   */
-  const WINDOW_CONSUMER = /\b(?:calculateBest1RM|scoreSet)\s*\(/
-  const PINS_CLOCK = /vi\.setSystemTime\s*\(/
-
-  /** Every `.ts` test file under a `__tests__/` directory, except this one. */
-  function getTestFiles(dir = SRC_DIR, out: { path: string; content: string }[] = []) {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === 'node_modules') continue
-      const full = join(dir, entry.name)
-      if (entry.isDirectory()) getTestFiles(full, out)
-      else if (/\.test\.ts$/.test(entry.name) && full !== __filename) {
-        out.push({ path: relative(SRC_DIR, full), content: readFileSync(full, 'utf-8') })
-      }
-    }
-    return out
-  }
-
-  it('every test exercising the rolling 1RM window freezes the clock', () => {
-    const consumers = getTestFiles().filter(f => WINDOW_CONSUMER.test(stripComments(f.content)))
-
-    // Non-vacuity: the walker must reach the known consumers, or a broken
-    // regex/walk would let this pass while scanning nothing.
-    expect(consumers.map(f => f.path)).toEqual(
-      expect.arrayContaining([
-        join('lib', '__tests__', 'setScoring.test.ts'),
-        join('lib', '__tests__', 'xp.test.ts'),
-        join('__tests__', 'progressionIntegration.test.ts'),
-      ]),
-    )
-
-    const violations = consumers
-      .filter(f => !PINS_CLOCK.test(f.content))
-      .map(f =>
-        `${f.path} — calls calculateBest1RM/scoreSet without vi.setSystemTime. ` +
-        `Their 6-month window is measured from Date.now(), so fixtures with ` +
-        `absolute dates age out of it and the file fails on a day nobody ` +
-        `touched it (#1254). Freeze the clock and date the fixtures from it.`,
-      )
-
-    expect(violations).toEqual([])
-  })
-
-  it('the scan flags an unpinned consumer and ignores comments (self-test)', () => {
-    const unpinned = "expect(calculateBest1RM(sets)).toBe(263)"
-    expect(WINDOW_CONSUMER.test(stripComments(unpinned))).toBe(true)
-    expect(PINS_CLOCK.test(unpinned)).toBe(false)
-
-    const pinned = "vi.setSystemTime(NOW)\nexpect(scoreSet({ priorSets })).toBe(1)"
-    expect(WINDOW_CONSUMER.test(stripComments(pinned))).toBe(true)
-    expect(PINS_CLOCK.test(pinned)).toBe(true)
-
-    // Importing the symbol is not exercising it, and a comment naming it is not
-    // either — neither should drag a file into the scan.
-    expect(WINDOW_CONSUMER.test(stripComments("import { calculateBest1RM } from '../xp'"))).toBe(false)
-    expect(WINDOW_CONSUMER.test(stripComments('// calculateBest1RM(sets) rolls forward'))).toBe(false)
-  })
-})
-
 describe('Invariant: REPLAYABLE_COLUMNS stays in lockstep with its producers (LIFT-1039)', () => {
   /**
    * The durable journal re-validates every replayed descriptor against
@@ -1494,7 +1578,7 @@ describe('Invariant: REPLAYABLE_COLUMNS stays in lockstep with its producers (LI
 
   const PRODUCERS = [
     { table: 'exercises', marker: 'function _buildExerciseUpsert', source: WORKOUT_STORE },
-    { table: 'sets', marker: 'function _enqueueSetUpsert', source: WORKOUT_STORE },
+    { table: 'sets', marker: 'function _buildSetUpsert', source: WORKOUT_STORE },
   ] as const
 
   it('the extractors find real columns and a real allowlist (non-vacuity)', () => {
@@ -1563,7 +1647,7 @@ describe('Invariant: every always-send NULL column is nullable in the migrations
    * The first balanced `{`…`}` block following `marker` ('' if absent).
    *
    * `at` re-anchors the search inside the marker's region, which is required
-   * rather than decorative: `_enqueueSetUpsert` destructures a typed parameter,
+   * rather than decorative: `_buildSetUpsert` destructures a typed parameter,
    * so the first `{` after its name opens the PARAMETER TYPE, not the row
    * literal — a scan that took it would quietly cover the wrong block and
    * report clean.
@@ -1604,7 +1688,7 @@ describe('Invariant: every always-send NULL column is nullable in the migrations
   /** Every table→producer pair whose upsert payload the client owns. */
   const PRODUCERS = [
     { table: 'exercises', marker: 'function _buildExerciseUpsert', at: 'return {' },
-    { table: 'sets', marker: 'function _enqueueSetUpsert', at: 'const row = {' },
+    { table: 'sets', marker: 'function _buildSetUpsert', at: 'return {' },
   ] as const
 
   it('the scan reaches each producer’s real row literal (non-vacuity)', () => {
@@ -1615,11 +1699,11 @@ describe('Invariant: every always-send NULL column is nullable in the migrations
     const lines = (marker: string, at: string) =>
       stripComments(bodyAfter(WORKOUT_STORE_SRC, marker, at))
     expect(lines('function _buildExerciseUpsert', 'return {')).toContain('plate_count_mode')
-    expect(lines('function _enqueueSetUpsert', 'const row = {')).toContain('estimated_1rm')
+    expect(lines('function _buildSetUpsert', 'return {')).toContain('estimated_1rm')
     // …and specifically NOT the destructured parameter type the naive anchor
     // would have hit, whose declarations are the only `id: string` in scope.
-    expect(lines('function _enqueueSetUpsert', 'const row = {')).not.toContain('id: string')
-    expect(bodyAfter(WORKOUT_STORE_SRC, 'function _enqueueSetUpsert')).toContain('id: string')
+    expect(lines('function _buildSetUpsert', 'return {')).not.toContain('id: string')
+    expect(bodyAfter(WORKOUT_STORE_SRC, 'function _buildSetUpsert')).toContain('id: string')
   })
 
   it('the scan finds the exercise upsert’s NULL-sending columns (non-vacuity)', () => {
@@ -2233,12 +2317,10 @@ describe('Invariant: volume math folds bodyweight through effectiveSetWeight (#1
     // helper) the scan below would pass having proved nothing.
     for (const consumer of [
       join('lib', 'sessionSummary.ts'),
-      join('lib', 'trainingReport.ts'),
-      join('lib', 'themeStats.ts'),
-      join('composables', 'useVolumeTrend.ts'),
       join('composables', 'useTagVolumeTrend.ts'),
       join('composables', 'useCalendarData.ts'),
       join('components', 'ExerciseGraph.vue'),
+      join('lib', 'yearRecap.ts'),
     ]) {
       expect(paths).toContain(consumer)
       expect(files.find(f => f.path === consumer)!.content).toMatch(/effectiveSetWeight/)
@@ -2282,7 +2364,7 @@ describe('Invariant: volume math folds bodyweight through effectiveSetWeight (#1
           'weighted one (#1333). Multiply `effectiveSetWeight(set, exercise)` ' +
           'instead — it is exactly `set.weight` for every other exercise. If the ' +
           'row has been flattened away from its exercise, resolve the effective ' +
-          'weight where the exercise is still in scope (see trainingReport.ts).',
+          'weight where the exercise is still in scope.',
       )
 
     expect(violations).toEqual([])
@@ -2911,7 +2993,7 @@ describe('Invariant: the log sheet words an ADDED load through the formatter (LI
     ['liveEstimate', 'the live 1RM estimate: epley over the folded load (#1328)'],
     ['displayWeight(intensityOneRM!)', 'the max an intensity percentage is taken of: the folded PR'],
     ['row.e1rm', "an intensity row's e1RM: of the whole load, not the row's added weight"],
-    ['liveXPPreview.best1RM', 'the best e1RM a typed set is scored against'],
+    ['displayWeight(establishedBest)', 'the best e1RM a typed set is measured against'],
     ['currentBarWeight', 'the bar'],
     ['newExerciseBarWeight', 'the bar, on the new-exercise form'],
     ['denom', 'a plate'],
@@ -3356,7 +3438,7 @@ describe('Invariant: every merge timestamp has an authority that moves it (LIFT-
    */
   const PRODUCERS: Record<string, { file: string; marker: string; at: string }> = {
     exercises: { file: 'workout.ts', marker: 'function _buildExerciseUpsert', at: 'return {' },
-    sets: { file: 'workout.ts', marker: 'function _enqueueSetUpsert', at: 'const row = {' },
+    sets: { file: 'workout.ts', marker: 'function _buildSetUpsert', at: 'return {' },
     bodyweight_entries: { file: 'bodyweight.ts', marker: '_enqueueEntryUpsert(', at: 'const row = {' },
     user_preferences: { file: 'preferences.ts', marker: '_persist() {', at: 'const row = {' },
   }
@@ -3774,9 +3856,8 @@ describe('Invariant: every weekly-target write goes through the range guard (LIF
 // account's row (fresh install, new sign-in, the first sign-in after the
 // sign-out wipe) those fields were defaults, and nothing waited for the read:
 // a failed first read let the next settings change overwrite the account's
-// gyms / coach profile / weight unit, and a committed set delete's
-// `removeSetXP` replace its XP history, streaks and unlocks — with every other
-// device then adopting the defaults remote-wins.
+// gyms / coach profile / weight unit, and its streak history — with every
+// other device then adopting the defaults remote-wins.
 //
 // Both stores now return early from their push until `_accountRowRead` is set
 // by a successful read. The rule is DERIVED in both directions that can drift:

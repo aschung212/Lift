@@ -27,9 +27,6 @@ describe('usePreferencesStore', () => {
       expect(store.features.weight).toBe(true)
     })
 
-    it('reports correct enabledCount', () => {
-      expect(store.enabledCount).toBe(3)
-    })
   })
 
   // LIFT-1177: appearance/behavior settings are hydrated in the STATE FACTORY
@@ -90,7 +87,6 @@ describe('usePreferencesStore', () => {
     const CORRUPT_BLOB = JSON.stringify({
       features: 'abc',
       experience: { prCelebrations: 'false', haptics: 'false' },
-      filters: { warmupThreshold: '0.75' },
     })
 
     it('hydrates defaults, not character-index keys, from a string features field', () => {
@@ -98,17 +94,6 @@ describe('usePreferencesStore', () => {
       setActivePinia(createPinia())
       const corrupted = usePreferencesStore()
       expect(corrupted.features).toEqual({ workouts: true, calendar: true, weight: true })
-      // The consequence that made this more than a typing nit: enabledCount is
-      // Object.values(features).filter(Boolean).length, and toggleFeature uses
-      // it as the "you can't disable your last tab" floor. Spread, 'abc' added
-      // three truthy keys, so all three real tabs could be switched off and
-      // App.vue's visibleTabs would render an empty tab bar.
-      expect(corrupted.enabledCount).toBe(3)
-      corrupted.toggleFeature('calendar')
-      corrupted.toggleFeature('weight')
-      corrupted.toggleFeature('workouts')
-      expect(corrupted.features.workouts).toBe(true)
-      expect(corrupted.enabledCount).toBe(1)
     })
 
     it('reads a stringified experience opt-out as the default instead of truthy', () => {
@@ -118,16 +103,6 @@ describe('usePreferencesStore', () => {
       expect(corrupted.experience.prCelebrations).toBe(true)
       expect(corrupted.experience.haptics).toBe(true)
       expect(typeof corrupted.experience.prCelebrations).toBe('boolean')
-    })
-
-    it('keeps warmupThreshold a finite number so the ratio comparison still fires', () => {
-      localStorageMock.setItem('user-preferences', CORRUPT_BLOB)
-      setActivePinia(createPinia())
-      const corrupted = usePreferencesStore()
-      expect(corrupted.filters.warmupThreshold).toBe(0.75)
-      expect(Number.isFinite(corrupted.filters.warmupThreshold)).toBe(true)
-      // Settings renders Math.round(t * 100) — "NaN%" is what a string produced.
-      expect(Math.round(corrupted.filters.warmupThreshold * 100)).toBe(75)
     })
 
     it('does not launder the corruption back into the persisted blob', () => {
@@ -140,103 +115,70 @@ describe('usePreferencesStore', () => {
       const stored = JSON.parse(localStorageMock.getItem('user-preferences')!)
       expect(stored.features).toEqual({ workouts: true, calendar: true, weight: true })
       expect(stored.experience).toEqual({
-        prCelebrations: true, haptics: true, screenWakeLock: true, restTimerNotification: true,
+        prCelebrations: true, haptics: true, sounds: true, screenWakeLock: true, restTimerNotification: true,
       })
-      expect(stored.filters).toEqual({ warmupThreshold: 0.75 })
     })
 
-    it('_applyPreferences guards the same three fields as the state factory', () => {
-      store.setWarmupThreshold(0.6)
+    it('_applyPreferences guards the same fields as the state factory', () => {
       store.setExperienceFlag('haptics', false)
       store._applyPreferences(JSON.parse(CORRUPT_BLOB))
       expect(store.features).toEqual({ workouts: true, calendar: true, weight: true })
       expect(store.experience).toEqual({
-        prCelebrations: true, haptics: true, screenWakeLock: true, restTimerNotification: true,
+        prCelebrations: true, haptics: true, sounds: true, screenWakeLock: true, restTimerNotification: true,
       })
-      expect(store.filters).toEqual({ warmupThreshold: 0.75 })
     })
 
     it('still accepts a well-formed partial blob through both paths', () => {
       // The guards rebuild from defaults, so prove they don't flatten a real
       // user's settings on the way through.
       const good = JSON.stringify({
-        features: { workouts: true, calendar: false, weight: true },
-        experience: { prCelebrations: false, haptics: false, screenWakeLock: true, restTimerNotification: false },
-        filters: { warmupThreshold: 0.85 },
+        features: { workouts: true, calendar: true, weight: false },
+        experience: { prCelebrations: false, haptics: false, sounds: false, screenWakeLock: true, restTimerNotification: false },
       })
       localStorageMock.setItem('user-preferences', good)
       setActivePinia(createPinia())
       const hydrated = usePreferencesStore()
-      expect(hydrated.features.calendar).toBe(false)
+      expect(hydrated.features.weight).toBe(false)
       expect(hydrated.experience.prCelebrations).toBe(false)
       expect(hydrated.experience.restTimerNotification).toBe(false)
-      expect(hydrated.filters.warmupThreshold).toBe(0.85)
 
       hydrated._applyPreferences(JSON.parse(good))
-      expect(hydrated.features.calendar).toBe(false)
+      expect(hydrated.features.weight).toBe(false)
       expect(hydrated.experience.haptics).toBe(false)
-      expect(hydrated.filters.warmupThreshold).toBe(0.85)
     })
   })
 
   describe('toggleFeature', () => {
-    it('disables a feature when toggled off', () => {
-      store.toggleFeature('calendar')
-      expect(store.features.calendar).toBe(false)
-      expect(store.enabledCount).toBe(2)
-    })
-
-    it('re-enables a feature when toggled on', () => {
-      store.toggleFeature('calendar')
-      store.toggleFeature('calendar')
-      expect(store.features.calendar).toBe(true)
-    })
-
-    it('prevents disabling the last enabled feature', () => {
-      store.toggleFeature('calendar')
+    it('hides the Weight tab and brings it back', () => {
       store.toggleFeature('weight')
-      // Now only workouts is enabled — toggling it should be blocked
-      store.toggleFeature('workouts')
-      expect(store.features.workouts).toBe(true)
-      expect(store.enabledCount).toBe(1)
-    })
-  })
-
-  describe('toggleFeature edge cases', () => {
-    it('toggling multiple features tracks enabledCount correctly', () => {
-      expect(store.enabledCount).toBe(3)
-      store.toggleFeature('calendar')
-      expect(store.enabledCount).toBe(2)
+      expect(store.features.weight).toBe(false)
       store.toggleFeature('weight')
-      expect(store.enabledCount).toBe(1)
-      // Can't disable the last one
-      store.toggleFeature('workouts')
-      expect(store.enabledCount).toBe(1)
+      expect(store.features.weight).toBe(true)
     })
   })
 
   describe('persistence', () => {
     it('persists feature state to localStorage', () => {
-      store.toggleFeature('calendar')
+      store.toggleFeature('weight')
       const stored = JSON.parse(localStorageMock.getItem('user-preferences')!)
-      expect(stored.features.calendar).toBe(false)
+      expect(stored.features.weight).toBe(false)
     })
 
     it('backs up to IndexedDB on persist', async () => {
       const { backupToIDB } = await import('../../lib/durableStorage')
       vi.mocked(backupToIDB).mockClear()
 
-      store.toggleFeature('calendar')
+      store.toggleFeature('weight')
 
       expect(backupToIDB).toHaveBeenCalledWith(
         'user-preferences',
-        expect.stringContaining('"calendar":false'),
+        expect.stringContaining('"weight":false'),
       )
     })
 
     it('loads persisted state from localStorage on init', async () => {
       localStorageMock.setItem('user-preferences', JSON.stringify({
-        features: { workouts: true, calendar: false, weight: true }
+        features: { workouts: true, calendar: true, weight: false }
       }))
 
       const pinia = createPinia()
@@ -244,7 +186,7 @@ describe('usePreferencesStore', () => {
       const freshStore = usePreferencesStore()
       await freshStore.init('test-user')
 
-      expect(freshStore.features.calendar).toBe(false)
+      expect(freshStore.features.weight).toBe(false)
       expect(freshStore.features.workouts).toBe(true)
     })
 
@@ -265,7 +207,7 @@ describe('usePreferencesStore', () => {
     it('merges persisted state with defaults for missing keys', async () => {
       // Simulate old localStorage with fewer features
       localStorageMock.setItem('user-preferences', JSON.stringify({
-        features: { workouts: false }
+        features: { weight: false }
       }))
 
       const pinia = createPinia()
@@ -273,10 +215,18 @@ describe('usePreferencesStore', () => {
       const freshStore = usePreferencesStore()
       await freshStore.init('test-user')
 
-      expect(freshStore.features.workouts).toBe(false)
+      expect(freshStore.features.weight).toBe(false)
       // Missing keys should get defaults
+      expect(freshStore.features.workouts).toBe(true)
       expect(freshStore.features.calendar).toBe(true)
-      expect(freshStore.features.weight).toBe(true)
+    })
+
+    it('brings back a Workouts or Calendar tab hidden by an older version', () => {
+      localStorageMock.setItem('user-preferences', JSON.stringify({
+        features: { workouts: false, calendar: false, weight: false },
+      }))
+      setActivePinia(createPinia())
+      expect(usePreferencesStore().features).toEqual({ workouts: true, calendar: true, weight: false })
     })
 
     it('init sets userId', async () => {
@@ -843,43 +793,6 @@ describe('usePreferencesStore', () => {
       expect(stored.features).toBeDefined()
       expect(stored.weightGoal).toBeDefined()
       expect(stored.experience).toBeDefined()
-      expect(stored.filters).toBeDefined()
-    })
-
-    it('appIcon defaults to "default"', () => {
-      expect(store.appIcon).toBe('default')
-    })
-
-    it('setAppIcon updates and persists', () => {
-      store.setAppIcon('fire')
-      expect(store.appIcon).toBe('fire')
-      const stored = JSON.parse(localStorageMock.getItem('user-preferences')!)
-      expect(stored.appIcon).toBe('fire')
-    })
-
-    it('init loads appIcon from JSON blob', async () => {
-      localStorageMock.setItem('user-preferences', JSON.stringify({
-        features: { workouts: true, calendar: true, weight: true },
-        appIcon: 'midnight',
-      }))
-
-      const pinia = createPinia()
-      setActivePinia(pinia)
-      const freshStore = usePreferencesStore()
-      await freshStore.init('test-user')
-
-      expect(freshStore.appIcon).toBe('midnight')
-    })
-
-    it('_reloadFromStorage picks up appIcon', () => {
-      localStorageMock.setItem('user-preferences', JSON.stringify({
-        features: { workouts: true, calendar: true, weight: true },
-        appIcon: 'love',
-      }))
-
-      store._reloadFromStorage()
-
-      expect(store.appIcon).toBe('love')
     })
   })
 
@@ -958,37 +871,31 @@ describe('usePreferencesStore', () => {
   describe('coachProfile (#931)', () => {
     it('defaults to an empty deep_audit profile', () => {
       expect(store.coachProfile.reviewMode).toBe('deep_audit')
-      expect(store.coachProfile.sex).toBe('')
-      expect(store.coachProfile.age).toBeNull()
+      expect(store.coachProfile.experience).toBe('')
+      expect(store.coachProfile.injuries).toBe('')
     })
 
     it('setCoachProfile merges, sanitizes, and persists to the synced blob', () => {
-      store.setCoachProfile({ sex: 'male', age: 31, primaryGoal: 'hypertrophy' })
-      expect(store.coachProfile).toMatchObject({ sex: 'male', age: 31, primaryGoal: 'hypertrophy' })
+      store.setCoachProfile({ experience: 'advanced', primaryGoal: 'hypertrophy' })
+      expect(store.coachProfile).toMatchObject({ experience: 'advanced', primaryGoal: 'hypertrophy' })
       // A later partial update preserves prior fields.
-      store.setCoachProfile({ daysPerWeek: 4 })
-      expect(store.coachProfile).toMatchObject({ sex: 'male', daysPerWeek: 4 })
+      store.setCoachProfile({ injuries: ' left knee ' })
+      expect(store.coachProfile).toMatchObject({ experience: 'advanced', injuries: 'left knee' })
 
       const stored = JSON.parse(localStorageMock.getItem('user-preferences')!)
-      expect(stored.coachProfile).toMatchObject({ sex: 'male', age: 31, daysPerWeek: 4 })
-    })
-
-    it('rejects an out-of-range value at the setter boundary', () => {
-      store.setCoachProfile({ age: 5, daysPerWeek: 99 })
-      expect(store.coachProfile.age).toBeNull()
-      expect(store.coachProfile.daysPerWeek).toBeNull()
+      expect(stored.coachProfile).toMatchObject({ experience: 'advanced', primaryGoal: 'hypertrophy', injuries: 'left knee' })
     })
 
     it('_reloadFromStorage sanitizes a persisted profile', () => {
       localStorageMock.setItem('user-preferences', JSON.stringify({
         features: { workouts: true, calendar: true, weight: true },
-        coachProfile: { sex: 'female', experience: 'advanced', reviewMode: 'quick_checkin', age: 'bad' },
+        coachProfile: { experience: 'advanced', reviewMode: 'quick_checkin', injuries: 7, age: 34 },
       }))
 
       store._reloadFromStorage()
 
-      expect(store.coachProfile).toMatchObject({ sex: 'female', experience: 'advanced', reviewMode: 'quick_checkin' })
-      expect(store.coachProfile.age).toBeNull()
+      expect(store.coachProfile).toMatchObject({ experience: 'advanced', reviewMode: 'quick_checkin', injuries: '' })
+      expect(store.coachProfile).not.toHaveProperty('age')
     })
   })
 

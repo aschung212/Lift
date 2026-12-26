@@ -82,7 +82,40 @@ export function isEndOfDayStamp(iso: string): boolean {
  * suffix (`key + 'T12:00:00'`) to avoid timezone rollover at the boundary.
  */
 export function formatShortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return formatLocalDay(new Date(iso), SHORT_DATE)
+}
+
+/**
+ * Display date for a day in the user's history: "Jan 5" this year, "Jan 5, 2025"
+ * for any other. History lists run back for years, and a bare "Jan 5" there
+ * names one day per year.
+ *
+ * @param dayKey   local YYYY-MM-DD (`setDayKey`), never a raw timestamp
+ * @param todayKey local YYYY-MM-DD of the current day
+ */
+export function formatHistoryDate(dayKey: string, todayKey: string): string {
+  const day = new Date(dayKey + 'T12:00:00')
+  return formatLocalDay(day, dayKey.slice(0, 4) === todayKey.slice(0, 4) ? SHORT_DATE : SHORT_DATE_YEAR)
+}
+
+/** Chart-axis label for a span longer than a year: "Jan ’25", month and year. */
+export function formatAxisMonth(dayKey: string): string {
+  return `${formatLocalDay(new Date(dayKey + 'T12:00:00'), MONTH)} ’${dayKey.slice(2, 4)}`
+}
+
+// `toLocaleDateString` builds a new Intl formatter on every call, and these
+// labels are rendered by the hundred (list rows, chart points). The shared ones
+// format in UTC and are handed the LOCAL calendar day as a UTC instant, because
+// a formatter pins its time zone when it is built and would name the wrong day
+// after the phone crosses into another one.
+const SHORT_DATE = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+const SHORT_DATE_YEAR = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+const MONTH = new Intl.DateTimeFormat(undefined, { month: 'short', timeZone: 'UTC' })
+
+function formatLocalDay(d: Date, format: Intl.DateTimeFormat): string {
+  // `format()` throws on an invalid date, where `toLocaleDateString` returned this.
+  if (Number.isNaN(d.getTime())) return 'Invalid Date'
+  return format.format(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
 }
 
 /** Whole days between two local YYYY-MM-DD keys (positive when `b` is later). */

@@ -296,4 +296,35 @@ describe('AuthScreen', () => {
       expect(wrapper.find('.authError').text()).toBe('OAuth popup closed')
     })
   })
+
+  describe('while a sign-in is in flight (#1276)', () => {
+    const locked = () => ['.authGoogle', '.authGuestBtn', '.authSubmitBtn']
+      .map(sel => wrapper.find(sel).attributes('disabled') !== undefined)
+
+    it('says Google is opening and locks every other way in', async () => {
+      let finish!: (v: { error: { message: string } | null }) => void
+      mockSignInWithProvider.mockReturnValueOnce(new Promise(r => { finish = r }))
+      await wrapper.find('.authGoogle').trigger('click')
+
+      expect(wrapper.find('.authGoogle').text()).toBe('Opening Google…')
+      expect(locked()).toEqual([true, true, true])
+      await wrapper.find('.authGoogle').trigger('click')
+      expect(mockSignInWithProvider).toHaveBeenCalledTimes(1)
+
+      finish({ error: { message: 'Popup blocked' } })
+      await flushPromises()
+      expect(locked()).toEqual([false, false, false])
+      expect(wrapper.find('.authGoogle').text()).toBe('Continue with Google')
+    })
+
+    it('stays locked through a successful redirect, and unlocks as the page leaves', async () => {
+      await wrapper.find('.authGoogle').trigger('click')
+      await flushPromises()
+      expect(locked()).toEqual([true, true, true])
+      // Back restores the page as it left, so it must not leave locked.
+      window.dispatchEvent(new Event('pagehide'))
+      await flushPromises()
+      expect(locked()).toEqual([false, false, false])
+    })
+  })
 })

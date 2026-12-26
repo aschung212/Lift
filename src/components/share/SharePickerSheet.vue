@@ -40,7 +40,7 @@
           <div class="spThumbCard" :class="{ spThumbCardStory: format === 'story' }">
             <div class="spThumbInner" :class="{ spThumbInnerStory: format === 'story' }">
               <component :is="cardComponent(card.id)" v-bind="cardProps" />
-              <span v-if="showWatermark" class="spWatermark" aria-hidden="true">{{ WATERMARK_TEXT }}</span>
+              <span class="spWatermark" aria-hidden="true">{{ WATERMARK_TEXT }}</span>
             </div>
           </div>
           <span class="spThumbLabel">{{ card.label }}</span>
@@ -78,7 +78,6 @@ import { shareCardProps, type ShareCardSubject } from '../../lib/shareSubject'
 import { useWorkoutShare } from '../../composables/useWorkoutShare'
 import { useTheme } from '../../composables/useTheme'
 import { useModal } from '../../composables/useModal'
-import { useSupporter } from '../../composables/useSupporter'
 import { useAnalytics } from '../../composables/useAnalytics'
 
 const props = defineProps<{
@@ -102,11 +101,7 @@ const emit = defineEmits<{ (e: 'close'): void }>()
 const { open: activateTrap, close: deactivateTrap } = useModal({ selector: '.spOverlay', lockScroll: false })
 const { currentTheme, resolvedMode } = useTheme()
 const { shareCard, downloadCard, isSharing } = useWorkoutShare()
-const { isSupporter } = useSupporter()
 const { logEvent } = useAnalytics()
-
-// Free tier gets the "Made with Logbook" watermark; supporters get clean cards.
-const showWatermark = computed(() => !isSupporter.value)
 
 const FORMAT_OPTIONS: { value: CardFormat; label: string }[] = [
   { value: 'square', label: 'Post' },
@@ -181,7 +176,6 @@ async function onShare() {
     subject: props.subject,
     theme: currentTheme.value,
     mode: resolvedMode.value,
-    watermark: showWatermark.value,
   })
   if (res.kind === 'downloaded') lastResult.value = `Saved ${res.filename}`
   else if (res.kind === 'shared') emit('close')
@@ -200,7 +194,6 @@ async function onSave() {
     subject: props.subject,
     theme: currentTheme.value,
     mode: resolvedMode.value,
-    watermark: showWatermark.value,
   })
   if (res.kind === 'downloaded') lastResult.value = `Saved ${res.filename}`
   else if (res.kind === 'error') lastResult.value = 'Save failed — try again'

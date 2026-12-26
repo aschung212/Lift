@@ -1,9 +1,9 @@
 /**
- * LIFT-1494 — the four appearance settings must be coerced into their unions at
+ * LIFT-1494 — the appearance settings must be coerced into their unions at
  * EVERY persistence boundary, not cast into them at the accessors.
  *
  * `initialPreferencesState` declared `theme: 'eternal' as string`, `colorMode`,
- * `weightUnit` and `appIcon` the same way, deliberately widening away the
+ * and `weightUnit` the same way, deliberately widening away the
  * unions, and every consumer re-narrowed with an unchecked cast
  * (`prefs.weightUnit as WeightUnit`). `_applyPreferences` and `loadLocalSettings`
  * accepted ANY string, so a corrupt or future-version value flowed through the
@@ -59,13 +59,12 @@ vi.mock('../../lib/durableStorage', () => ({
 
 import { usePreferencesStore } from '../preferences'
 
-/** A blob whose four appearance fields are all values the app cannot render. */
+/** A blob whose appearance fields are all values the app cannot render. */
 const CORRUPT_BLOB = {
   features: { workouts: true, calendar: true, weight: true },
   theme: 'future-theme',
   colorMode: 'sepia',
   weightUnit: 'pounds',
-  appIcon: 'AppIcon-fire',
 }
 
 function readStoredPayload(): Record<string, unknown> {
@@ -87,7 +86,6 @@ describe('appearance settings are sanitized at every boundary (LIFT-1494)', () =
       expect(store.theme).toBe('eternal')
       expect(store.colorMode).toBe('dark')
       expect(store.weightUnit).toBe('lbs')
-      expect(store.appIcon).toBe('default')
     })
 
     it('migrates a legacy theme id carried in the blob', () => {
@@ -100,13 +98,12 @@ describe('appearance settings are sanitized at every boundary (LIFT-1494)', () =
 
     it('still honours a legal blob value', () => {
       localStorageMock.setItem('user-preferences', JSON.stringify({
-        theme: 'water', colorMode: 'light', weightUnit: 'kg', appIcon: 'water',
+        theme: 'water', colorMode: 'light', weightUnit: 'kg',
       }))
       const store = usePreferencesStore()
       expect(store.theme).toBe('water')
       expect(store.colorMode).toBe('light')
       expect(store.weightUnit).toBe('kg')
-      expect(store.appIcon).toBe('water')
     })
 
     it('coerces corrupt LEGACY standalone keys too', () => {
@@ -130,7 +127,6 @@ describe('appearance settings are sanitized at every boundary (LIFT-1494)', () =
       expect(store.theme).toBe('eternal')
       expect(store.colorMode).toBe('dark')
       expect(store.weightUnit).toBe('lbs')
-      expect(store.appIcon).toBe('default')
     })
 
     it('leaves a field the payload does not carry alone', () => {
@@ -155,7 +151,6 @@ describe('appearance settings are sanitized at every boundary (LIFT-1494)', () =
       expect(store.theme).toBe('eternal')
       expect(store.colorMode).toBe('dark')
       expect(store.weightUnit).toBe('lbs')
-      expect(store.appIcon).toBe('default')
     })
 
     it('does not write the corruption back into the local payload', async () => {
@@ -169,7 +164,6 @@ describe('appearance settings are sanitized at every boundary (LIFT-1494)', () =
       expect(stored.theme).toBe('eternal')
       expect(stored.colorMode).toBe('dark')
       expect(stored.weightUnit).toBe('lbs')
-      expect(stored.appIcon).toBe('default')
     })
 
     it('keeps the FOUC mirror keys legal so the pre-Pinia bootstrap agrees', async () => {
@@ -194,11 +188,9 @@ describe('appearance settings are sanitized at every boundary (LIFT-1494)', () =
       store.setTheme('nope' as never)
       store.setColorMode('sepia' as never)
       store.setWeightUnit('pounds' as never)
-      store.setAppIcon('bogus' as never)
       expect(store.theme).toBe('eternal')
       expect(store.colorMode).toBe('dark')
       expect(store.weightUnit).toBe('lbs')
-      expect(store.appIcon).toBe('default')
     })
 
     it('still converts stored bar weights on a real unit toggle', async () => {

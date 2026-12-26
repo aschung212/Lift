@@ -1,19 +1,14 @@
 /**
- * AI Coach — "bring your own AI" export (issue #931).
+ * AI Review — "bring your own AI" export (issue #931).
  *
- * The server proxy (`api/coach.ts`) holds the Anthropic key and enforces quota,
- * but that key isn't provisioned yet, so the server flow is dormant. Meanwhile
- * the whole coaching brain is already pure and client-side:
  *   - `buildCoachPayload` builds the training digest on-device,
- *   - `COACH_SYSTEM_PROMPT` is provider-agnostic coaching guidance,
- *   - `buildCoachUserMessage` serializes the payload into a delimited data block.
+ *   - `buildCoachUserMessage` serializes it into a delimited data block,
+ *   - this module puts a recommended prompt and the lifter's profile in front.
  *
- * This module composes those into a single ready-to-paste block the user hands
- * to their OWN LLM (Claude, ChatGPT, …). Nothing is sent anywhere by Logbook — the
- * user copies or downloads it and chooses where to paste. This is an OPEN loop:
- * the coaching lives in the user's chat; there is no JSON round-trip back into
- * the app (that's why the recommended prompt asks for prose, not the server's
- * fixed `CoachReview` schema).
+ * The result is a single ready-to-paste block the user hands to their OWN LLM
+ * (Claude, ChatGPT, …). Nothing is sent anywhere by Logbook: the user copies or
+ * downloads it and chooses where to paste. This is an OPEN loop: the coaching
+ * lives in the user's chat and nothing comes back into the app.
  *
  * Pure by design (no browser/network/`import.meta`) so it unit-tests directly
  * and the same text is produced everywhere.
@@ -23,24 +18,14 @@ import type { CoachPayload } from './aiCoach'
 import { buildCoachUserMessage } from './aiCoach'
 
 /**
- * Active transport for the AI Review.
- *   - `'byo'`  — this module: user pastes into their own LLM. No key, no server.
- *   - `'server'` — the `api/coach.ts` proxy. Flip here once an Anthropic key is
- *     provisioned; the server code path stays intact meanwhile.
- * Kept as a single switch so turning the real backend on is a one-line change,
- * not a rewrite.
- */
-export const COACH_MODE: 'byo' | 'server' = 'byo'
-
-/**
  * The recommended prompt shown to (and exported for) the user. This is an ANALYST
  * prompt, not a summarizer: it asks the model to derive per-exercise progression,
  * ramp/frequency/recovery patterns, and e1RM reliability, then synthesize the
  * single highest-leverage change and prescribe concretely — individualized to the
  * `<athlete>` block. It adapts to bodybuilding / powerlifting / general fitness
  * from that profile. Because this is an open loop read in the user's own chat (not
- * parsed by the app), it asks for readable prose of data-driven depth, not the
- * server's fixed JSON schema or a fixed length. The `<athlete>` and `<data>`
+ * parsed by the app), it asks for readable prose of data-driven depth, not a
+ * fixed length. The `<athlete>` and `<data>`
  * blocks are appended by `buildCoachExportText`.
  */
 export const RECOMMENDED_COACH_PROMPT = [

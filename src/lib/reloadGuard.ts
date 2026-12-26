@@ -2,13 +2,12 @@
  * Circuit breaker for AUTOMATIC page reloads (#1155, 2026-08-17 boot-loop
  * hardening).
  *
- * Two boot-path flows legitimately end in a programmatic reload: the
+ * One boot-path flow legitimately ends in a programmatic reload: the
  * IndexedDB-restore path in App.vue (localStorage wiped → restore backup →
- * reload so stores rehydrate) and useServiceWorker's `controllerchange`
- * handler (new SW took control → reload to pick up fresh chunk hashes). Each
- * is correct exactly ONCE. But if the condition that triggered the reload is
- * still true after reloading — a restore that never sticks, an update that
- * re-fires every boot — the page reloads forever. On an installed iOS PWA
+ * reload so stores rehydrate). It is correct exactly ONCE. But if the condition
+ * that triggered the reload is still true after reloading, as with a restore
+ * that never sticks, the page reloads forever. (A service worker update used to
+ * reload too; it now waits for the next launch, #1562.) On an installed iOS PWA
  * that presents as the "A problem repeatedly occurred" kill screen, with zero
  * telemetry, because the app never lives long enough to report anything.
  *

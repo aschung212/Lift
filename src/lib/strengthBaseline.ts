@@ -2,42 +2,36 @@
  * Strength baseline mode — what "your best" means while bulking vs cutting
  * (#1272).
  *
- * Every PR/XP surface in the app already resolves through ONE value: a
+ * Every PR surface in the app already resolves through ONE value: a
  * `sinceDate` day key that says "only sets on or after this day count as your
- * best" (`getExercisePR`, `calculateBest1RM`, `filterSetsSinceBaseline`). Until
+ * best" (`getExercisePR`, `getExercisePRSet`). Until
  * now that day key had exactly one source — the manual `prBaselineDate` anchor
  * a user sets in Settings, or clears with "Start new training block".
  *
  * That anchor works for a bulk, where the goal is to beat your best every
  * session and the peak IS the target. It fails on a cut: strength drops off as
  * the deficit accumulates, so a peak-bulk anchor gets less meaningful every
- * week, PR detection goes quiet, and the XP curve collapses to the working zone
- * — the app stops rewarding a lifter for the hardest part of the year.
+ * week and PR detection goes quiet — the app stops rewarding a lifter for the
+ * hardest part of the year.
  *
  * The fix is a MODE, not a second measurement path:
  *
  *  - `lifetime` (default) — the anchor as it has always behaved. `null` means
- *    all-time for display PRs and the rolling `XP_CONFIG.best1RMWindowMonths`
- *    window for XP.
+ *    all-time.
  *  - `recent` — a rolling window `recentBaselineWeeks` long, recomputed against
- *    today. "Best" means "best you've hit lately", so equaling recent work is a
- *    tie (2× XP) and edging it is a PR (3× XP) even while the lifetime peak is
- *    out of reach.
+ *    today. "Best" means "best you've hit lately", so edging recent work
+ *    is a PR even while the lifetime peak is out of reach.
  *
  * Both modes resolve to the SAME `sinceDate` day key, which is why nothing
  * downstream needs to know the mode exists: display badges, the PR burst, the
- * intensity lens anchor, the PR-target card, and `scoreSet`'s XP calibration
- * all move together by construction. Adding a parallel "recent best" lookup
+ * intensity lens anchor and the PR-target card all move together by
+ * construction. Adding a parallel "recent best" lookup
  * beside the existing one would have meant two answers to "what's my max?" and
  * two places for every future PR consumer to get wrong.
  *
  * The anchor is NOT discarded in recent mode — the two are both floors, so the
  * effective baseline is the LATER of them. A block started three weeks ago
  * still shadows an eight-week window; a block started last year does not.
- *
- * Ledger invariant (unchanged, see usePRBaseline): XP already awarded is never
- * recomputed. Switching modes only affects future set evaluations and badges
- * computed on the fly.
  *
  * Pure and clock-free: `todayKey` is a parameter, like `buildSessionPlan`'s.
  */
@@ -56,9 +50,7 @@ export const DEFAULT_STRENGTH_BASELINE_MODE: StrengthBaselineMode = 'lifetime'
  *
  * Eight weeks is long enough to span a full training block (so a deload week or
  * a missed session can't erase your reference point) and short enough that a
- * peak set from before a cut started has aged out. It is also comfortably
- * shorter than the 6-month `XP_CONFIG.best1RMWindowMonths` fallback, so
- * switching to recent mode always narrows the window rather than widening it.
+ * peak set from before a cut started has aged out.
  */
 export const DEFAULT_RECENT_BASELINE_WEEKS = 8
 export const MIN_RECENT_BASELINE_WEEKS = 2
@@ -107,9 +99,8 @@ export function recentWindowStart(todayKey: string, weeks: number): string | nul
 }
 
 /**
- * The effective PR baseline day key — the single value every PR/XP consumer
- * reads. `null` preserves the legacy all-time (display) / rolling-window (XP)
- * behavior.
+ * The effective PR baseline day key — the single value every PR consumer
+ * reads. `null` means all-time.
  *
  * In recent mode the manual anchor and the rolling window are both floors, so
  * the result is whichever is LATER (the narrower window). Day keys are

@@ -1287,7 +1287,6 @@ describe('vercel.json ignoreCommand — which commits deploy (LIFT-1354)', () =>
     ['index.html'],
     ['src/App.vue'],
     ['public/manifest-icon.png'],
-    ['api/coach.ts'],
   ])('deploys a commit touching %s', (path) => {
     expect(deploys([path])).toBe(true)
   })
@@ -1423,7 +1422,6 @@ const TOP_LEVEL_DEPLOYABILITY: Record<string, Deployability> = {
   '.gitignore': 'deploy',
   '.run-browser-probe.sh': 'deploy',
   '.shellcheckrc': 'deploy',
-  'api': 'deploy',
   'env.d.ts': 'deploy',
   'index.html': 'deploy',
   'package-lock.json': 'deploy',
@@ -1454,7 +1452,6 @@ const TOP_LEVEL_DEPLOYABILITY: Record<string, Deployability> = {
   'eslint.config.js': 'skip',
   'ios': 'skip',
   'lighthouserc.json': 'skip',
-  'netlify.toml': 'skip',
   'playwright.config.ts': 'skip',
   'scripts': 'skip',
   'supabase': 'skip',

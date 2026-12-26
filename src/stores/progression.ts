@@ -2,10 +2,12 @@ import { defineStore } from 'pinia'
 import { supabase } from '../lib/supabase'
 import { syncQueue } from '../lib/syncQueue'
 import type { Tables, Json } from '../lib/database.types'
-import { logWeeklySnapshot } from '../lib/xpInstrumentation'
-import { resolveThemeId, type ThemeId } from '../lib/themes'
-import type { StreakHistoryEntry } from '../lib/xp'
-import { XP_CONFIG, DEFAULT_WEEKLY_TARGET, sanitizeWeeklyTarget, sanitizePendingTargetChange } from '../lib/xp'
+import {
+  DEFAULT_WEEKLY_TARGET,
+  sanitizeWeeklyTarget,
+  sanitizePendingTargetChange,
+  type StreakHistoryEntry,
+} from '../lib/weeklyTarget'
 import { isPlainObject } from '../lib/storage'
 import { persistStoreData, loadStoreData } from '../lib/storePersistence'
 import { reportFetchError } from '../lib/fetchErrorClassifier'
@@ -13,152 +15,29 @@ import { isAuthError, ensureFreshSession } from '../lib/sessionHealth'
 import { setDayKey } from '../lib/dates'
 import { classifySyncError, type SyncErrorKind } from '../lib/syncStatus'
 import { bindAccountRow, holdAccountRow, hasReadAccountRow, markAccountRowRead, forgetAccountRow } from '../lib/accountRowRead'
-import {
-  themeUnlocksToJson,
-  streakHistoryToJson,
-  xpPerSetToJson,
-  bodyweightDatesToJson,
-  parseStreakHistory,
-  parseUnlockedThemes,
-  parseXpPerSet,
-  parseBodyweightDates,
-} from '../lib/jsonColumns'
+import { streakHistoryToJson, parseStreakHistory } from '../lib/jsonColumns'
 
 const STORAGE_KEY = 'user-progression'
 
 // --- Types ---
 
-export interface StreakWeekEntry extends StreakHistoryEntry {
-  combinedMultiplier: number
-}
-
-export interface ThemeUnlock {
-  id: ThemeId
-  unlockedAt: string            // ISO timestamp
-  totalXPAtUnlock?: number      // snapshot for share cards
-  totalSetsAtUnlock?: number    // snapshot for share cards
-}
-
-export interface SetXPEntry {
-  xp: number
-  theme: string
-  epoch: number
-  zone: string
-  isPR: boolean
-  isRepPR: boolean
-}
-
+/** The weekly training goal and the streak it has built. */
 export interface ProgressionState {
-  totalXP: number
   streakWeeks: number
   weeklyTarget: number                // 1-7, user-set (range owned by sanitizeWeeklyTarget)
-  pendingTargetChange: number | null   // staged change, takes effect next Monday
-  showProgression: boolean             // verbose vs quiet mode
-  progressionEnabled: boolean          // explicit flag: has user activated progression?
-  epoch: number                        // progression epoch (increments on reset, enables prestige)
-  unlockedThemes: ThemeUnlock[]        // themes with unlock timestamps
-  starterTheme: ThemeId | null
-  starterConfirmed: boolean            // false = trial period, all starters unlocked
-  streakHistory: StreakWeekEntry[]     // append-only
-  xpPerSet: Record<string, SetXPEntry | number>  // setId → XP data (number = legacy format)
-  bodyweightXPDates: string[]         // dates that earned bodyweight XP
+  pendingTargetChange: number | null  // staged change, takes effect next Monday
+  streakHistory: StreakHistoryEntry[] // append-only
 }
-
-// --- Unlock Thresholds (placeholder — tune with real data) ---
-
-export interface UnlockTier {
-  level: number
-  xpRequired: number
-  themeId: ThemeId | null  // null = starter pick slot
-}
-
-export const UNLOCK_TIERS: UnlockTier[] = [
-  { level: 0, xpRequired: 0, themeId: 'pearl' },
-  { level: 1, xpRequired: 5_000, themeId: null },     // starter pick fills this
-  { level: 2, xpRequired: 15_000, themeId: 'air' },
-  { level: 3, xpRequired: 40_000, themeId: 'amethyst' },
-  { level: 4, xpRequired: 80_000, themeId: 'midnight' },
-  { level: 5, xpRequired: 150_000, themeId: 'earth' },
-  { level: 6, xpRequired: 300_000, themeId: 'love' },
-  { level: 7, xpRequired: 500_000, themeId: null },    // remaining starter themes fill these
-  { level: 8, xpRequired: 1_000_000, themeId: 'eternal' },
-]
 
 // --- Helpers ---
 
 function defaultState(): ProgressionState {
   return {
-    totalXP: 0,
     streakWeeks: 0,
     weeklyTarget: DEFAULT_WEEKLY_TARGET,
     pendingTargetChange: null,
-    showProgression: true,
-    progressionEnabled: false,
-    epoch: 1,
-    unlockedThemes: [{ id: 'pearl', unlockedAt: new Date().toISOString() }],
-    starterTheme: null,
-    starterConfirmed: false,
     streakHistory: [],
-    xpPerSet: {},
-    bodyweightXPDates: [],
   }
-}
-
-/** Get the XP value from a set entry (handles legacy number format). */
-export function getSetXP(entry: SetXPEntry | number): number {
-  return typeof entry === 'number' ? entry : entry.xp
-}
-
-/** Check if a theme is in the unlocked list. */
-function hasTheme(themes: ThemeUnlock[], id: ThemeId): boolean {
-  return themes.some(t => t.id === id)
-}
-
-/** Add a theme to the unlocked list with current timestamp and stats snapshot. */
-function addTheme(themes: ThemeUnlock[], id: ThemeId, totalXP = 0, totalSets = 0): void {
-  if (!hasTheme(themes, id)) {
-    themes.push({ id, unlockedAt: new Date().toISOString(), totalXPAtUnlock: totalXP, totalSetsAtUnlock: totalSets })
-  }
-}
-
-/** Get just the theme IDs from the unlock list. */
-export function getUnlockedThemeIds(themes: ThemeUnlock[]): ThemeId[] {
-  return themes.map(t => t.id)
-}
-
-/** Merge two xpPerSet maps: union of keys, higher XP wins on conflict. */
-export function mergeXpPerSet(
-  local: Record<string, SetXPEntry | number>,
-  remote: Record<string, SetXPEntry | number>,
-): Record<string, SetXPEntry | number> {
-  const merged = { ...local }
-  for (const [id, remoteEntry] of Object.entries(remote)) {
-    const localEntry = merged[id]
-    if (!localEntry) {
-      merged[id] = remoteEntry
-    } else if (getSetXP(remoteEntry) > getSetXP(localEntry)) {
-      merged[id] = remoteEntry
-    }
-  }
-  return merged
-}
-
-/** Merge two unlocked theme lists: union by theme ID, keep earliest unlock. */
-export function mergeUnlockedThemes(local: ThemeUnlock[], remote: ThemeUnlock[]): ThemeUnlock[] {
-  const byId = new Map<string, ThemeUnlock>()
-  for (const t of local) byId.set(t.id, t)
-  for (const t of remote) {
-    const existing = byId.get(t.id)
-    if (!existing || (t.unlockedAt && (!existing.unlockedAt || t.unlockedAt < existing.unlockedAt))) {
-      byId.set(t.id, t)
-    }
-  }
-  return Array.from(byId.values())
-}
-
-/** Merge two bodyweight XP date lists: union of unique dates. */
-export function mergeBodyweightDates(local: string[], remote: string[]): string[] {
-  return [...new Set([...local, ...remote])].sort()
 }
 
 /**
@@ -169,8 +48,8 @@ export function mergeBodyweightDates(local: string[], remote: string[]): string[
  * scanning rather than assuming `at(-1)`. Week starts are `YYYY-MM-DD`, so a
  * lexicographic compare IS a chronological one.
  */
-export function latestStreakEntry(history: StreakWeekEntry[]): StreakWeekEntry | null {
-  let latest: StreakWeekEntry | null = null
+export function latestStreakEntry(history: StreakHistoryEntry[]): StreakHistoryEntry | null {
+  let latest: StreakHistoryEntry | null = null
   for (const entry of history) {
     if (!latest || entry.weekStart > latest.weekStart) latest = entry
   }
@@ -196,7 +75,7 @@ export function latestStreakEntry(history: StreakWeekEntry[]): StreakWeekEntry |
  * multi-device disagreement about the same week keeps the store's remote-wins
  * default.
  */
-export function mergeStreakHistory(local: StreakWeekEntry[], remote: StreakWeekEntry[]): StreakWeekEntry[] {
+export function mergeStreakHistory(local: StreakHistoryEntry[], remote: StreakHistoryEntry[]): StreakHistoryEntry[] {
   const localWeek = latestStreakEntry(local)?.weekStart ?? ''
   const remoteWeek = latestStreakEntry(remote)?.weekStart ?? ''
   if (localWeek > remoteWeek) return local
@@ -204,68 +83,26 @@ export function mergeStreakHistory(local: StreakWeekEntry[], remote: StreakWeekE
   return local.length > remote.length ? local : remote
 }
 
-/** Recalculate totalXP from xpPerSet + bodyweight dates. */
-function recalcTotalXP(xpPerSet: Record<string, SetXPEntry | number>, bodyweightDates: string[], bodyweightXPPerDay: number): number {
-  let total = 0
-  for (const entry of Object.values(xpPerSet)) {
-    total += getSetXP(entry)
-  }
-  total += bodyweightDates.length * bodyweightXPPerDay
-  return total
-}
-
-/**
- * Migration: convert old ThemeId[] format to ThemeUnlock[] (LIFT-946).
- *
- * Delegates element-level validation to `parseUnlockedThemes` (the same guard
- * the Supabase-JSON path uses) so the localStorage boundary doesn't invent a
- * weaker second check — it validates every entry's id/unlockedAt, not just the
- * first, resolves each id against the current theme list (LIFT-1503), and still
- * handles the legacy string[] format. Falls back to the default starter (pearl)
- * when the value is absent, empty, or fully malformed.
- */
-function migrateUnlockedThemes(themes: unknown): ThemeUnlock[] {
-  return parseUnlockedThemes(themes as Json) ?? [{ id: 'pearl', unlockedAt: new Date().toISOString() }]
-}
-
 function load(): ProgressionState {
-  // The shared helper owns the read/parse/corrupt-fallback plumbing; the
-  // merge-with-defaults and migration logic below is store-specific.
+  // The shared helper owns the read/parse/corrupt-fallback plumbing.
   const stored = loadStoreData<Record<string, unknown>>(
     'progression',
     STORAGE_KEY,
     () => ({}),
     isPlainObject,
   )
-  const parsed = { ...defaultState(), ...stored } as ProgressionState
-  parsed.unlockedThemes = migrateUnlockedThemes(parsed.unlockedThemes)
-  // Validate the JSON-blob fields through the same guards the Supabase-JSON path
-  // uses (LIFT-946) so a corrupt localStorage entry — a non-numeric xp, a string
-  // date — is dropped at the boundary rather than casting straight into XP math.
-  parsed.xpPerSet = parseXpPerSet(stored.xpPerSet as Json, {})
-  parsed.streakHistory = parseStreakHistory(stored.streakHistory as Json, defaultState().streakHistory)
-  parsed.bodyweightXPDates = parseBodyweightDates(stored.bodyweightXPDates as Json, [])
-  // `starterTheme` is the other persisted ThemeId, and it is worse than inert
-  // when unreadable: `checkUnlocks` feeds it straight to `addTheme` at tier 1,
-  // minting — and then syncing — a permanent unlock for a theme that does not
-  // exist (LIFT-1503). Resolving to null puts the store back in its real
-  // "not picked yet" state, which the starter picker can recover from.
-  parsed.starterTheme = resolveThemeId(parsed.starterTheme)
-  // The streak threshold and its staged change arrive raw out of the same blob
-  // (LIFT-1505). `setWeeklyTarget` clamps, but a value that never came from the
-  // setter — a hand-edited blob, a row written by another client — reached
-  // `evaluateWeek` unchecked, where high silently freezes every streak forever
-  // and zero counts every week including untrained ones.
-  parsed.weeklyTarget = sanitizeWeeklyTarget(parsed.weeklyTarget)
-  parsed.pendingTargetChange = sanitizePendingTargetChange(parsed.pendingTargetChange)
-  if (!parsed.epoch) parsed.epoch = 1
-  // Defensive: if starter was picked and XP earned, the trial is over.
-  // Only infer starterConfirmed — do NOT force progressionEnabled, as the
-  // user may have intentionally disabled progression while keeping their data.
-  if (parsed.starterTheme && parsed.totalXP > 0) {
-    parsed.starterConfirmed = true
+  // Named field by field, so whatever else an older version left in the blob
+  // (XP, theme unlocks) is dropped rather than carried along.
+  const { streakWeeks } = stored
+  return {
+    streakWeeks: typeof streakWeeks === 'number' && Number.isFinite(streakWeeks) ? streakWeeks : 0,
+    // The streak threshold and its staged change are range-checked here as well
+    // as in the setter (LIFT-1505): a value that never came from the setter
+    // would freeze every streak (too high) or count untrained weeks (zero).
+    weeklyTarget: sanitizeWeeklyTarget(stored.weeklyTarget),
+    pendingTargetChange: sanitizePendingTargetChange(stored.pendingTargetChange),
+    streakHistory: parseStreakHistory(stored.streakHistory as Json, []),
   }
-  return parsed
 }
 
 // --- Store ---
@@ -274,25 +111,19 @@ function load(): ProgressionState {
 interface ProgressionSessionState {
   _userId: string | null
   /**
-   * Has this device read `_userId`'s row (LIFT-1515)? The row is upserted
-   * whole on its `user_id` primary key, so until it has, a push would replace
-   * the account's XP history, streak history and unlocks with this device's
-   * copy — `_syncToSupabase` holds it instead.
+   * Has this device read `_userId`'s row (LIFT-1515)? There is one row per
+   * account, so until it has, a push would replace the account's weekly target
+   * and streak history with this device's copy — `_syncToSupabase` holds it
+   * instead.
    */
   _accountRowRead: boolean
-  /**
-   * Set ids whose XP was removed while holding. The read that ends the hold
-   * MERGES xpPerSet as a union, which would hand these straight back, so they
-   * are re-removed after it.
-   */
-  _heldRemovals: string[]
   // Uniform sync-status contract (LIFT-820): observable by the UI.
   syncing: boolean
   lastSyncError: SyncErrorKind | null
 }
 
 function initialSessionState(): ProgressionSessionState {
-  return { _userId: null, _accountRowRead: false, _heldRemovals: [], syncing: false, lastSyncError: null }
+  return { _userId: null, _accountRowRead: false, syncing: false, lastSyncError: null }
 }
 
 export const useProgressionStore = defineStore('progression', {
@@ -307,7 +138,7 @@ export const useProgressionStore = defineStore('progression', {
       // per-tab, and the sync-status fields (LIFT-820) must never be persisted
       // or synced.
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { _userId: _omit, _accountRowRead: _r, _heldRemovals: _h, syncing: _s, lastSyncError: _e, ...state } = this.$state
+      const { _userId: _omit, _accountRowRead: _r, syncing: _s, lastSyncError: _e, ...state } = this.$state
       persistStoreData('progression', STORAGE_KEY, JSON.stringify(state))
     },
 
@@ -320,20 +151,17 @@ export const useProgressionStore = defineStore('progression', {
       // state just reloaded (LIFT-1515) — this tab's copy is the account's now.
       if (!this._accountRowRead && this._userId && hasReadAccountRow('progression', this._userId)) {
         this._accountRowRead = true
-        this._heldRemovals = []
       }
     },
 
     /**
      * Sign-out wipe (called by useAuth.resetStores). Pinia's built-in
      * options-store $reset re-runs the state() factory — whose `...load()`
-     * would re-hydrate the signed-out user's XP/streaks/unlocks straight back
+     * would re-hydrate the signed-out user's goal and streak straight back
      * out of localStorage. A fresh account's first fetch then hits PGRST116
      * (no row) and _syncToSupabase pushes whatever is in memory into the NEW
      * user's row — so the wipe must land both in memory and in the persisted
-     * payload. Object.assign inside $patch replaces each top-level key
-     * wholesale (a plain object-form $patch would deep-merge maps like
-     * xpPerSet, keeping the old user's keys).
+     * payload.
      *
      * It also forgets which account this device's copy was read from, first
      * (LIFT-1515), so the next sign-in reads before it may push.
@@ -356,9 +184,8 @@ export const useProgressionStore = defineStore('progression', {
       this._userId = userId
       // A device that has read this account's row before pushes exactly as it
       // always has; one that never has holds until `_fetchFromSupabase` lands
-      // (LIFT-1515). No base is kept: the merge that read runs already folds
-      // this device's additions into the account's copy — only a removal needs
-      // remembering (`_heldRemovals`).
+      // (LIFT-1515). No base is kept: the read merges the streak history, and
+      // the account's own weekly target wins.
       this._accountRowRead = bindAccountRow('progression', userId).read
     },
 
@@ -371,17 +198,15 @@ export const useProgressionStore = defineStore('progression', {
     _markAccountRowRead(userId: string) {
       if (this._accountRowRead) return
       this._accountRowRead = true
-      this._heldRemovals = []
       markAccountRowRead('progression', userId)
     },
 
     /**
      * Hold pushes for `userId` until the next successful read (LIFT-1545). For
      * a session restored from this device that auth could not refresh yet:
-     * nothing is bound to it, so XP changes made meanwhile are not queued. Held,
-     * the read that follows the refresh merges them into the account's row,
-     * re-applies a deleted set's removal through `_heldRemovals`, and only then
-     * pushes, rather than pushing a copy that has not seen the account's.
+     * nothing is bound to it, so changes made meanwhile are not queued. Held, the
+     * read that follows the refresh merges them into the account's row and only
+     * then pushes, rather than pushing a copy that has not seen the account's.
      */
     holdUntilRead(userId: string) {
       holdAccountRow('progression', userId)
@@ -406,7 +231,7 @@ export const useProgressionStore = defineStore('progression', {
           .single()
         // Signed out (or switched account) mid-read: the answer belongs to a
         // session that no longer exists. Merging it would hand the signed-out
-        // user's XP back to the wiped store, and recording it as read would let
+        // user's streak back to the wiped store, and recording it as read would let
         // the next sign-in push unread defaults (LIFT-1515).
         if (this._userId !== userId) return
         const error = result.error
@@ -450,15 +275,6 @@ export const useProgressionStore = defineStore('progression', {
       // client ever sent; re-narrow on the way in (LIFT-1505).
       this.weeklyTarget = sanitizeWeeklyTarget(data.weekly_target ?? this.weeklyTarget)
       this.pendingTargetChange = sanitizePendingTargetChange(data.pending_target_change ?? this.pendingTargetChange)
-      this.showProgression = data.show_progression ?? this.showProgression
-      this.progressionEnabled = data.progression_enabled ?? this.progressionEnabled
-      // `starter_theme` is a plain text column with no CHECK constraint, so a
-      // value that names no theme must be treated exactly like an absent one
-      // (LIFT-1503) — keep whatever is already in memory rather than adopting a
-      // string `checkUnlocks` would turn into a bogus, syncing unlock entry.
-      this.starterTheme = resolveThemeId(data.starter_theme) ?? this.starterTheme
-      this.starterConfirmed = (data.starter_confirmed as boolean) ?? this.starterConfirmed
-      this.epoch = (data.epoch as number) ?? this.epoch
 
       // Streak state is DERIVED from the append-only history, not a remote-wins
       // scalar (#1269). `evaluateWeek` stamps the post-update count onto every
@@ -472,71 +288,35 @@ export const useProgressionStore = defineStore('progression', {
         ?? data.streak_weeks
         ?? this.streakWeeks
 
-      // Merge collection fields — union strategy, no data loss
-      const remoteThemes = parseUnlockedThemes(data.unlocked_themes) ?? migrateUnlockedThemes([])
-      this.unlockedThemes = mergeUnlockedThemes(this.unlockedThemes, remoteThemes)
-
-      const remoteXpPerSet = parseXpPerSet(data.xp_per_set, {})
-      const mergedXpPerSet = mergeXpPerSet(this.xpPerSet, remoteXpPerSet)
-      // A set deleted while this device was holding (LIFT-1515) had its XP
-      // removed locally but never pushed, so the account's copy still carries
-      // it and the union above just handed it back. The deletion is newer than
-      // the row; honour it.
-      for (const setId of this._heldRemovals) delete mergedXpPerSet[setId]
-      this.xpPerSet = mergedXpPerSet
-
-      const remoteBodyweightDates = parseBodyweightDates(data.bodyweight_xp_dates, [])
-      this.bodyweightXPDates = mergeBodyweightDates(this.bodyweightXPDates, remoteBodyweightDates)
-
-      // Recalculate totalXP from merged data — eliminates drift from stale overwrites
-      this.totalXP = recalcTotalXP(this.xpPerSet, this.bodyweightXPDates, XP_CONFIG.bodyweightXP)
-      // Defensive: if we have a starter theme and XP, the trial is over.
-      // Handles rows written before starter_confirmed column existed.
-      // Do NOT infer progressionEnabled — user may have disabled it intentionally.
-      if (this.starterTheme && this.totalXP > 0) {
-        this.starterConfirmed = true
-      }
       // The account's row is merged in, so this device's copy now carries it:
       // from here on every write is pushed, starting with the merge (LIFT-1515).
       this._markAccountRowRead(userId)
-      // Ensure theme unlocks are consistent with merged XP
-      this.checkUnlocks()
       this._persist()
       this._syncToSupabase()
     },
 
     _syncToSupabase() {
       if (!supabase || !this._userId) return
-      // Held until this device has read the account's row (LIFT-1515). The
-      // upsert below replaces EVERY column on the `user_id` primary key, so
-      // before that read it would overwrite the account's XP history, streak
-      // history and unlocks with this device's copy — defaults on a fresh
-      // install or after the sign-out wipe. Nothing is lost by waiting: the
-      // read's merge folds this device's additions into the account's copy
-      // (and `_heldRemovals` its removals) and then pushes the result.
+      // Held until this device has read the account's row (LIFT-1515): before
+      // that read, this upsert would overwrite the account's goal and streak
+      // with this device's copy — defaults on a fresh install or after the
+      // sign-out wipe. The read merges the streak history and then pushes.
       if (!this._accountRowRead) return
       const userId = this._userId
+      // The table still has the columns of the retired XP system (total_xp,
+      // xp_per_set, unlocked_themes, …). They are deliberately not sent: an
+      // upsert leaves an unnamed column alone, so what is stored there stays.
       const payload = {
         user_id: userId,
-        total_xp: this.totalXP,
         streak_weeks: this.streakWeeks,
         weekly_target: this.weeklyTarget,
         pending_target_change: this.pendingTargetChange,
-        show_progression: this.showProgression,
-        progression_enabled: this.progressionEnabled,
-        unlocked_themes: themeUnlocksToJson(this.unlockedThemes),
-        starter_theme: this.starterTheme,
-        starter_confirmed: this.starterConfirmed,
-        epoch: this.epoch,
         streak_history: streakHistoryToJson(this.streakHistory),
-        xp_per_set: xpPerSetToJson(this.xpPerSet),
-        bodyweight_xp_dates: bodyweightDatesToJson(this.bodyweightXPDates),
       }
-      // Journaled to IndexedDB alongside the closure (LIFT-1239): XP, streaks
-      // and theme unlocks are a last-write-wins row with no reconciliation
-      // pass, so an unflushed write lost to a tab close was gone for good. The
+      // Journaled to IndexedDB alongside the closure (LIFT-1239), so a write
+      // made just before the tab closes is replayed on the next launch. The
       // replayed key matches this one, so the _syncToSupabase that follows
-      // init()'s union merge supersedes any stale replay.
+      // init()'s merge supersedes any stale replay.
       syncQueue.enqueue(
         'progression-sync',
         () => supabase!.from('user_progression').upsert(payload),
@@ -544,79 +324,19 @@ export const useProgressionStore = defineStore('progression', {
       )
     },
 
-    // --- XP Actions ---
-
-    /** Record XP metadata for a set (always — even without progression). */
-    recordSetXP(setId: string, xp: number, meta: { theme: string; epoch: number; zone: string; isPR: boolean; isRepPR: boolean }) {
-      this.xpPerSet[setId] = { xp, theme: meta.theme, epoch: meta.epoch, zone: meta.zone, isPR: meta.isPR, isRepPR: meta.isRepPR }
-      this._persist()
-    },
-
-    /** Credit XP to totalXP and trigger progression effects (only when enabled). */
-    creditSetXP(_setId: string, xp: number) {
-      this.totalXP += xp
-      // Confirm starter on first set logged
-      if (!this.starterConfirmed && this.starterTheme) {
-        this.starterConfirmed = true
-      }
-      this._persist()
-      this._syncToSupabase()
-    },
-
-    /** Legacy compat — record + credit in one call. */
-    logSetXP(setId: string, xp: number, meta?: { theme: string; epoch: number; zone: string; isPR: boolean; isRepPR: boolean }) {
-      if (meta) {
-        this.recordSetXP(setId, xp, meta)
-      } else {
-        this.xpPerSet[setId] = xp
-      }
-      this.totalXP += xp
-      if (!this.starterConfirmed && this.starterTheme) {
-        this.starterConfirmed = true
-      }
-      this._persist()
-      this._syncToSupabase()
-    },
-
-    removeSetXP(setId: string) {
-      const entry = this.xpPerSet[setId]
-      if (entry) {
-        const xp = getSetXP(entry)
-        this.totalXP = Math.max(0, this.totalXP - xp)
-      }
-      delete this.xpPerSet[setId]
-      // Not pushed until the account's row is read (LIFT-1515), and that
-      // read's union merge would restore the entry — remember to re-remove it.
-      if (!this._accountRowRead && !this._heldRemovals.includes(setId)) this._heldRemovals.push(setId)
-      this._persist()
-      this._syncToSupabase()
-    },
-
-    recalcSetXP(setId: string, newXP: number, meta?: { theme: string; epoch: number; zone: string; isPR: boolean; isRepPR: boolean }) {
-      const oldEntry = this.xpPerSet[setId]
-      const oldXP = oldEntry ? getSetXP(oldEntry) : 0
-      const diff = newXP - oldXP
-      // XP is permanent: only increase, never decrease total
-      if (diff > 0) {
-        this.totalXP += diff
-      }
-      this.xpPerSet[setId] = meta
-        ? { xp: newXP, theme: meta.theme, epoch: meta.epoch, zone: meta.zone, isPR: meta.isPR, isRepPR: meta.isRepPR }
-        : newXP
-      this._persist()
-      this._syncToSupabase()
-    },
-
-    logBodyweightXP(date: string) {
-      const dateKey = date.slice(0, 10)
-      if (this.bodyweightXPDates.includes(dateKey)) return
-      this.bodyweightXPDates.push(dateKey)
-      this.totalXP += XP_CONFIG.bodyweightXP
-      this._persist()
-      this._syncToSupabase()
-    },
-
     // --- Streak & Target Actions ---
+
+    /**
+     * Set the goal outright, effective this week. Onboarding only: there is no
+     * week in progress to protect yet, where `setWeeklyTarget` stages a change
+     * so a goal can't be lowered mid-week to rescue a streak.
+     */
+    setInitialWeeklyTarget(days: number) {
+      this.weeklyTarget = sanitizeWeeklyTarget(days)
+      this.pendingTargetChange = null
+      this._persist()
+      this._syncToSupabase()
+    },
 
     setWeeklyTarget(days: number) {
       // Delegates rather than hand-rolling the clamp, so the range has one
@@ -643,9 +363,8 @@ export const useProgressionStore = defineStore('progression', {
      * Evaluate the completed week. Called at week boundary (Monday).
      * @param daysTrainedThisWeek - number of unique training days in the completed week
      * @param weekStart - ISO date string of the Monday being evaluated
-     * @param weekXP - total XP earned from sets in this week (0 if unknown)
      */
-    evaluateWeek(daysTrainedThisWeek: number, weekStart: string, weekXP = 0) {
+    evaluateWeek(daysTrainedThisWeek: number, weekStart: string) {
       // Determine the effective target for this week
       // Anti-gaming: if there's a pending change, evaluate against the HIGHER target
       const effectiveTarget = this.pendingTargetChange !== null
@@ -672,15 +391,10 @@ export const useProgressionStore = defineStore('progression', {
       }
 
       // Record streak history entry
-      const durationMult = lookupTier(XP_CONFIG.streakDurationTiers, this.streakWeeks)
-      const targetMult = lookupTier(XP_CONFIG.streakTargetTiers, this.weeklyTarget)
-      const combined = Math.round(durationMult * targetMult * 1000) / 1000
-
       this.streakHistory.push({
         weekStart: weekStart.slice(0, 10),
         streakCount: this.streakWeeks,
         weeklyTarget: this.weeklyTarget,
-        combinedMultiplier: combined,
       })
 
       // Trim history to ~6 months (26 weeks)
@@ -690,18 +404,6 @@ export const useProgressionStore = defineStore('progression', {
 
       this._persist()
       this._syncToSupabase()
-
-      // Log weekly snapshot for analytics
-      logWeeklySnapshot({
-        userId: this._userId,
-        weekStart: weekStart.slice(0, 10),
-        totalXP: this.totalXP,
-        weekXP,
-        streakWeeks: this.streakWeeks,
-        trainingDays: daysTrainedThisWeek,
-        weeklyTarget: this.weeklyTarget,
-        themesUnlocked: this.unlockedThemes.length,
-      })
     },
 
     // --- Streak Catch-up ---
@@ -712,9 +414,8 @@ export const useProgressionStore = defineStore('progression', {
      *
      * @param setDates - flat array of date strings (YYYY-MM-DD) from all workout sets
      * @param now - current date (injectable for testing)
-     * @param setIdToDate - optional map of setId → YYYY-MM-DD for computing weekly XP
      */
-    evaluatePendingWeeks(setDates: string[], now: Date = new Date(), setIdToDate?: Record<string, string>) {
+    evaluatePendingWeeks(setDates: string[], now: Date = new Date()) {
       const currentMonday = getMonday(now)
       const lastEvaluated = this.streakHistory.length > 0
         ? this.streakHistory[this.streakHistory.length - 1].weekStart
@@ -748,10 +449,7 @@ export const useProgressionStore = defineStore('progression', {
         const weekEnd = toDateKey(sunday)
 
         const days = getTrainingDaysInWeek(setDates, weekStart, weekEnd)
-        const weekXP = setIdToDate
-          ? computeWeekXP(this.xpPerSet, this.bodyweightXPDates, setIdToDate, weekStart, weekEnd)
-          : 0
-        this.evaluateWeek(days, weekStart, weekXP)
+        this.evaluateWeek(days, weekStart)
 
         evalMonday.setUTCDate(evalMonday.getUTCDate() + 7)
       }
@@ -761,176 +459,16 @@ export const useProgressionStore = defineStore('progression', {
      * Re-evaluate all streak history from scratch using the current weeklyTarget.
      * Use when the target was corrupted (e.g., Supabase restored a stale default).
      */
-    reEvaluateStreaks(setDates: string[], now: Date = new Date(), setIdToDate?: Record<string, string>) {
+    reEvaluateStreaks(setDates: string[], now: Date = new Date()) {
       this.streakHistory = []
       this.streakWeeks = 0
       this.pendingTargetChange = null
-      this.evaluatePendingWeeks(setDates, now, setIdToDate)
-    },
-
-    // --- Theme Actions ---
-
-    checkUnlocks(): ThemeId[] {
-      const STARTER_IDS: ThemeId[] = ['fire', 'water', 'luck']
-      const newlyUnlocked: ThemeId[] = []
-      const setCount = Object.keys(this.xpPerSet).length
-
-      for (const tier of UNLOCK_TIERS) {
-        if (this.totalXP < tier.xpRequired) break
-
-        if (tier.themeId) {
-          if (!hasTheme(this.unlockedThemes, tier.themeId)) {
-            addTheme(this.unlockedThemes, tier.themeId, this.totalXP, setCount)
-            newlyUnlocked.push(tier.themeId)
-          }
-        } else if (tier.level === 1) {
-          if (this.starterTheme && !hasTheme(this.unlockedThemes, this.starterTheme)) {
-            addTheme(this.unlockedThemes, this.starterTheme, this.totalXP, setCount)
-            newlyUnlocked.push(this.starterTheme)
-          }
-        } else {
-          for (const sid of STARTER_IDS) {
-            if (!hasTheme(this.unlockedThemes, sid)) {
-              addTheme(this.unlockedThemes, sid, this.totalXP, setCount)
-              newlyUnlocked.push(sid)
-            }
-          }
-        }
-      }
-
-      if (newlyUnlocked.length > 0) {
-        this._persist()
-        this._syncToSupabase()
-      }
-
-      return newlyUnlocked
-    },
-
-    setStarterTheme(themeId: ThemeId, weeklyTarget?: number) {
-      if (this.starterTheme !== null) return // one-time only
-      this.starterTheme = themeId
-      this.progressionEnabled = true
-      if (weeklyTarget !== undefined) {
-        // The onboarding / re-pick flow is the one writer that sets the target
-        // outright rather than staging it, so it owes the same range check
-        // (LIFT-1505).
-        this.weeklyTarget = sanitizeWeeklyTarget(weeklyTarget)
-      }
-      if (!hasTheme(this.unlockedThemes, themeId)) {
-        addTheme(this.unlockedThemes, themeId)
-      }
-      this._persist()
-      this._syncToSupabase()
-    },
-
-    setShowProgression(value: boolean) {
-      this.showProgression = value
-      this._persist()
-      this._syncToSupabase()
-    },
-  },
-
-  getters: {
-    currentLevel: (state): number => {
-      let level = 0
-      for (const tier of UNLOCK_TIERS) {
-        if (state.totalXP >= tier.xpRequired) level = tier.level
-        else break
-      }
-      return level
-    },
-
-    nextUnlockThreshold: (state): number | null => {
-      for (const tier of UNLOCK_TIERS) {
-        if (state.totalXP < tier.xpRequired) return tier.xpRequired
-      }
-      return null // all unlocked
-    },
-
-    xpToNextUnlock: (state): number => {
-      let threshold: number | null = null
-      for (const tier of UNLOCK_TIERS) {
-        if (state.totalXP < tier.xpRequired) { threshold = tier.xpRequired; break }
-      }
-      if (threshold === null) return 0
-      return threshold - state.totalXP
-    },
-
-    progressPercent: (state): number => {
-      let threshold: number | null = null
-      for (const tier of UNLOCK_TIERS) {
-        if (state.totalXP < tier.xpRequired) { threshold = tier.xpRequired; break }
-      }
-      if (threshold === null) return 100
-
-      let prevXP = 0
-      for (const tier of UNLOCK_TIERS) {
-        if (tier.xpRequired >= threshold) break
-        prevXP = tier.xpRequired
-      }
-
-      const range = threshold - prevXP
-      if (range <= 0) return 100
-      const progress = state.totalXP - prevXP
-      return Math.min(100, Math.round((progress / range) * 100))
-    },
-
-    currentMultiplier: (state): number => {
-      if (state.streakWeeks < 1) return 1.0
-      const durationMult = lookupTier(XP_CONFIG.streakDurationTiers, state.streakWeeks)
-      const targetMult = lookupTier(XP_CONFIG.streakTargetTiers, state.weeklyTarget)
-      return Math.round(durationMult * targetMult * 1000) / 1000
-    },
-
-    effectiveTarget: (state): number => {
-      // During grace period, the pending change hasn't taken effect yet
-      return state.weeklyTarget
-    },
-
-    /** Count of sets that were PRs (used for first-PR detection). */
-    totalPRCount: (state): number => {
-      let count = 0
-      for (const entry of Object.values(state.xpPerSet)) {
-        if (typeof entry === 'object' && entry.isPR) count++
-      }
-      return count
+      this.evaluatePendingWeeks(setDates, now)
     },
   },
 })
 
 // --- Module-level helpers ---
-
-/**
- * Compute total XP earned in a Mon-Sun week from set XP entries and bodyweight XP.
- * Exported for testing.
- */
-export function computeWeekXP(
-  xpPerSet: Record<string, SetXPEntry | number>,
-  bodyweightXPDates: string[],
-  setIdToDate: Record<string, string>,
-  weekStart: string,
-  weekEnd: string,
-): number {
-  let total = 0
-
-  // Sum XP from workout sets in this week
-  for (const [setId, entry] of Object.entries(xpPerSet)) {
-    const date = setIdToDate[setId]
-    if (date && date >= weekStart && date <= weekEnd) {
-      total += getSetXP(entry)
-    }
-  }
-
-  // Sum bodyweight XP for dates in this week
-  for (const date of bodyweightXPDates) {
-    const d = date.slice(0, 10)
-    if (d >= weekStart && d <= weekEnd) {
-      total += XP_CONFIG.bodyweightXP
-    }
-  }
-
-  return total
-}
 
 /**
  * Count unique training days in a Mon-Sun week.
@@ -976,7 +514,6 @@ export function getTrainingDaysInWeek(
  * The returned Date is anchored at UTC midnight of that local Monday: only
  * the first line reads local components; all stepping (setUTCDate) and
  * formatting (toDateKey) stay in exact UTC space, immune to DST arithmetic.
- * Keep this in sync with the identical helper in src/lib/xp.ts.
  */
 function getMonday(date: Date): Date {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
@@ -992,11 +529,4 @@ function toDateKey(date: Date): string {
   const m = String(date.getUTCMonth() + 1).padStart(2, '0')
   const d = String(date.getUTCDate()).padStart(2, '0')
   return `${y}-${m}-${d}`
-}
-
-function lookupTier(tiers: [number, number][], value: number): number {
-  for (const [threshold, multiplier] of tiers) {
-    if (value >= threshold) return multiplier
-  }
-  return 1.0
 }

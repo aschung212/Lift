@@ -92,7 +92,7 @@ export function mockAuth() {
 /**
  * Build a WorkoutSet with sensible defaults. `weight` and `reps` are
  * required; `estimated1RM` is auto-computed via `epley()` unless
- * overridden. Used across progression, xp, theme-stats, and migration
+ * overridden. Used across store and migration
  * tests so the fixture shape stays in lockstep with the production
  * WorkoutSet type.
  */

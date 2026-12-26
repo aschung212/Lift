@@ -5,7 +5,7 @@ import type { SessionSummary, SessionHighlight } from '../../../lib/sessionSumma
 import type { YearRecap } from '../../../lib/yearRecap'
 
 /**
- * Render smoke tests for the 11 share-card components (issue #1188).
+ * Render smoke tests for the share-card components (issue #1188).
  *
  * Before this file the entire `cards/` directory had 0% render coverage — only
  * the wrappers (registry, handle, picker, shareImage helpers) were tested. Each
@@ -101,45 +101,6 @@ describe('share-card render smoke tests (issue #1188)', () => {
     })
   })
 
-  describe('receipt (ReceiptCard)', () => {
-    it('itemizes highlights and totals the subtotal in display units', async () => {
-      const wrapper = await mountCard('receipt', makeSummary())
-      const text = wrapper.text()
-      expect(text).toContain('APR 21') // date uppercased
-      expect(text).toContain('Bench Press') // highlight name
-      expect(text).toContain('225×5') // weight × reps
-      expect(text).toContain('24,850 LBS') // subtotal + unit
-      expect(text).toContain('2 WT') // prs
-      expect(text).toContain('1 REP') // repPRs
-    })
-
-    it('truncates to a "+N more" line past 8 highlights', async () => {
-      const highlights = Array.from({ length: 11 }, (_, i) =>
-        makeHighlight({ exerciseId: `ex${i}`, name: `Lift ${i}` }),
-      )
-      const wrapper = await mountCard('receipt', makeSummary({ highlights }))
-      const text = wrapper.text()
-      expect(text).toContain('+3 more') // 11 - 8 = 3 hidden
-      expect(text).not.toContain('Lift 8') // 9th highlight is hidden
-    })
-  })
-
-  describe('week-chart (WeekChartCard)', () => {
-    it('shows the week-over-week delta, weekly volume, and streak', async () => {
-      const wrapper = await mountCard('week-chart', makeSummary())
-      const text = wrapper.text()
-      expect(text).toContain('Week Tue') // weekday-scoped eyebrow
-      expect(text).toContain('+37%') // delta vs priorWeekVolume
-      expect(text).toContain('24,850 lbs') // this-week total + unit
-      expect(text).toContain('🔥 4wk') // streak
-    })
-
-    it('renders "NEW" when there is no prior-week baseline', async () => {
-      const wrapper = await mountCard('week-chart', makeSummary({ priorWeekVolume: 0 }))
-      expect(wrapper.text()).toContain('NEW')
-    })
-  })
-
   describe('best-set (BestSetCard)', () => {
     it('renders the best set and flags a personal record', async () => {
       const wrapper = await mountCard('best-set', makeSummary())
@@ -157,63 +118,6 @@ describe('share-card render smoke tests (issue #1188)', () => {
       })
       const wrapper = await mountCard('best-set', summary)
       expect(wrapper.text()).toContain('Top set')
-    })
-  })
-
-  describe('stat-grid (StatGridCard)', () => {
-    it('fills the four stat cells from the summary', async () => {
-      const wrapper = await mountCard('stat-grid', makeSummary())
-      const text = wrapper.text()
-      expect(text).toContain('24,850') // VOLUME cell
-      expect(text).toContain('225×5') // BEST SET cell
-      expect(text).toContain('18') // SETS cell
-      expect(text).toContain('5 EXERCISES') // exercise count (plural)
-      expect(text).toContain('3') // total PRs cell
-    })
-
-    it('degrades the best-set cell to a dash when there is no best set', async () => {
-      const wrapper = await mountCard('stat-grid', makeSummary({ bestSet: null }))
-      expect(wrapper.text()).toContain('—')
-    })
-  })
-
-  describe('daily-ring (DailyRingCard)', () => {
-    it('renders the goal-completion ring percent and session meta', async () => {
-      // 24,850 ≥ 22,000 lbs goal → capped at 100%.
-      const wrapper = await mountCard('daily-ring', makeSummary())
-      const text = wrapper.text()
-      expect(text).toContain('100%')
-      expect(text).toContain('22,000') // formatted goal
-      expect(text).toContain('24,850') // volume
-      expect(text).toContain('18 sets')
-      expect(text).toContain('3 PR')
-    })
-
-    it('renders a partial percent below goal', async () => {
-      const wrapper = await mountCard('daily-ring', makeSummary({ totalVolume: 11000 }))
-      expect(wrapper.text()).toContain('50%') // 11000 / 22000
-    })
-  })
-
-  describe('ticket-stub (TicketStubCard)', () => {
-    it('prints the headliner set and the volume stub', async () => {
-      const wrapper = await mountCard('ticket-stub', makeSummary())
-      const text = wrapper.text()
-      expect(text).toContain('APR 21') // date uppercased
-      expect(text).toContain('1h 14m') // duration
-      expect(text).toContain('Bench Press') // headliner
-      // The unit belongs to the load, not to the reps — it is now placed like
-      // every other set the app renders ("225 lbs × 5"), because the load is
-      // the thing that may have no unit at all (#1385).
-      expect(text).toContain('225 lbs × 5') // headliner stat
-      expect(text).toContain('24,850') // volume stub
-    })
-
-    it('omits the headliner block when there is no best set but still prints the stub', async () => {
-      const wrapper = await mountCard('ticket-stub', makeSummary({ bestSet: null }))
-      const text = wrapper.text()
-      expect(text).not.toContain('Headliner')
-      expect(text).toContain('24,850')
     })
   })
 
@@ -239,42 +143,6 @@ describe('share-card render smoke tests (issue #1188)', () => {
       expect(text).toContain('1h 14m') // duration stat
       expect(text).toContain('18') // sets stat
       expect(text).toContain('3') // PRs stat
-    })
-  })
-
-  describe('best-set-story (BestSetStory)', () => {
-    it('renders the PR best set with reps and e1RM', async () => {
-      const wrapper = await mountCard('best-set-story', makeSummary())
-      const text = wrapper.text()
-      expect(text).toContain('Personal record')
-      expect(text).toContain('Bench Press')
-      expect(text).toContain('225')
-      expect(text).toContain('5 reps')
-      expect(text).toContain('~263 lbs e1RM')
-    })
-
-    it('labels a non-PR best set "Best set"', async () => {
-      const summary = makeSummary({
-        bestSet: { exerciseId: 'ex1', name: 'Bench Press', load: { value: '225', unit: 'lbs' }, reps: 5, e1RM: 263, isPR: false },
-      })
-      const wrapper = await mountCard('best-set-story', summary)
-      expect(wrapper.text()).toContain('Best set')
-    })
-  })
-
-  describe('week-chart-story (WeekChartStory)', () => {
-    it('shows the delta, today volume, and streak', async () => {
-      const wrapper = await mountCard('week-chart-story', makeSummary())
-      const text = wrapper.text()
-      expect(text).toContain('Week Tue')
-      expect(text).toContain('+37%') // delta
-      expect(text).toContain('24,850 lbs') // today total + unit
-      expect(text).toContain('🔥 4wk') // streak
-    })
-
-    it('renders "NEW" when there is no prior-week baseline', async () => {
-      const wrapper = await mountCard('week-chart-story', makeSummary({ priorWeekVolume: 0 }))
-      expect(wrapper.text()).toContain('NEW')
     })
   })
 
@@ -350,10 +218,9 @@ describe('share-card render smoke tests (issue #1188)', () => {
  * compile error; what a type cannot catch is a card appending `unitLabel` to
  * a load whose unit is deliberately absent, giving "Bodyweight lbs".
  *
- * The sweep is DERIVED from the registry rather than enumerated, so a twelfth
+ * The sweep is DERIVED from the registry rather than enumerated, so a new
  * card is covered by being registered — the same reason LIFT-1373's guard
- * derives its surfaces. Enumerating is how the Receipt, Stat Grid and Ticket
- * Stub cards came to be missing from the issue's own list of three.
+ * derives its surfaces.
  */
 describe('share cards name a pure-bodyweight load (#1385)', () => {
   const ALL_CARDS = [...SQUARE_CARDS, ...STORY_CARDS]
@@ -363,7 +230,6 @@ describe('share cards name a pure-bodyweight load (#1385)', () => {
   function bodyweightSummary(unitLabel = 'lbs'): SessionSummary {
     return makeSummary({
       unitLabel,
-      progress: null, // the Progress card is in the sweep and reads this
       bestSet: { exerciseId: 'ex1', name: 'Pull-up', load: { ...BODYWEIGHT_LOAD }, reps: 12, e1RM: 224, isPR: true },
       highlights: [makeHighlight({ name: 'Pull-up', load: { ...BODYWEIGHT_LOAD }, reps: 12, e1RM: 224, volume: 2040 })],
     })
@@ -372,7 +238,7 @@ describe('share cards name a pure-bodyweight load (#1385)', () => {
   it('covers every registered card', () => {
     // Non-vacuity: a sweep over an empty list would pass while rendering
     // nothing at all.
-    expect(ALL_CARDS.length).toBeGreaterThanOrEqual(12)
+    expect(ALL_CARDS.length).toBeGreaterThanOrEqual(4)
   })
 
   for (const unitLabel of ['lbs', 'kg']) {
@@ -392,11 +258,10 @@ describe('share cards name a pure-bodyweight load (#1385)', () => {
   }
 
   it('says the word on every card that shows a load at all', async () => {
-    // The four cards whose whole subject IS the best set or the per-exercise
-    // top set. The rest legitimately show only volume / streak / ring numbers,
-    // which is why the negative sweep above is the one that runs over all of
-    // them.
-    for (const id of ['best-set', 'best-set-story', 'pr-focus', 'receipt', 'stat-grid', 'ticket-stub']) {
+    // The cards whose whole subject IS the best set. The Bold cards legitimately
+    // show only volume, which is why the negative sweep above is the one that
+    // runs over all of them.
+    for (const id of ['best-set', 'pr-focus']) {
       const wrapper = await mountCard(id, bodyweightSummary())
       expect(wrapper.text(), `${id} dropped the load entirely`).toContain('Bodyweight')
     }

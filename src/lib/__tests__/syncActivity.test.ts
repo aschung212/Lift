@@ -89,9 +89,10 @@ describe('SyncQueue publishes its state (LIFT-1323)', () => {
     setOnline(true)
   })
 
-  it('counts a queued write as pending, not stranded', () => {
+  it('counts a queued write as pending, not stranded', async () => {
     const queue = new SyncQueue(500)
     queue.enqueue('set:1', vi.fn().mockResolvedValue({ error: null }), descriptor('1'))
+    await Promise.resolve() // published once per synchronous pass (#1536)
 
     expect(syncQueueStats.value).toEqual({ pending: 1, journaled: 1, stranded: 0 })
   })
@@ -169,6 +170,7 @@ describe('SyncQueue publishes its state (LIFT-1323)', () => {
 
     // Second write lands while the first is still in flight.
     queue.enqueue('set:2', vi.fn().mockResolvedValue({ error: null }), descriptor('2'))
+    await Promise.resolve()
     expect(syncQueueStats.value.stranded).toBe(0)
 
     release({ error: null })
@@ -185,6 +187,7 @@ describe('SyncQueue publishes its state (LIFT-1323)', () => {
     expect(syncQueueStats.value.stranded).toBe(1)
 
     expect(queue.replayJournal()).toBe(1)
+    await Promise.resolve()
     expect(syncQueueStats.value).toEqual({ pending: 1, journaled: 1, stranded: 0 })
   })
 
@@ -198,12 +201,14 @@ describe('SyncQueue publishes its state (LIFT-1323)', () => {
 
     expect(queue.replayJournal()).toBe(0)
     expect(queue.replayJournal({ includeRefused: true })).toBe(1)
+    await Promise.resolve()
     expect(syncQueueStats.value.stranded).toBe(0)
   })
 
   it('clear() wipes the published snapshot', async () => {
     const queue = new SyncQueue(500)
     queue.enqueue('set:1', vi.fn().mockResolvedValue({ error: null }), descriptor('1'))
+    await Promise.resolve()
     expect(syncQueueStats.value.pending).toBe(1)
 
     queue.clear()

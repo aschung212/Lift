@@ -71,11 +71,11 @@ describe('guardedReload (#1155)', () => {
     const storage = makeStorage()
 
     expect(guardedReload('idb-restore', { reload, storage })).toBe(true)
-    expect(guardedReload('sw-controllerchange', { reload, storage })).toBe(true)
+    expect(guardedReload('other-trigger', { reload, storage })).toBe(true)
     expect(reload).toHaveBeenCalledTimes(2)
 
     // ...and each budget is spent independently too.
-    expect(guardedReload('sw-controllerchange', { reload, storage })).toBe(false)
+    expect(guardedReload('other-trigger', { reload, storage })).toBe(false)
     expect(reload).toHaveBeenCalledTimes(2)
   })
 

@@ -11,8 +11,8 @@ under #216 are live.
 | 2 | Native project committed: icon, launch screen, privacy manifest, iPhone-only, export-compliance key, version stamping | done | #1429 | `ios/`, `scripts/configure-ios.mjs` |
 | 3 | Password reset in the app; native sign-in without Google | done | #1431 | `src/views/AuthScreen.vue`, `useAuth` |
 | 4 | Privacy Policy + Terms at public URLs | done | #1432 | `/legal/privacy.html`, `/legal/terms.html` (source: `src/lib/legalCopy.ts`) |
-| 5 | Custom SMTP configured in Supabase, so sign-up confirmation and reset emails reach people outside the project team | Aaron | check | [Before anyone else uses it](#before-anyone-else-uses-it) |
-| 6 | Supabase "Reset Password" email template includes `{{ .Token }}` | Aaron | pending | Supabase → Authentication → Email Templates |
+| 5 | Custom SMTP configured in Supabase, so sign-up confirmation and reset emails reach people outside the project team | done | 2026-12-26; one real sign-up still to be tried | [Before anyone else uses it](#before-anyone-else-uses-it) |
+| 6 | Supabase "Reset Password" email template includes `{{ .Token }}` | done | 2026-12-26 | Supabase → Authentication → Email Templates |
 | 7 | App Store Connect record: name, category, URLs, App Privacy answers, age rating, medical-device and EU trader declarations | Aaron | pending | [listing.md](listing.md), [app-privacy.md](app-privacy.md) |
 | 8 | Screenshots | Aaron | pending | [listing.md → Screenshots](listing.md#screenshots) |
 | 9 | Archive + upload with Xcode 26 or later; TestFlight internal, then external with a public link | Aaron (runbook here) | pending | [testflight.md](testflight.md) |
@@ -27,8 +27,10 @@ This applies to the web app as much as the App Store build. Supabase's built-in 
 sender [only delivers to addresses on the project's own team, a couple of messages an hour](https://supabase.com/docs/guides/auth/auth-smtp).
 Until custom SMTP is set (Supabase → Authentication → Emails → SMTP Settings), a friend who
 signs up with email never gets the confirmation, and nobody outside the team can reset a
-password. The setting is not in this repo, so check it by hand: sign up with an address
-that is not on the Supabase team and wait for the email. Google sign-in on the web and
+password. It was set on 2026-12-26 to send through the contact address's own Gmail
+(`smtp.gmail.com`, port 465) with a Google app password, capped at 30 emails an hour. Revoking
+that app password stops these emails. The setting is not in this repo, so check it by hand:
+sign up with an address that is not on the Supabase team and wait for the email. Google sign-in on the web and
 "Continue without an account" do not depend on it.
 
 ## Things that are the same everywhere (do not retype)

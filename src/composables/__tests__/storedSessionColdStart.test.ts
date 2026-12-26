@@ -335,6 +335,20 @@ describe('a cold start on a device that holds the lifter\'s data (#1580)', () =>
   // App.vue's real ordering: `initAuth(initSupabase())` renders inside initAuth
   // while the SDK chunk is still in flight; the client (whose constructor
   // starts the refresh) exists only once that import resolves.
+  it('wipes another account\'s data before showing the stored session\'s user (#1573)', async () => {
+    localStorage.setItem('account-row:preferences', JSON.stringify({ userId: 'someone-else', read: true }))
+    stores.workout.$reset.mockImplementationOnce(() => { stores.workout.exercises.length = 0 })
+    storeSession(-7200)
+    const { auth } = await boot()
+
+    for (const store of Object.values(stores)) expect(store.$reset).toHaveBeenCalledTimes(1)
+    expect(queue.clear).toHaveBeenCalledTimes(1)
+    // Nothing of this user's is left to show, so the splash waits as it would
+    // on any device that holds nothing of theirs.
+    expect(auth.loading.value).toBe(true)
+    localStorage.removeItem('account-row:preferences')
+  })
+
   it('shows the app before the Supabase SDK has even loaded', async () => {
     net.mode = 'online'
     storeSession(-7200)

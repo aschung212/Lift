@@ -68,6 +68,7 @@ const {
   lastRetryResult,
   syncNow,
   refreshAge,
+  clearRetryResult,
 } = useSyncStatus()
 
 // The component's existence IS "open" (App.vue renders it behind a v-if), so
@@ -79,6 +80,9 @@ onMounted(() => {
   // Measure "last synced" against the moment the sheet opened, not against a
   // ticking clock — the age is coarse and this surface is short-lived.
   refreshAge()
+  // The result lives in the shared singleton, so without this a sheet opened on
+  // a new failure still said how the previous one ended (#1568).
+  clearRetryResult()
   modal.open()
 })
 

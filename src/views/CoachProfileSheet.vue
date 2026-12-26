@@ -21,35 +21,9 @@
 
         <div class="coachProfileBody">
           <p class="coachProfileNote">
-            Sensitive fields like age and injuries are only included when you copy or
-            download a review — nothing is sent automatically.
+            This is only included when you copy or download a review. Nothing is sent
+            automatically.
           </p>
-
-          <!-- Basics -->
-          <div class="cpGroup">
-            <span class="cpGroupLabel">Sex</span>
-            <div class="cpSegments" role="group" aria-label="Sex">
-              <button
-                v-for="opt in SEX_OPTIONS"
-                :key="opt.value"
-                type="button"
-                :class="['cpSegment', { on: draft.sex === opt.value }]"
-                :aria-pressed="draft.sex === opt.value"
-                @click="draft.sex = draft.sex === opt.value ? '' : opt.value"
-              >{{ opt.label }}</button>
-            </div>
-          </div>
-
-          <div class="cpRow">
-            <label class="cpField">
-              <span class="cpFieldLabel">Age</span>
-              <input v-model.number="draft.age" class="cpInput" type="number" inputmode="numeric" min="12" max="100" placeholder="—" />
-            </label>
-            <label class="cpField">
-              <span class="cpFieldLabel">Height</span>
-              <input v-model.trim="draft.height" class="cpInput" type="text" maxlength="40" placeholder="5'6&quot; or 168 cm" />
-            </label>
-          </div>
 
           <!-- Experience -->
           <div class="cpGroup">
@@ -82,86 +56,9 @@
           </div>
 
           <label class="cpField">
-            <span class="cpFieldLabel">Priority / lagging areas</span>
-            <input v-model.trim="draft.prioritiesLagging" class="cpInput" type="text" maxlength="400" placeholder="e.g. side delts, hamstrings, arms" />
-          </label>
-
-          <label class="cpField">
-            <span class="cpFieldLabel">Effort style</span>
-            <textarea v-model.trim="draft.effortStyle" class="cpTextarea" rows="2" maxlength="400" placeholder="e.g. top set to failure + back-offs, ~1–2 RIR, add load or reps each week"></textarea>
-          </label>
-
-          <!-- Schedule -->
-          <div class="cpRow">
-            <label class="cpField">
-              <span class="cpFieldLabel">Days / week</span>
-              <input v-model.number="draft.daysPerWeek" class="cpInput" type="number" inputmode="numeric" min="1" max="14" placeholder="—" />
-            </label>
-            <label class="cpField">
-              <span class="cpFieldLabel">Session length (min)</span>
-              <input v-model.number="draft.sessionLenMin" class="cpInput" type="number" inputmode="numeric" min="10" max="360" placeholder="—" />
-            </label>
-          </div>
-
-          <!-- Equipment -->
-          <div class="cpGroup">
-            <span class="cpGroupLabel">Equipment</span>
-            <div class="cpSegments" role="group" aria-label="Equipment">
-              <button
-                v-for="opt in EQUIPMENT_OPTIONS"
-                :key="opt.value"
-                type="button"
-                :class="['cpSegment', { on: draft.equipment === opt.value }]"
-                :aria-pressed="draft.equipment === opt.value"
-                @click="draft.equipment = draft.equipment === opt.value ? '' : opt.value"
-              >{{ opt.label }}</button>
-            </div>
-          </div>
-
-          <label class="cpField">
             <span class="cpFieldLabel">Injuries / limitations</span>
             <textarea v-model.trim="draft.injuries" class="cpTextarea" rows="2" maxlength="400" placeholder="e.g. cranky left shoulder — avoid flat barbell press"></textarea>
           </label>
-
-          <!-- Competition -->
-          <div class="cpToggleRow">
-            <div class="cpToggleLabel">
-              <span class="cpFieldLabel">Competing</span>
-              <span class="cpFieldHint">Maps gaps to judged criteria & periodization.</span>
-            </div>
-            <button
-              :class="['glassToggle', { on: draft.competing }]"
-              role="switch"
-              :aria-checked="draft.competing"
-              aria-label="Toggle competing"
-              @click="draft.competing = !draft.competing"
-            >
-              <span class="glassToggleThumb"></span>
-            </button>
-          </div>
-
-          <div v-if="draft.competing" class="cpCompetition">
-            <div class="cpRow">
-              <label class="cpField">
-                <span class="cpFieldLabel">Sport</span>
-                <input v-model.trim="draft.competition.sport" class="cpInput" type="text" maxlength="60" placeholder="e.g. natural bodybuilding" />
-              </label>
-              <label class="cpField">
-                <span class="cpFieldLabel">Division</span>
-                <input v-model.trim="draft.competition.division" class="cpInput" type="text" maxlength="60" placeholder="e.g. Men's Physique" />
-              </label>
-            </div>
-            <div class="cpRow">
-              <label class="cpField">
-                <span class="cpFieldLabel">Timeline</span>
-                <input v-model.trim="draft.competition.timeline" class="cpInput" type="text" maxlength="60" placeholder="e.g. next spring" />
-              </label>
-              <label class="cpField">
-                <span class="cpFieldLabel">Phase</span>
-                <input v-model.trim="draft.competition.phase" class="cpInput" type="text" maxlength="60" placeholder="e.g. offseason" />
-              </label>
-            </div>
-          </div>
         </div>
 
         <div class="coachProfileActions">
@@ -180,10 +77,8 @@ import { usePreferencesStore } from '../stores/preferences'
 import {
   DEFAULT_COACH_PROFILE,
   type CoachProfile,
-  type Sex,
   type Experience,
   type PrimaryGoal,
-  type Equipment,
 } from '../lib/coachProfile'
 
 const emit = defineEmits<{ (e: 'close'): void; (e: 'saved'): void }>()
@@ -201,14 +96,8 @@ const prefs = usePreferencesStore()
 const draft = reactive<CoachProfile>({
   ...DEFAULT_COACH_PROFILE,
   ...prefs.coachProfile,
-  competition: { ...DEFAULT_COACH_PROFILE.competition, ...prefs.coachProfile.competition },
 })
 
-const SEX_OPTIONS: { value: Sex; label: string }[] = [
-  { value: 'male', label: 'Male' },
-  { value: 'female', label: 'Female' },
-  { value: 'other', label: 'Other' },
-]
 const EXPERIENCE_OPTIONS: { value: Experience; label: string }[] = [
   { value: 'beginner', label: 'Beginner' },
   { value: 'intermediate', label: 'Intermediate' },
@@ -221,15 +110,9 @@ const GOAL_OPTIONS: { value: PrimaryGoal; label: string }[] = [
   { value: 'general_fitness', label: 'General fitness' },
   { value: 'fat_loss', label: 'Fat loss' },
 ]
-const EQUIPMENT_OPTIONS: { value: Equipment; label: string }[] = [
-  { value: 'full_gym', label: 'Full gym' },
-  { value: 'home_gym', label: 'Home gym' },
-  { value: 'minimal', label: 'Minimal' },
-]
-
 function save() {
-  // The store setter sanitizes (enum/range/text caps), so raw draft values are safe.
-  prefs.setCoachProfile({ ...draft, competition: { ...draft.competition } })
+  // The store setter sanitizes (enum/text caps), so raw draft values are safe.
+  prefs.setCoachProfile({ ...draft })
   emit('saved')
   emit('close')
 }
@@ -328,12 +211,6 @@ onUnmounted(() => deactivateModal())
   color: var(--text-primary);
 }
 
-.cpFieldHint {
-  font-family: var(--ff);
-  font-size: var(--font-caption2, 11px);
-  color: var(--text-muted);
-}
-
 .cpSegments {
   display: flex;
   gap: 8px;
@@ -364,11 +241,6 @@ onUnmounted(() => deactivateModal())
   border-color: var(--accent);
 }
 
-.cpRow {
-  display: flex;
-  gap: 12px;
-}
-
 .cpField {
   display: flex;
   flex-direction: column;
@@ -377,7 +249,6 @@ onUnmounted(() => deactivateModal())
   min-width: 0;
 }
 
-.cpInput,
 .cpTextarea {
   width: 100%;
   min-height: 44px;
@@ -389,40 +260,13 @@ onUnmounted(() => deactivateModal())
   font-family: var(--ff);
   font-size: var(--font-callout);
   box-sizing: border-box;
-}
-
-.cpTextarea {
   resize: vertical;
   line-height: 1.4;
 }
 
-.cpInput:focus,
 .cpTextarea:focus {
   outline: none;
   border-color: var(--accent);
-}
-
-.cpToggleRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.cpToggleLabel {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.cpCompetition {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
 }
 
 .coachProfileActions {

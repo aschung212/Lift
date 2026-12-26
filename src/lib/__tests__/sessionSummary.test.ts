@@ -4,10 +4,8 @@ import {
   formatSessionDate,
   weekRange,
   formatDuration,
-  formatSpanLabel,
 } from '../sessionSummary'
 import type { Exercise } from '../../stores/workout'
-import type { SetXPEntry } from '../../stores/progression'
 
 function makeExercise(
   name: string,
@@ -62,10 +60,6 @@ function bwExercise(
     bodyweightLoaded: true,
     sets: sets.map((s) => ({ ...s, estimated1RM: 0 })),
   }
-}
-
-function makeXPEntry(overrides: Partial<SetXPEntry> = {}): SetXPEntry {
-  return { xp: 72, theme: 'fire', epoch: 1, zone: 'working', isPR: false, isRepPR: false, ...overrides }
 }
 
 describe('formatSessionDate', () => {
@@ -236,19 +230,18 @@ describe('buildSessionSummary', () => {
     expect(summary.bestSet?.reps).toBe(3)
   })
 
-  it('uses xpPerSet flags when supplied (over derived detection)', () => {
+  it('measures PRs against the baseline in force, as the log sheet does', () => {
     const exercises = [
       makeExercise('Squat', 'ex1', [
-        // No prior sets — derived detection would NOT flag PR (priorMaxE1RM is null)
-        { id: 's1', weight: 405, reps: 6, date: '2026-04-21T15:00:00Z' },
+        { id: 'old', weight: 500, reps: 5, date: '2026-01-10T15:00:00Z' }, // before the baseline
+        { id: 'p1', weight: 365, reps: 5, date: '2026-04-14T15:00:00Z' },
+        { id: 's1', weight: 405, reps: 5, date: '2026-04-21T15:00:00Z' },
       ]),
     ]
-    const xpPerSet: Record<string, SetXPEntry> = {
-      s1: makeXPEntry({ isPR: true }),
-    }
-    const summary = buildSessionSummary({ rawDate: '2026-04-21', exercises, xpPerSet })
-    expect(summary.prs).toBe(1)
-    expect(summary.bestSet?.isPR).toBe(true)
+    expect(buildSessionSummary({ rawDate: '2026-04-21', exercises }).prs).toBe(0)
+    const recent = buildSessionSummary({ rawDate: '2026-04-21', exercises, baseline: '2026-03-01' })
+    expect(recent.prs).toBe(1)
+    expect(recent.bestSet?.isPR).toBe(true)
   })
 
   it('derives duration from first→last real-time timestamp', () => {
@@ -361,26 +354,6 @@ describe('buildSessionSummary', () => {
     })
   })
 
-  it('returns 7-entry weekVolume aggregating across all exercises', () => {
-    const exercises = [
-      makeExercise('Bench', 'ex1', [
-        { id: 's1', weight: 100, reps: 10, date: '2026-04-20T15:00:00Z' }, // Mon 1000
-        { id: 's2', weight: 100, reps: 10, date: '2026-04-21T15:00:00Z' }, // Tue 1000
-      ]),
-      makeExercise('Squat', 'ex2', [
-        { id: 's3', weight: 200, reps: 5, date: '2026-04-21T16:00:00Z' }, // Tue +1000
-        { id: 's4', weight: 200, reps: 5, date: '2026-04-23T15:00:00Z' }, // Thu 1000
-      ]),
-    ]
-    const summary = buildSessionSummary({ rawDate: '2026-04-21', exercises })
-    expect(summary.weekVolume).toEqual([1000, 2000, 0, 1000, 0, 0, 0])
-  })
-
-  it('passes streak through from input', () => {
-    const summary = buildSessionSummary({ rawDate: '2026-04-21', exercises: [], streakWeeks: 7 })
-    expect(summary.streak).toBe(7)
-  })
-
   it('defaults to lbs and an identity converter', () => {
     const exercises = [
       makeExercise('Bench', 'ex1', [{ id: 's1', weight: 225, reps: 5, date: '2026-04-21T15:00:00Z' }]),
@@ -389,22 +362,6 @@ describe('buildSessionSummary', () => {
     expect(summary.unitLabel).toBe('lbs')
     expect(summary.totalVolume).toBe(225 * 5)
     expect(summary.bestSet?.load).toEqual({ value: '225', unit: 'lbs' })
-  })
-
-  it('aggregates priorWeekVolume from the previous Mon→Sun week', () => {
-    const exercises = [
-      makeExercise('Bench', 'ex1', [
-        // Prior week (Apr 13-19)
-        { id: 'p1', weight: 100, reps: 10, date: '2026-04-13T15:00:00Z' }, // 1000
-        { id: 'p2', weight: 200, reps: 5, date: '2026-04-15T15:00:00Z' },  // 1000
-        { id: 'p3', weight: 150, reps: 4, date: '2026-04-19T15:00:00Z' },  // 600
-        // Current week (Apr 20-26)
-        { id: 'c1', weight: 100, reps: 10, date: '2026-04-21T15:00:00Z' }, // 1000
-      ]),
-    ]
-    const summary = buildSessionSummary({ rawDate: '2026-04-21', exercises })
-    expect(summary.priorWeekVolume).toBe(2600)
-    expect(summary.weekVolume[1]).toBe(1000) // Tuesday Apr 21
   })
 
   it('routes weight fields through toDisplayUnits when supplied', () => {
@@ -426,13 +383,12 @@ describe('buildSessionSummary', () => {
 
   // ── Bodyweight-loaded volume folding (LIFT-834) ──────────────────
   describe('bodyweight-loaded volume', () => {
-    it('folds captured bodyweight into total + week volume', () => {
+    it('folds captured bodyweight into total volume', () => {
       const exercises = [
         bwExercise([{ id: 's1', weight: 25, reps: 8, date: '2026-04-21T15:00:00Z', bodyweight: 160 }]),
       ]
       const summary = buildSessionSummary({ rawDate: '2026-04-21', exercises })
       expect(summary.totalVolume).toBe(185 * 8) // (160 + 25) × 8, not 25 × 8
-      expect(summary.weekVolume[1]).toBe(185 * 8) // Tuesday Apr 21
     })
 
     it('gives pure-bodyweight reps (added = 0) volume credit', () => {
@@ -468,7 +424,7 @@ describe('buildSessionSummary', () => {
    * image they post.
    *
    * The decision belongs here because this is the last place holding the
-   * exercise: `WorkoutCompleteView` and the eleven share cards get the summary
+   * exercise: `WorkoutCompleteView` and the share cards get the summary
    * and nothing else.
    */
   describe('bodyweight-loaded load naming (#1385)', () => {
@@ -522,126 +478,5 @@ describe('buildSessionSummary', () => {
       })
       expect(added.bestSet?.load).toEqual({ value: '+9.1', unit: 'kg' })
     })
-  })
-})
-
-describe('formatSpanLabel', () => {
-  it('renders short spans in weeks', () => {
-    expect(formatSpanLabel(7)).toBe('1 week')
-    expect(formatSpanLabel(14)).toBe('2 weeks')
-    expect(formatSpanLabel(55)).toBe('8 weeks')
-  })
-
-  it('renders medium spans in months (floored at 2)', () => {
-    expect(formatSpanLabel(56)).toBe('2 months')
-    expect(formatSpanLabel(91)).toBe('3 months')
-    expect(formatSpanLabel(365)).toBe('12 months')
-  })
-
-  it('renders long spans in years with one decimal', () => {
-    expect(formatSpanLabel(548)).toBe('1.5 years')
-    expect(formatSpanLabel(730)).toBe('2 years')
-  })
-})
-
-describe('buildSessionSummary progress story (#1019)', () => {
-  it('is null when the trained exercise has only one recorded day', () => {
-    const exercises = [
-      makeExercise('Bench', 'ex1', [
-        { id: 's1', weight: 175, reps: 1, date: '2026-04-21T15:00:00Z' },
-      ]),
-    ]
-    const summary = buildSessionSummary({ rawDate: '2026-04-21', exercises })
-    expect(summary.progress).toBeNull()
-  })
-
-  it('builds a first-day → peak transformation for a trained exercise', () => {
-    const exercises = [
-      makeExercise('Bench', 'ex1', [
-        { id: 'p1', weight: 135, reps: 1, date: '2026-01-20T15:00:00Z' }, // e1RM 135
-        { id: 's1', weight: 175, reps: 1, date: '2026-04-21T15:00:00Z' }, // e1RM 175 (today, peak)
-      ]),
-    ]
-    const summary = buildSessionSummary({ rawDate: '2026-04-21', exercises })
-    expect(summary.progress).not.toBeNull()
-    expect(summary.progress?.name).toBe('Bench')
-    expect(summary.progress?.startE1RM).toBe(135)
-    expect(summary.progress?.currentE1RM).toBe(175)
-    expect(summary.progress?.delta).toBe(40)
-    expect(summary.progress?.spanDays).toBe(91)
-    expect(summary.progress?.spanLabel).toBe('3 months')
-  })
-
-  it('is null when the gain is below the meaningful threshold', () => {
-    const exercises = [
-      makeExercise('Bench', 'ex1', [
-        { id: 'p1', weight: 135, reps: 1, date: '2026-01-20T15:00:00Z' },
-        { id: 's1', weight: 138, reps: 1, date: '2026-04-21T15:00:00Z' }, // +3 lb only
-      ]),
-    ]
-    const summary = buildSessionSummary({ rawDate: '2026-04-21', exercises })
-    expect(summary.progress).toBeNull()
-  })
-
-  it('is null when the span is too short to read as a journey', () => {
-    const exercises = [
-      makeExercise('Bench', 'ex1', [
-        { id: 'p1', weight: 135, reps: 1, date: '2026-04-10T15:00:00Z' },
-        { id: 's1', weight: 175, reps: 1, date: '2026-04-21T15:00:00Z' }, // +40 lb but 11 days
-      ]),
-    ]
-    const summary = buildSessionSummary({ rawDate: '2026-04-21', exercises })
-    expect(summary.progress).toBeNull()
-  })
-
-  it('picks the biggest gainer among the exercises trained today', () => {
-    const exercises = [
-      makeExercise('Bench', 'ex1', [
-        { id: 'b1', weight: 135, reps: 1, date: '2026-01-20T15:00:00Z' },
-        { id: 'b2', weight: 175, reps: 1, date: '2026-04-21T15:00:00Z' }, // +40
-      ]),
-      makeExercise('Squat', 'ex2', [
-        { id: 'q1', weight: 205, reps: 1, date: '2026-01-20T15:00:00Z' },
-        { id: 'q2', weight: 315, reps: 1, date: '2026-04-21T15:00:00Z' }, // +110
-      ]),
-    ]
-    const summary = buildSessionSummary({ rawDate: '2026-04-21', exercises })
-    expect(summary.progress?.name).toBe('Squat')
-    expect(summary.progress?.delta).toBe(110)
-  })
-
-  it('ignores an exercise not trained today even if its gain is larger', () => {
-    const exercises = [
-      // Huge gain, but the last set was days ago — not part of today's session.
-      makeExercise('Deadlift', 'ex1', [
-        { id: 'd1', weight: 135, reps: 1, date: '2026-01-20T15:00:00Z' },
-        { id: 'd2', weight: 405, reps: 1, date: '2026-04-15T15:00:00Z' }, // +270, not today
-      ]),
-      makeExercise('Bench', 'ex2', [
-        { id: 'b1', weight: 135, reps: 1, date: '2026-01-20T15:00:00Z' },
-        { id: 'b2', weight: 175, reps: 1, date: '2026-04-21T15:00:00Z' }, // +40, today
-      ]),
-    ]
-    const summary = buildSessionSummary({ rawDate: '2026-04-21', exercises })
-    expect(summary.progress?.name).toBe('Bench')
-    expect(summary.progress?.delta).toBe(40)
-  })
-
-  it('routes the progress e1RM values through toDisplayUnits', () => {
-    const exercises = [
-      makeExercise('Bench', 'ex1', [
-        { id: 'p1', weight: 135, reps: 1, date: '2026-01-20T15:00:00Z' },
-        { id: 's1', weight: 175, reps: 1, date: '2026-04-21T15:00:00Z' },
-      ]),
-    ]
-    const summary = buildSessionSummary({
-      rawDate: '2026-04-21',
-      exercises,
-      unitLabel: 'kg',
-      toDisplayUnits: (lb) => +(lb * 0.453592).toFixed(1),
-    })
-    expect(summary.progress?.startE1RM).toBeCloseTo(61.2, 1)
-    expect(summary.progress?.currentE1RM).toBeCloseTo(79.4, 1)
-    expect(summary.progress?.delta).toBeCloseTo(18.2, 1)
   })
 })

@@ -152,14 +152,13 @@
 
         <!-- X-axis date labels -->
         <text
-          v-for="(p, i) in points"
-          v-show="shouldShowLabel(i)"
+          v-for="p in labelledPoints"
           :key="'lbl-' + p.date"
           :x="p.x"
           :y="H - 3"
           class="wtGDateLabel"
           text-anchor="middle"
-        >{{ formatDate(p.date) }}</text>
+        >{{ formatAxisDate(p.date) }}</text>
 
         <!-- Touch-scrub readout: crosshair + value bubble at the inspected point -->
         <g v-if="readout" class="wtGScrub" aria-hidden="true">
@@ -195,7 +194,7 @@
     <!-- Entries list (newest first) -->
     <ul v-if="store.entries.length > 0" class="wtSetList bwEntryList">
       <li
-        v-for="entry in sortedEntries"
+        v-for="{ entry, day, delta } in visibleRows"
         :key="entry.id"
         :class="['wtSetRow', entryRowClass(entry), {
           wtSetRowActive: activeEntryId === entry.id,
@@ -211,19 +210,19 @@
           type="button"
           class="wtSetRowMain"
           :aria-expanded="activeEntryId === entry.id"
-          :aria-label="`${formatShortDate(setDayKey(entry.date) + 'T12:00:00')}: ${displayWeight(entry.weight)} ${weightUnit}`"
+          :aria-label="`${day}: ${displayWeight(entry.weight)} ${weightUnit}`"
           @click="toggleEntryActions(entry.id)"
         >
-          <span class="wtSetDate">{{ formatShortDate(setDayKey(entry.date) + 'T12:00:00') }}</span>
+          <span class="wtSetDate">{{ day }}</span>
           <span :class="['wtSetDetail', weightClass(entry.weight)]">
             {{ displayWeight(entry.weight) }} {{ weightUnit }}
             <span v-if="entry.weight === store.minWeight" :class="['bwEntryBadge', isLowGood ? 'bwEntryBadgeGood' : 'bwEntryBadgeBad']" title="All-time low">↓ Low</span>
             <span v-else-if="entry.weight === store.maxWeight" :class="['bwEntryBadge', isHighGood ? 'bwEntryBadgeGood' : 'bwEntryBadgeBad']" title="All-time high">↑ High</span>
           </span>
-          <span v-if="entryDelta(entry) != null" :class="['bwDelta', deltaClass(entry)]">
-            {{ displayWeight(entryDelta(entry)!) > 0 ? '+' : '' }}{{ displayWeight(entryDelta(entry)!) }}
-            <span v-if="deltaSentimentLabel(entry)" class="bwSentiment" :aria-label="deltaSentimentLabel(entry)">
-              {{ deltaSentimentLabel(entry) === 'on track' ? '✓' : '✗' }}
+          <span v-if="delta != null" :class="['bwDelta', deltaClass(entry, delta)]">
+            {{ displayWeight(delta) > 0 ? '+' : '' }}{{ displayWeight(delta) }}
+            <span v-if="deltaSentimentLabel(entry, delta)" class="bwSentiment" :aria-label="deltaSentimentLabel(entry, delta)">
+              {{ deltaSentimentLabel(entry, delta) === 'on track' ? '✓' : '✗' }}
             </span>
           </span>
         </button>
@@ -233,10 +232,13 @@
         </div>
       </li>
     </ul>
+    <button v-if="entryLimit < sortedEntries.length" class="wtTimelineShowMore" @click="entryLimit += ENTRY_PAGE">
+      Show more ({{ sortedEntries.length - entryLimit }} remaining)
+    </button>
   </div>
 
   <!-- Log / Edit Modal -->
-  <Teleport to="body">
+  <Teleport to="body"><Transition name="overlay">
     <div v-if="showModal" class="repMaxOverlay" @click.self="closeModal" @keydown.escape="closeModal">
       <div class="repMaxModal" role="dialog" aria-modal="true" aria-labelledby="bw-modal-title">
         <h2 id="bw-modal-title">{{ editing ? 'Edit Weight' : 'Log Weight' }}</h2>
@@ -280,31 +282,30 @@
         </div>
       </div>
     </div>
-  </Teleport>
+  </Transition></Teleport>
 </template>
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { useBodyweightStore } from '../stores/bodyweight'
-import { todayISO, localDateKey, setDayKey, formatShortDate } from '../lib/dates'
+import { todayISO, localDateKey, setDayKey, formatHistoryDate } from '../lib/dates'
+import { useToday } from '../lib/today'
 import { dailyLatestBodyweight } from '../lib/bodyweightExport'
 import type { BodyweightEntry } from '../stores/bodyweight'
 import { useAnalytics } from '../composables/useAnalytics'
-import { useTheme } from '../composables/useTheme'
 import { useWeightUnit } from '../composables/useWeightUnit'
 import { useUndoToast } from '../composables/useUndoToast'
 import { useBodyweightExport } from '../composables/useBodyweightExport'
 import { useModal } from '../composables/useModal'
+import { useSaveFeedback } from '../composables/useSaveFeedback'
 import { usePreferencesStore } from '../stores/preferences'
-import { useXPCeremony } from '../composables/useXPCeremony'
 
 const store = useBodyweightStore()
 const prefs = usePreferencesStore()
-const { currentTheme } = useTheme()
+const today = useToday()
 const { weightUnit, displayWeight, toLbs } = useWeightUnit()
 const { logEvent } = useAnalytics()
 const { show: showUndo } = useUndoToast()
-const { logBodyweightXPCeremony } = useXPCeremony()
 const { exportCsv, isExporting } = useBodyweightExport()
 
 // Health-export share surface (#1159): outcome feedback is the share sheet /
@@ -360,17 +361,18 @@ function closeModal() {
   date.value = todayISO()
 }
 
+const { confirmSave } = useSaveFeedback()
 const canSave = computed(() => weight.value !== null && weight.value > 0)
 
 function save() {
   if (!canSave.value || weight.value === null) return
+  confirmSave()
   if (editing.value) {
     store.updateEntry(editing.value, toLbs(weight.value), date.value)
     logEvent('bodyweight_edit')
   } else {
     store.addEntry(toLbs(weight.value), date.value)
     logEvent('bodyweight_add')
-    logBodyweightXPCeremony({ date: date.value, activeTheme: currentTheme.value })
   }
   closeModal()
 }
@@ -409,12 +411,23 @@ const sortedEntries = computed(() =>
   [...store.entries].sort((a, b) => b.date.localeCompare(a.date))
 )
 
-function entryDelta(entry: BodyweightEntry): number | null {
+// A daily weigh-in is 365 rows a year and this list only grows, so it mounts a
+// page at a time like the workout timeline.
+const ENTRY_PAGE = 50
+const entryLimit = ref(ENTRY_PAGE)
+
+/** The mounted rows, each with its change since the weigh-in before it. */
+const visibleRows = computed(() => {
   const sorted = sortedEntries.value
-  const idx = sorted.indexOf(entry)
-  if (idx < 0 || idx >= sorted.length - 1) return null
-  return +(entry.weight - sorted[idx + 1].weight).toFixed(1)
-}
+  return sorted.slice(0, entryLimit.value).map((entry, i) => {
+    const previous = sorted[i + 1]
+    return {
+      entry,
+      day: formatHistoryDate(setDayKey(entry.date), today.value),
+      delta: previous ? +(entry.weight - previous.weight).toFixed(1) : null,
+    }
+  })
+})
 
 function isWeightGood(currentWeight: number, delta: number): boolean | null {
   const { direction, maintainMin, maintainMax } = prefs.weightGoal
@@ -429,9 +442,8 @@ function isWeightGood(currentWeight: number, delta: number): boolean | null {
   return direction === 'lose' ? delta < 0 : delta > 0
 }
 
-function deltaClass(entry: BodyweightEntry): string {
-  const delta = entryDelta(entry)
-  if (delta == null || delta === 0) return ''
+function deltaClass(entry: BodyweightEntry, delta: number): string {
+  if (delta === 0) return ''
   const good = isWeightGood(entry.weight, delta)
   if (good == null) return ''
   return good ? 'bwDeltaGood' : 'bwDeltaBad'
@@ -455,9 +467,8 @@ function changeSentimentLabel(change: number): string {
   return good ? 'on track' : 'off track'
 }
 
-function deltaSentimentLabel(entry: BodyweightEntry): string {
-  const delta = entryDelta(entry)
-  if (delta == null || delta === 0) return ''
+function deltaSentimentLabel(entry: BodyweightEntry, delta: number): string {
+  if (delta === 0) return ''
   const good = isWeightGood(entry.weight, delta)
   if (good == null) return ''
   return good ? 'on track' : 'off track'
@@ -534,7 +545,7 @@ const dailyLatest = computed(() => dailyLatestBodyweight(store.entries))
 
 // Filtered to selected period window
 const filteredDaily = computed(() => {
-  const cutoff = new Date()
+  const cutoff = new Date(today.value + 'T12:00:00')
   cutoff.setDate(cutoff.getDate() - period.value)
   // `localDateKey`, not `toISOString().slice(0, 10)`: the points being filtered
   // carry LOCAL day keys (dailyLatestBodyweight buckets via setDayKey), so a UTC
@@ -578,8 +589,8 @@ const graphEntries = computed((): TimeSeriesEntry[] =>
 
 // Period-based time range: full selected period, not just data endpoints
 const periodTimeRange = computed(() => {
-  const now = new Date()
-  const periodStart = new Date()
+  const now = new Date(today.value + 'T12:00:00')
+  const periodStart = new Date(now)
   periodStart.setDate(now.getDate() - period.value)
   return {
     // Local day keys for the same reason as `filteredDaily`'s cutoff — the
@@ -594,7 +605,7 @@ const {
   minVal, maxVal, midVal,
   points: basePoints,
   linePoints, gridYs,
-  shouldShowLabel, valueToY, formatDate, readoutBox,
+  shouldShowLabel, valueToY, formatDate, formatAxisDate, readoutBox,
 } = useSVGTimeSeries(graphEntries, {
   timeRange: periodTimeRange,
   extraYValues: goalValues,
@@ -604,6 +615,9 @@ const {
 const points = computed(() =>
   basePoints.value.map(p => ({ ...p, weight: p.value }))
 )
+
+// Only the ticks that show are rendered, as in ExerciseGraph.
+const labelledPoints = computed(() => points.value.filter((_, i) => shouldShowLabel(i)))
 
 // Touch-scrub to inspect the exact weight/date at any data point.
 const svgEl = ref<SVGSVGElement | null>(null)

@@ -1,7 +1,7 @@
 /**
- * AI Coach — derived analytics (PURE) (#931 phase B).
+ * AI Review — derived analytics (PURE) (#931 phase B).
  *
- * The BYO export (and later the server) is a single LLM call with no compute:
+ * The export is read by a chat model with no compute:
  * making the model do arithmetic over hundreds of sets drifts on exactly the
  * numbers users care about. So the app pre-computes the analyses here and ships
  * them as the payload's `derived` block; the prompt tells the model to trust
@@ -17,7 +17,7 @@
  *  - e1RM-based claims carry reliability flags: a window-best set at >10 reps is
  *    an inflated estimate; machine/bodyweight lifts aren't comparable to external
  *    strength standards. Classification is two-layered (`resolveExerciseKind`):
- *    the explicit per-exercise `equipment` field (user-set, synced) wins, and the
+ *    an `equipment` value saved by an older version (synced) wins, and the
  *    NAME HEURISTIC (`classifyExercise`) — deliberately conservative, `unknown`
  *    when unsure — is the fallback for never-classified exercises.
  *  - `exerciseOrder` computes ONLY from sets with a real `createdAt` timestamp.
@@ -44,9 +44,8 @@ import {
 } from './aiCoach'
 
 // ---- Exercise classification ----
-// Two layers: an explicit per-exercise `equipment` field (user-set in
-// EditExerciseModal, synced via the additive `equipment` column) wins; the name
-// heuristic below is the fallback for exercises the user never classified.
+// Equipment is detected from the exercise name. A value a user saved when it was
+// still editable (synced via the `equipment` column) wins over the heuristic.
 
 export type ExerciseKind = 'free_weight' | 'machine' | 'bodyweight' | 'unknown'
 
@@ -149,7 +148,7 @@ interface ExerciseWindow {
 
 /**
  * Build the `derived` block. Pure and deterministic given `now`. Every list is
- * capped to the contract limits so the result always passes `validateCoachPayload`.
+ * capped to the contract limits in `aiCoach.ts`.
  */
 export function buildDerivedAnalytics(input: DerivedAnalyticsInput): DerivedAnalytics {
   const {

@@ -5,9 +5,11 @@ import { useWorkoutStore } from '../stores/workout'
 import { useBodyweightStore } from '../stores/bodyweight'
 import { usePreferencesStore } from '../stores/preferences'
 import { useProgressionStore } from '../stores/progression'
-import { resetXPCeremony } from '../composables/xpCeremonyUI'
+import { useUndoToast } from '../composables/useUndoToast'
 import { syncQueue } from '../lib/syncQueue'
 import { deleteAllIDB } from '../lib/durableStorage'
+import { clearCachedResponses } from '../lib/cachedResponses'
+import { localDataOwner } from '../lib/accountRowRead'
 import { onForegroundResume } from '../lib/foregroundResume'
 import { logError } from '../lib/logger'
 import { clearReauthFlag, isRetryableAuthFetchError, sessionAwaitingRefresh } from '../lib/sessionHealth'
@@ -178,9 +180,13 @@ function initStores(userId: string): StoresInit {
  * session left unsent, and the user can act the moment the stores are bound.
  */
 async function bindStores(userId: string, isCurrent: () => boolean): Promise<void> {
-  // Replay any writes that were journaled to IndexedDB but never reached the
-  // server before the app last closed (LIFT-706). Safe + idempotent.
-  await syncQueue.rehydrate()
+  // Before the first await, so another account's data is never on screen or in
+  // the migration below. The journal it discards is not read back either.
+  if (!discardOtherAccountsData(userId)) {
+    // Replay any writes that were journaled to IndexedDB but never reached the
+    // server before the app last closed (LIFT-706). Safe + idempotent.
+    await syncQueue.rehydrate()
+  }
   // Signed out while the journal was being read: binding now would attach the
   // stores to a session that has already ended.
   if (!isCurrent()) return
@@ -208,8 +214,7 @@ async function syncStores(userId: string, isCurrent: () => boolean): Promise<voi
   // Writes before reads, as useSyncRecovery's run() does. The user can act
   // while the migration is out, and rehydrate() has just re-queued what the
   // last session left unsent. A read that lands ahead of those writes merges
-  // the server's older copy over them: a settings change flips back, and
-  // progression's union merge re-adds a deleted set's XP, then pushes it.
+  // the server's older copy over them: a settings change flips back.
   await syncQueue.flush()
   if (!isCurrent()) return
   // allSettled (not all): each store's read already swallows its own failures,
@@ -240,6 +245,25 @@ export const FIRST_READ_GRACE_MS = 5000
 /** Whether the stores hold any of the user's data, i.e. anything to show. */
 function storesHoldLocalData(): boolean {
   return useWorkoutStore().exercises.length > 0 || useBodyweightStore().entries.length > 0
+}
+
+/**
+ * Wipe the device when its data belongs to an account other than `userId`
+ * (#1573). Returns true when it did.
+ *
+ * Signing out wipes the device, but a session can also end without that: a
+ * refused refresh of a restored session, or auth-js dropping the stored session
+ * before a cold start. Those deliberately leave the data in place, because the
+ * usual next step is the same person signing back in. When someone else signs
+ * in instead, the migration would upload that data as theirs. Data no account
+ * has bound to (a guest's) is not another account's, and still migrates.
+ */
+function discardOtherAccountsData(userId: string): boolean {
+  const owner = localDataOwner()
+  if (owner === null || owner === userId) return false
+  syncQueue.clear()
+  resetStores()
+  return true
 }
 
 /** Resolves when `promise` settles or `ms` elapses, whichever comes first. */
@@ -363,6 +387,8 @@ function cancelRestoreTimer(): void {
 function restoreStoredSession(stored: StoredSession | null = readStoredSession()): boolean {
   if (sessionAwaitingRefresh.value) return true
   if (!stored) return false
+  // Before holdUntilRead below, which records this user as the data's owner.
+  discardOtherAccountsData(stored.user.id)
   user.value = stored.user
   sessionAwaitingRefresh.value = true
   usePreferencesStore().holdUntilRead(stored.user.id)
@@ -424,7 +450,9 @@ function settleRestoredSession(event: AuthChangeEvent, session: Session | null):
 function showStoredSession(): boolean {
   if (user.value !== null) return false
   const stored = readStoredSession()
-  if (!stored || !storesHoldLocalData()) return false
+  if (!stored) return false
+  discardOtherAccountsData(stored.user.id)
+  if (!storesHoldLocalData()) return false
   return restoreStoredSession(stored)
 }
 
@@ -659,10 +687,11 @@ function resetStores(): void {
   useBodyweightStore().$reset()
   usePreferencesStore().$reset()
   useProgressionStore().$reset()
-  // Transient XP-ceremony UI lives outside the stores (LIFT-823); clear it and
-  // its auto-dismiss timer so a shared device never shows the previous user's
-  // toast/celebration.
-  resetXPCeremony()
+  // Its Undo holds the deleted row and would put it back into the wiped stores
+  // for whoever signs in next (#1532).
+  useUndoToast().destroy()
+  // Not awaited: the callers are synchronous on purpose, and it never rejects.
+  void clearCachedResponses()
 }
 
 /**
@@ -891,6 +920,9 @@ async function deleteAccount(): Promise<void> {
   // blocked by another open tab was indistinguishable from one that completed
   // and the previous user's backup survived on a shared device.
   await deleteAllIDB()
+
+  // Awaited here, unlike in resetStores: "deleted" must be true once this returns.
+  await clearCachedResponses()
 
   // Sign out (clears auth session)
   await signOut()

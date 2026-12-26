@@ -85,8 +85,8 @@ export function useOnboarding(stores: OnboardingStores): Onboarding {
   // a sample exercise adopted by the user's first real set (and pushed to the
   // server with it), or a store wiped by sign-out while App.vue's copy of the
   // flag stayed true for the next account to sign in. The flag alone is not
-  // enough either, because a Strong/Hevy CSV import also creates rows flagged
-  // `sample` (LIFT-1526), and they must not grow a "clear" button for a user
+  // enough either, because a CSV import made by an older build is flagged
+  // `sample` too (LIFT-1526), and those rows must not grow a "clear" button for a user
   // who never explored.
   const sampleDataChosen = ref(isExploringSampleData())
   const sampleDataPresent = computed(() =>

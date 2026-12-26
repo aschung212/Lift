@@ -21,19 +21,14 @@ import {
   DEFAULT_THEME_ID, DEFAULT_COLOR_MODE, DEFAULT_WEIGHT_UNIT,
   type ThemeId, type ColorMode, type WeightUnit,
 } from '../lib/themes'
-import { sanitizeAppIconId, DEFAULT_APP_ICON_ID, type AppIconId } from '../lib/appIcons'
 import { sanitizeGymList, sanitizeGymName, MAX_GYMS } from '../lib/gyms'
 import {
   sanitizeFeatureFlags,
   sanitizeExperienceFlags,
-  sanitizeFilterSettings,
-  clampWarmupThreshold,
   DEFAULT_FEATURES,
   DEFAULT_EXPERIENCE,
-  DEFAULT_FILTERS,
   type FeatureFlags,
   type ExperienceFlags,
-  type FilterSettings,
 } from '../lib/preferenceGuards'
 import { localDateKey } from '../lib/dates'
 import { classifySyncError, type SyncErrorKind } from '../lib/syncStatus'
@@ -49,7 +44,7 @@ const STORAGE_KEY = 'user-preferences'
 // the way the blob's other fields already do (`coachProfile.ts`,
 // `strengthBaseline.ts`, `gyms.ts`). Re-exported so the store's public type
 // surface is unchanged.
-export type { FeatureFlags, ExperienceFlags, FilterSettings }
+export type { FeatureFlags, ExperienceFlags }
 
 export type WeightGoalDirection = 'lose' | 'gain' | 'maintain'
 
@@ -127,7 +122,6 @@ function initialPreferencesState() {
     features: { ...DEFAULT_FEATURES } as FeatureFlags,
     weightGoal: { ...DEFAULT_WEIGHT_GOAL } as WeightGoalConfig,
     experience: { ...DEFAULT_EXPERIENCE } as ExperienceFlags,
-    filters: { ...DEFAULT_FILTERS } as FilterSettings,
     prBaselineDate: null as string | null,
     /**
      * What "your best" is measured against (#1272): the lifetime peak (plus any
@@ -141,7 +135,7 @@ function initialPreferencesState() {
      * Synced appearance/behavior settings (previously standalone localStorage keys).
      *
      * Typed with their real unions (LIFT-1494), not widened to `string`: these
-     * four are the only state fields a corrupt or future-version blob can turn
+     * three are the only state fields a corrupt or future-version blob can turn
      * into a value the app has no rendering for, and every persistence boundary
      * below coerces through the sanitizer that owns each union. The narrowing
      * lives here so `useWeightUnit`/`useTheme` read the store directly instead of
@@ -152,11 +146,10 @@ function initialPreferencesState() {
     weightUnit: DEFAULT_WEIGHT_UNIT as WeightUnit,
     restTimerEnabled: true,
     restTimerAutoStart: true,
-    appIcon: DEFAULT_APP_ICON_ID as AppIconId,
     /** Tappable intensity presets (% of max) in the log-set Intensity lens (#776). */
     intensityPresets: [...DEFAULT_INTENSITY_PRESETS] as number[],
     /** AI Coach athlete profile — individualizes the export (#931). Synced in the blob. */
-    coachProfile: { ...DEFAULT_COACH_PROFILE, competition: { ...DEFAULT_COACH_PROFILE.competition } } as CoachProfile,
+    coachProfile: { ...DEFAULT_COACH_PROFILE } as CoachProfile,
     /** Gym names for per-gym exercise filtering (#961). Synced in the blob. */
     gyms: [] as string[],
     _userId: null as string | null,
@@ -202,7 +195,6 @@ export function parsePreferencesPayload(parsed: Record<string, unknown>): Partia
   if (parsed.features) out.features = sanitizeFeatureFlags(parsed.features)
   if (parsed.weightGoal) out.weightGoal = _migrateWeightGoal(parsed.weightGoal)
   if (parsed.experience) out.experience = sanitizeExperienceFlags(parsed.experience)
-  if (parsed.filters) out.filters = sanitizeFilterSettings(parsed.filters)
   if (typeof parsed.prBaselineDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.prBaselineDate)) {
     out.prBaselineDate = parsed.prBaselineDate
   } else if (parsed.prBaselineDate === null) {
@@ -217,7 +209,6 @@ export function parsePreferencesPayload(parsed: Record<string, unknown>): Partia
   if (parsed.weightUnit !== undefined) out.weightUnit = sanitizeWeightUnit(parsed.weightUnit)
   if (typeof parsed.restTimerEnabled === 'boolean') out.restTimerEnabled = parsed.restTimerEnabled
   if (typeof parsed.restTimerAutoStart === 'boolean') out.restTimerAutoStart = parsed.restTimerAutoStart
-  if (parsed.appIcon !== undefined) out.appIcon = sanitizeAppIconId(parsed.appIcon)
   if (parsed.intensityPresets) out.intensityPresets = sanitizeIntensityPresets(parsed.intensityPresets)
   if (parsed.coachProfile) out.coachProfile = sanitizeCoachProfile(parsed.coachProfile)
   if (parsed.gyms) out.gyms = sanitizeGymList(parsed.gyms)
@@ -302,7 +293,6 @@ export const usePreferencesStore = defineStore('preferences', {
         features: this.features,
         weightGoal: this.weightGoal,
         experience: this.experience,
-        filters: this.filters,
         prBaselineDate: this.prBaselineDate,
         strengthBaselineMode: this.strengthBaselineMode,
         recentBaselineWeeks: this.recentBaselineWeeks,
@@ -311,7 +301,6 @@ export const usePreferencesStore = defineStore('preferences', {
         weightUnit: this.weightUnit,
         restTimerEnabled: this.restTimerEnabled,
         restTimerAutoStart: this.restTimerAutoStart,
-        appIcon: this.appIcon,
         intensityPresets: this.intensityPresets,
         coachProfile: this.coachProfile,
         gyms: this.gyms,
@@ -632,20 +621,14 @@ export const usePreferencesStore = defineStore('preferences', {
       }
     },
 
-    toggleFeature(featureId: string) {
-      // Prevent disabling the last enabled tab
-      if (this.features[featureId] && this.enabledCount <= 1) return
+    /** Show or hide a tab. Weight is the only one that can be hidden. */
+    toggleFeature(featureId: 'weight') {
       this.features[featureId] = !this.features[featureId]
       this._persist()
     },
 
     setExperienceFlag<K extends keyof ExperienceFlags>(key: K, value: ExperienceFlags[K]) {
       this.experience[key] = value
-      this._persist()
-    },
-
-    setWarmupThreshold(threshold: number) {
-      this.filters.warmupThreshold = clampWarmupThreshold(threshold)
       this._persist()
     },
 
@@ -692,8 +675,8 @@ export const usePreferencesStore = defineStore('preferences', {
     },
 
     /**
-     * Switch what "your best" is measured against (#1272). Only future set
-     * evaluations and on-the-fly badges change — awarded XP is never recomputed.
+     * Switch what "your best" is measured against (#1272). PRs are computed
+     * from the sets on the fly, so nothing that was logged changes.
      */
     setStrengthBaselineMode(mode: StrengthBaselineMode) {
       this.strengthBaselineMode = sanitizeStrengthBaselineMode(mode)
@@ -737,11 +720,6 @@ export const usePreferencesStore = defineStore('preferences', {
 
     setRestTimerAutoStart(autoStart: boolean) {
       this.restTimerAutoStart = autoStart
-      this._persist()
-    },
-
-    setAppIcon(id: AppIconId) {
-      this.appIcon = sanitizeAppIconId(id)
       this._persist()
     },
 
@@ -799,7 +777,6 @@ export const usePreferencesStore = defineStore('preferences', {
   },
 
   getters: {
-    enabledCount: (state): number => Object.values(state.features).filter(Boolean).length,
     currentTarget: (state): number | null => {
       const dir = state.weightGoal.direction
       if (dir === 'lose') return state.weightGoal.loseTarget

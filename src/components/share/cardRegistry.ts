@@ -12,8 +12,8 @@ import type { CardFormat } from '../../lib/shareImage'
 import type { SessionSummary } from '../../lib/sessionSummary'
 
 /**
- * A card component is loaded lazily via dynamic `import()` so the 11 SVG-heavy
- * card `.vue` files are code-split out of the boot bundle and out of the
+ * A card component is loaded lazily via dynamic `import()` so the card
+ * `.vue` files are code-split out of the boot bundle and out of the
  * SharePickerSheet chunk (#937). A card's code is only fetched when its
  * thumbnail renders in the picker or when it's rasterized for a share.
  */
@@ -33,19 +33,7 @@ export interface CardEntry {
 
 export const SQUARE_CARDS: CardEntry[] = [
   { id: 'bold-flood', label: 'Bold', format: 'square', loader: () => import('./cards/BoldFloodCard.vue') },
-  { id: 'receipt', label: 'Receipt', format: 'square', loader: () => import('./cards/ReceiptCard.vue') },
-  { id: 'week-chart', label: 'Week', format: 'square', loader: () => import('./cards/WeekChartCard.vue') },
   { id: 'best-set', label: 'Best set', format: 'square', loader: () => import('./cards/BestSetCard.vue') },
-  {
-    id: 'progress',
-    label: 'Progress',
-    format: 'square',
-    loader: () => import('./cards/ProgressCard.vue'),
-    eligible: (s) => s.progress !== null,
-  },
-  { id: 'stat-grid', label: 'Stats', format: 'square', loader: () => import('./cards/StatGridCard.vue') },
-  { id: 'daily-ring', label: 'Ring', format: 'square', loader: () => import('./cards/DailyRingCard.vue') },
-  { id: 'ticket-stub', label: 'Ticket', format: 'square', loader: () => import('./cards/TicketStubCard.vue') },
   {
     id: 'pr-focus',
     label: 'PR',
@@ -57,8 +45,6 @@ export const SQUARE_CARDS: CardEntry[] = [
 
 export const STORY_CARDS: CardEntry[] = [
   { id: 'bold-flood-story', label: 'Bold', format: 'story', loader: () => import('./cards/BoldFloodStory.vue') },
-  { id: 'best-set-story', label: 'Best set', format: 'story', loader: () => import('./cards/BestSetStory.vue') },
-  { id: 'week-chart-story', label: 'Week', format: 'story', loader: () => import('./cards/WeekChartStory.vue') },
 ]
 
 /**

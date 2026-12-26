@@ -6,7 +6,7 @@
  * no-ops when neither is available (desktop, iOS Safari).
  *
  * Respects the user's `experience.haptics` preference: when the toggle is
- * off (Settings → Experience → Haptics), impact/notification calls no-op.
+ * off (Settings → Tabs & Feedback → Haptics), impact/notification calls no-op.
  */
 
 import { usePreferencesStore } from '../stores/preferences'

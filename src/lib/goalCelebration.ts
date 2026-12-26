@@ -2,18 +2,18 @@
  * Weekly-goal celebration logic (LIFT-764).
  *
  * The app already surfaces the weekly training goal as inline text ("Goal hit")
- * and credits a streak multiplier at the week boundary, but hitting the goal
+ * and counts a streak at the week boundary, but hitting the goal
  * was never *celebrated* — there was no positive-reinforcement moment. This
  * module decides, purely, when to fire a lightweight celebration: the first
  * time the weekly goal is met each week, with extra emphasis when meeting it
- * bumps the streak-duration multiplier tier.
+ * reaches a streak milestone.
  *
  * The "already celebrated" bookkeeping is intentionally device-local (see
  * GOAL_CELEBRATION_KEY) — like the overload nudge, a celebration is a
  * momentary, per-device experience, not synced account state.
  */
 
-import { XP_CONFIG } from './xp'
+import { STREAK_MILESTONES } from './weeklyTarget'
 import { loadJSON } from './storage'
 import { localDateKey } from './dates'
 
@@ -30,7 +30,7 @@ export interface GoalCelebrationDecision {
   weekKey: string
   /** Projected consecutive-week streak after meeting this week's goal. */
   streak: number
-  /** True when meeting the goal this week bumps the streak-duration multiplier tier. */
+  /** True when meeting the goal this week reaches one of `STREAK_MILESTONES`. */
   milestone: boolean
 }
 
@@ -45,14 +45,6 @@ export function weekKeyOf(now: Date = new Date()): string {
   monday.setDate(now.getDate() - daysSinceMonday)
   monday.setHours(0, 0, 0, 0)
   return localDateKey(monday)
-}
-
-/** Streak-duration multiplier for a given consecutive-week count. */
-function durationMultiplier(weeks: number): number {
-  for (const [threshold, mult] of XP_CONFIG.streakDurationTiers) {
-    if (weeks >= threshold) return mult
-  }
-  return 1.0
 }
 
 /**
@@ -77,8 +69,7 @@ export function decideGoalCelebration(
   if (weekKey === lastCelebratedWeek) return null
   // Meeting this week's goal projects the streak forward by one week.
   const streak = completedStreak + 1
-  const milestone = durationMultiplier(streak) > durationMultiplier(streak - 1)
-  return { weekKey, streak, milestone }
+  return { weekKey, streak, milestone: STREAK_MILESTONES.includes(streak) }
 }
 
 /** Read the device-local celebration state (corrupt state falls back to fresh). */

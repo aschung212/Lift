@@ -1,10 +1,5 @@
 /**
  * Guarded localStorage reads, and the app's one plain-object guard.
- *
- * `api/coach.ts` runs on the server and imports `aiCoach.ts`, which imports
- * `isPlainObject` from here. So this module must load in Node: nothing in it,
- * or in anything it imports, may touch a browser API at load time.
- * `localStorage` is read only when `loadJSON` is called.
  */
 
 /**

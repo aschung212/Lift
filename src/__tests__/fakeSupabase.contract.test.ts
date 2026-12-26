@@ -28,7 +28,9 @@ const libDir = resolve(here, '../lib')
  * Every file that builds a query against the real client. The stores own their
  * filters; `supabasePagination.ts` owns the `.range()` windowing every
  * collection read now goes through (#1152), so it belongs to the same contract
- * — the fake must speak whatever the helper speaks.
+ * — the fake must speak whatever the helper speaks. `migrate.ts` writes the
+ * rows the stores then sync, and `guestAccountMigration.test.ts` runs it and
+ * the stores against one fake (LIFT-1534), so it belongs here too.
  */
 const QUERY_SOURCE_FILES = [
   resolve(storesDir, 'workout.ts'),
@@ -36,6 +38,7 @@ const QUERY_SOURCE_FILES = [
   resolve(storesDir, 'progression.ts'),
   resolve(storesDir, 'preferences.ts'),
   resolve(libDir, 'supabasePagination.ts'),
+  resolve(libDir, 'migrate.ts'),
 ]
 
 /**
@@ -180,6 +183,30 @@ describe('createFakeSupabase modes (LIFT-1009)', () => {
     expect(fake.selectsFor('exercises')).toHaveLength(1)
   })
 
+  it("'ok' mode answers a { count, head } select with the matching-row count and no data (LIFT-1534)", async () => {
+    // The account migration's emptiness guard reads `count`. Left undefined,
+    // `count && count > 0` is false, so every account looked empty and the
+    // guard could not be tested against server state.
+    const fake = createFakeSupabase({ mode: 'ok', maxRows: 2 })
+    fake.seed('exercises', [
+      { id: 'ex-1', user_id: 'u1' },
+      { id: 'ex-2', user_id: 'u1' },
+      { id: 'ex-3', user_id: 'u1' },
+      { id: 'ex-4', user_id: 'u2' },
+    ])
+
+    const head = await fake.from('exercises').select('*', { count: 'exact', head: true }).eq('user_id', 'u1')
+    expect(head).toEqual({ data: null, error: null, count: 3 })
+
+    // Past the row cap: the page is capped, the count is not.
+    const paged = await fake.from('exercises').select('*', { count: 'exact' }).eq('user_id', 'u1')
+    expect((paged.data as unknown[]).length).toBe(2)
+    expect(paged.count).toBe(3)
+
+    // No count asked for, none reported.
+    expect(await fake.from('exercises').select('*').eq('user_id', 'u2')).not.toHaveProperty('count')
+  })
+
   it('reset() clears seeded tables and recorded calls', async () => {
     const fake = createFakeSupabase({ mode: 'ok' })
     fake.seed('sets', [{ id: 's-1', user_id: 'u1' }])
@@ -187,6 +214,46 @@ describe('createFakeSupabase modes (LIFT-1009)', () => {
     fake.reset()
     expect(fake.tables.sets).toEqual([])
     expect(fake.calls).toEqual([])
+  })
+})
+
+/**
+ * A multi-row upsert is not a loop of single-row ones (LIFT-1526). postgrest-js
+ * sends the union of the rows' keys as `columns`, and a row lacking one of them
+ * is written with NULL, not the column's DEFAULT. The bulk upload groups rows by
+ * key set (`chunkUniformRows`) for exactly this reason; these pin the fake's
+ * half, so the regression in `workoutCsvImport.test.ts` can see a mixed batch.
+ */
+describe('createFakeSupabase models multi-row upserts the way PostgREST writes them (LIFT-1526)', () => {
+  it('writes NULL for a column another row in the same request sends', async () => {
+    const fake = createFakeSupabase({ mode: 'ok' })
+    await fake.from('exercises').upsert([
+      { id: 'ex-1', user_id: 'u1', name: 'Bench', input_mode: 'plates' },
+      { id: 'ex-2', user_id: 'u1', name: 'Curl' },
+    ])
+    // Not 'numpad': inside a batch the omitted column is NULL, which the NOT
+    // NULL column refuses in production, failing the whole request.
+    expect(fake.tables.exercises[1].input_mode).toBeNull()
+  })
+
+  it('treats a key present as undefined like a missing one', async () => {
+    const fake = createFakeSupabase({ mode: 'ok' })
+    await fake.from('sets').upsert([
+      { id: 's-1', user_id: 'u1', created_at: '2026-09-30T18:00:00.000Z' },
+      { id: 's-2', user_id: 'u1', created_at: undefined },
+    ])
+    expect(fake.tables.sets[1].created_at).toBeNull()
+  })
+
+  it('keeps the DEFAULT for a column no row in the batch sends, as a single-row upsert does', async () => {
+    const fake = createFakeSupabase({ mode: 'ok' })
+    await fake.from('exercises').upsert([
+      { id: 'ex-1', user_id: 'u1', name: 'Bench' },
+      { id: 'ex-2', user_id: 'u1', name: 'Curl' },
+    ])
+    expect(fake.tables.exercises.map(r => r.input_mode)).toEqual(['numpad', 'numpad'])
+    await fake.from('exercises').upsert({ id: 'ex-3', user_id: 'u1', name: 'Row' })
+    expect(fake.tables.exercises[2].input_mode).toBe('numpad')
   })
 })
 

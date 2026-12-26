@@ -8,8 +8,7 @@
  */
 
 import type { Exercise, WorkoutSet } from '../stores/workout'
-import type { SetXPEntry } from '../stores/progression'
-import { setDayKey, localDateKey, daysBetweenISO } from './dates'
+import { setDayKey, localDateKey } from './dates'
 import { effectiveSetWeight, setLoadParts, type SetLoadParts } from './bodyweightLoad'
 import {
   sanitizeStrengthBaselineMode,
@@ -22,21 +21,18 @@ import {
  *
  * The decision has to be made HERE, because `set.weight` is the ADDED portion
  * on a `bodyweightLoaded` exercise (LIFT-834) and only this function still has
- * the exercise in scope: `WorkoutCompleteView` and the eleven share cards are
+ * the exercise in scope: `WorkoutCompleteView` and the share cards are
  * presentational and receive nothing but the summary (LIFT-916). Carrying the
- * decision rather than the number is the same move `trainingReport`'s
- * `SetWithExercise` and `themeStats`' `setLookup` made for `effectiveWeight`
- * in #1333.
+ * decision rather than the number is what keeps every surface agreeing.
  *
  * It replaces the bare `weight: number` these two interfaces used to carry,
  * rather than sitting beside it. That number printed a pure-bodyweight best
  * set as "0 × 12" under a "🏆 Best set" heading — beside `e1RM`, which is the
  * stored, bodyweight-FOLDED value, so one card said the lifter moved nothing
  * and estimated a 224 lb max two lines apart — and offered to render it into
- * an image the user posts. Deleting the field is what stops a twelfth card
+ * an image the user posts. Deleting the field is what stops a new card
  * reaching for it: a regex guard can only catch the surfaces it thinks to look
- * at (LIFT-1373's keys on a rendered `estimated1RM`, which the Receipt, Stat
- * Grid and Ticket Stub cards do not have), whereas the missing field is a
+ * at, whereas the missing field is a
  * `vue-tsc` error in every `src/` file that reads it — templates included, and
  * before any of them has a test. What the type cannot decide is whether a
  * caller appends `unitLabel` to a load whose unit is deliberately absent;
@@ -65,26 +61,6 @@ export interface SessionBestSet {
   isPR: boolean
 }
 
-/**
- * A single "transformation" story (#1019): the biggest strength gain, over a
- * meaningful span, among the exercises trained today. Turns an exercise's
- * history into one aspirational "X → Y" narrative for a shareable card.
- */
-export interface SessionProgress {
-  exerciseId: string
-  name: string
-  /** Best e1RM on the exercise's first recorded day, in display units. */
-  startE1RM: number
-  /** All-time best e1RM for the exercise, in display units. */
-  currentE1RM: number
-  /** currentE1RM − startE1RM, in display units (always > 0). */
-  delta: number
-  /** Whole days from the first recorded day to the peak-e1RM day. */
-  spanDays: number
-  /** Human span label for the delta, e.g. '3 months'. */
-  spanLabel: string
-}
-
 export interface SessionSummary {
   rawDate: string             // YYYY-MM-DD (key used everywhere internally)
   date: string                // 'Tue, Apr 22' formatted for display
@@ -96,12 +72,6 @@ export interface SessionSummary {
   repPRs: number              // rep-at-weight PRs (one per exercise, deduped)
   bestSet: SessionBestSet | null
   highlights: SessionHighlight[]
-  weekVolume: number[]        // 7 entries, Mon→Sun, in display units
-  /** Sum of the previous Mon→Sun week, in display units. Used for the % delta on the WeekChart card. */
-  priorWeekVolume: number
-  streak: number              // weeks
-  /** Biggest strength-progress story among today's exercises, or null. */
-  progress: SessionProgress | null
   /** Display unit label for any weight field — 'lbs' or 'kg'. */
   unitLabel: string
   /**
@@ -117,36 +87,15 @@ export interface SessionSummary {
   baselineMode: StrengthBaselineMode
 }
 
-/**
- * A progress story must clear both bars to be worth sharing: a real strength
- * gain (not measurement noise) achieved over enough time to read as a journey
- * rather than a single good day. Thresholds are checked in pounds, before unit
- * conversion, so they mean the same thing for lbs and kg users.
- */
-const MIN_PROGRESS_DELTA_LB = 5
-const MIN_PROGRESS_SPAN_DAYS = 14
-
-/** Human-friendly span label for a day count, e.g. '3 weeks' / '5 months' / '1.5 years'. */
-export function formatSpanLabel(days: number): string {
-  if (days < 56) {
-    const w = Math.max(1, Math.round(days / 7))
-    return `${w} week${w === 1 ? '' : 's'}`
-  }
-  if (days < 548) {
-    const m = Math.max(2, Math.round(days / 30.44))
-    return `${m} months`
-  }
-  const y = Math.round((days / 365.25) * 10) / 10
-  return `${y} year${y === 1 ? '' : 's'}`
-}
-
 export interface SessionSummaryInput {
   rawDate: string
   exercises: Exercise[]
-  /** When provided, PR/repPR flags are read from here for consistency with the XP system. */
-  xpPerSet?: Record<string, SetXPEntry | number>
-  /** Weekly streak count from the progression store. */
-  streakWeeks?: number
+  /**
+   * The PR baseline day key in force (`usePRBaseline().prBaselineDate`), so a
+   * set the log sheet celebrated as a PR is one here too. Null or absent
+   * measures against everything logged before the day.
+   */
+  baseline?: string | null
   /**
    * Convert the stored weight (always pounds) to the user's display units.
    * Defaults to identity (no conversion). Pass `useTheme().displayWeight`
@@ -250,7 +199,7 @@ function sessionInstant(set: WorkoutSet): number | null {
 
 /** Pure: compute per-day session summary. */
 export function buildSessionSummary(input: SessionSummaryInput): SessionSummary {
-  const { rawDate, exercises, xpPerSet, streakWeeks = 0 } = input
+  const { rawDate, exercises, baseline = null } = input
   const toDisplay = input.toDisplayUnits ?? ((lb: number) => lb)
   const unitLabel = input.unitLabel ?? 'lbs'
   const baselineMode = sanitizeStrengthBaselineMode(input.baselineMode)
@@ -289,9 +238,12 @@ export function buildSessionSummary(input: SessionSummaryInput): SessionSummary 
     let exerciseHasPR = false
     let exerciseHasRepPR = false
 
-    // Prior sets (everything strictly before today). Used both for derived
-    // PR detection AND for rep-PR-at-weight comparison.
-    const priorSets = ex.sets.filter((s) => setDayKey(s.date) < dayKey)
+    // Prior sets (strictly before today, on or after the PR baseline). Used
+    // both for PR detection AND for rep-PR-at-weight comparison.
+    const priorSets = ex.sets.filter((s) => {
+      const key = setDayKey(s.date)
+      return key < dayKey && (!baseline || key >= baseline)
+    })
     const priorMaxE1RM = priorSets.length === 0 ? null : Math.max(...priorSets.map((s) => s.estimated1RM))
     const priorRepsByWeight = new Map<number, number>()
     for (const s of priorSets) {
@@ -309,19 +261,9 @@ export function buildSessionSummary(input: SessionSummaryInput): SessionSummary 
         topSet = s
       }
 
-      // Prefer the XP system's flags when available so the card matches
-      // what was awarded at log time.
-      const xpEntry = xpPerSet?.[s.id]
-      const xpFlags = xpEntry && typeof xpEntry !== 'number' ? xpEntry : null
-      if (xpFlags) {
-        if (xpFlags.isPR) exerciseHasPR = true
-        if (xpFlags.isRepPR) exerciseHasRepPR = true
-      } else {
-        // Derived: e1RM beats prior best, OR no prior data and this is the best so far.
-        if (priorMaxE1RM !== null && s.estimated1RM > priorMaxE1RM) exerciseHasPR = true
-        const priorReps = priorRepsByWeight.get(s.weight) ?? 0
-        if (priorReps > 0 && s.reps > priorReps) exerciseHasRepPR = true
-      }
+      if (priorMaxE1RM !== null && s.estimated1RM > priorMaxE1RM) exerciseHasPR = true
+      const priorReps = priorRepsByWeight.get(s.weight) ?? 0
+      if (priorReps > 0 && s.reps > priorReps) exerciseHasRepPR = true
     }
 
     if (exerciseHasPR) prCount++
@@ -353,58 +295,6 @@ export function buildSessionSummary(input: SessionSummaryInput): SessionSummary 
 
   highlights.sort((a, b) => b.volume - a.volume)
 
-  // Progress / transformation story (#1019): among the exercises trained today,
-  // find the one with the biggest e1RM gain from its first recorded day to its
-  // all-time peak, over a meaningful span. Only today's exercises are eligible
-  // so the card celebrates something the user just worked — "you benched today;
-  // here's how far your bench has come".
-  let progress: SessionProgress | null = null
-  let bestProgressDeltaLb = 0
-  for (const { ex } of todaysByExercise.values()) {
-    // Best e1RM per calendar day across the whole history of this exercise.
-    const bestByDay = new Map<string, number>()
-    for (const s of ex.sets) {
-      const k = setDayKey(s.date)
-      const prev = bestByDay.get(k) ?? -1
-      if (s.estimated1RM > prev) bestByDay.set(k, s.estimated1RM)
-    }
-    if (bestByDay.size < 2) continue
-
-    const dayKeys = [...bestByDay.keys()].sort()
-    const startKey = dayKeys[0]
-    const startLb = bestByDay.get(startKey)!
-    // Peak endpoint: the highest e1RM day; earliest such day for a stable span.
-    let peakKey = startKey
-    let peakLb = startLb
-    for (const k of dayKeys) {
-      const v = bestByDay.get(k)!
-      if (v > peakLb) {
-        peakLb = v
-        peakKey = k
-      }
-    }
-
-    const deltaLb = peakLb - startLb
-    if (deltaLb < MIN_PROGRESS_DELTA_LB) continue
-    const spanDays = daysBetweenISO(startKey, peakKey)
-    if (spanDays < MIN_PROGRESS_SPAN_DAYS) continue
-
-    if (deltaLb > bestProgressDeltaLb) {
-      bestProgressDeltaLb = deltaLb
-      const startE1RM = cv(startLb)
-      const currentE1RM = cv(peakLb)
-      progress = {
-        exerciseId: ex.id,
-        name: ex.name,
-        startE1RM,
-        currentE1RM,
-        delta: Math.round((currentE1RM - startE1RM) * 10) / 10,
-        spanDays,
-        spanLabel: formatSpanLabel(spanDays),
-      }
-    }
-  }
-
   // Duration: span between the earliest and latest real log instants on the
   // date — `createdAt` where present, else a legacy real-time `date`. See
   // `sessionInstant` for which timestamps qualify and why. Sessions with no
@@ -425,27 +315,6 @@ export function buildSessionSummary(input: SessionSummaryInput): SessionSummary 
     duration = '<1m'
   }
 
-  // Week volume — Mon→Sun for current week + sum for prior week (used by
-  // the WeekChart card's % delta). Both built in a single pass.
-  const week = weekRange(rawDate)
-  const priorWeek = weekRange(shiftDateByDays(rawDate, -7))
-  const priorWeekSet = new Set(priorWeek)
-  const weekVolumeMap = new Map<string, number>(week.map((d) => [d, 0]))
-  let priorWeekTotal = 0
-  for (const ex of exercises) {
-    for (const s of ex.sets) {
-      const k = setDayKey(s.date)
-      const vol = effectiveSetWeight(s, ex) * s.reps
-      if (weekVolumeMap.has(k)) {
-        weekVolumeMap.set(k, weekVolumeMap.get(k)! + vol)
-      } else if (priorWeekSet.has(k)) {
-        priorWeekTotal += vol
-      }
-    }
-  }
-  const weekVolume = week.map((d) => cv(weekVolumeMap.get(d) ?? 0))
-  const priorWeekVolume = cv(priorWeekTotal)
-
   return {
     rawDate,
     date: formatSessionDate(rawDate),
@@ -457,19 +326,7 @@ export function buildSessionSummary(input: SessionSummaryInput): SessionSummary 
     repPRs: repPRCount,
     bestSet,
     highlights,
-    weekVolume,
-    priorWeekVolume,
-    streak: streakWeeks,
-    progress,
     unitLabel,
     baselineMode,
   }
-}
-
-/** Helper: add (or subtract) days to a YYYY-MM-DD, returning YYYY-MM-DD. */
-function shiftDateByDays(rawDate: string, days: number): string {
-  const [y, m, d] = rawDate.split('-').map(Number)
-  const base = new Date(y, m - 1, d)
-  base.setDate(base.getDate() + days)
-  return localDateKey(base)
 }

@@ -160,8 +160,7 @@ afterEach(() => {
 const ACCOUNT_PREFERENCES = {
   features: { workouts: true, calendar: true, weight: false },
   weightGoal: { direction: 'gain', loseTarget: null, gainTarget: 185, maintainMin: null, maintainMax: null },
-  experience: { prCelebrations: false, haptics: false, screenWakeLock: true, restTimerNotification: true },
-  filters: { warmupThreshold: 0.7 },
+  experience: { prCelebrations: false, haptics: false, sounds: false, screenWakeLock: true, restTimerNotification: true },
   prBaselineDate: '2026-06-01',
   strengthBaselineMode: 'recent',
   recentBaselineWeeks: 12,
@@ -170,9 +169,8 @@ const ACCOUNT_PREFERENCES = {
   weightUnit: 'kg',
   restTimerEnabled: true,
   restTimerAutoStart: false,
-  appIcon: 'water',
   intensityPresets: [60, 75, 90],
-  coachProfile: sanitizeCoachProfile({ sex: 'female', age: 34, injuries: 'left shoulder impingement' }),
+  coachProfile: sanitizeCoachProfile({ experience: 'advanced', injuries: 'left shoulder impingement' }),
   gyms: ['Home Gym', 'Iron Works'],
 }
 
@@ -228,7 +226,7 @@ describe('preferences: the first push waits for the first read (LIFT-1515)', () 
     // Local state is the same merge: the account's gyms and unit, the user's edits.
     expect(store.gyms).toEqual(['Home Gym', 'Iron Works'])
     expect(store.weightUnit).toBe('kg')
-    expect(store.coachProfile.age).toBe(34)
+    expect(store.coachProfile.experience).toBe('advanced')
     expect(store.theme).toBe('fire')
     expect(store.experience).toEqual(expected.experience)
     expect(JSON.parse(localStorage.getItem('user-preferences')!)).toEqual(expected)
@@ -377,90 +375,61 @@ describe('preferences: the first push waits for the first read (LIFT-1515)', () 
 
 // ── Progression ─────────────────────────────────────────────────────
 
-function xpEntry(xp: number) {
-  return { xp, theme: 'fire', epoch: 2, zone: 'working', isPR: false, isRepPR: false }
-}
-
+/** Includes columns this build no longer reads or writes (XP, unlocks): they must survive every push. */
 const ACCOUNT_PROGRESSION = {
   user_id: 'u1',
   total_xp: 9000,
+  progression_enabled: true,
+  unlocked_themes: [{ id: 'fire', unlockedAt: '2026-05-02T00:00:00.000Z' }],
+  xp_per_set: { 'set-a': { xp: 9000, theme: 'fire' } },
   streak_weeks: 3,
   weekly_target: 5,
   pending_target_change: null,
-  show_progression: true,
-  progression_enabled: true,
-  unlocked_themes: [
-    { id: 'pearl', unlockedAt: '2026-05-01T00:00:00.000Z' },
-    { id: 'fire', unlockedAt: '2026-05-02T00:00:00.000Z' },
-    { id: 'air', unlockedAt: '2026-08-15T00:00:00.000Z' },
-  ],
-  starter_theme: 'fire',
-  starter_confirmed: true,
-  epoch: 2,
   streak_history: [
-    { weekStart: '2026-09-07', streakCount: 1, weeklyTarget: 5, combinedMultiplier: 1.3 },
-    { weekStart: '2026-09-14', streakCount: 2, weeklyTarget: 5, combinedMultiplier: 1.43 },
-    { weekStart: '2026-09-21', streakCount: 3, weeklyTarget: 5, combinedMultiplier: 1.43 },
+    { weekStart: '2026-09-07', streakCount: 1, weeklyTarget: 5 },
+    { weekStart: '2026-09-14', streakCount: 2, weeklyTarget: 5 },
+    { weekStart: '2026-09-21', streakCount: 3, weeklyTarget: 5 },
   ],
-  xp_per_set: { 'set-a': xpEntry(4000), 'set-b': xpEntry(3000), 'set-c': xpEntry(2000) },
-  bodyweight_xp_dates: [],
 }
 
 describe('progression: the first push waits for the first read (LIFT-1515)', () => {
-  it('a set deleted after a failed first read does not replace the account\'s XP, streaks and unlocks', async () => {
+  it('a weekly goal set after a failed first read does not replace the account\'s streak', async () => {
     server.seed('user_progression', ACCOUNT_PROGRESSION)
     server.failReads = true
     const store = useProgressionStore()
     await store.init('u1')
 
-    // The undo window closes on a set this device knows about (its workout read
-    // succeeded; this one did not): WorkoutTracker's commit calls removeSetXP.
-    store.removeSetXP('set-b')
+    store.setInitialWeeklyTarget(2)
     await flushWrites()
 
-    // Before the fix this upsert carried the defaults: 0 XP, no history, only
-    // pearl unlocked — and `progression_enabled: false`, which every other
-    // device would then adopt remote-wins.
+    // Before the fix this upsert carried the defaults: no streak, no history.
     expect(server.upserts).toEqual([])
     expect(server.row('user_progression')).toEqual(ACCOUNT_PROGRESSION)
   })
 
-  it('merges the account\'s row when the read lands, keeping the held removal', async () => {
+  it('adopts the account\'s row when the read lands, and keeps the retired XP columns', async () => {
     server.seed('user_progression', ACCOUNT_PROGRESSION)
     server.failReads = true
     const store = useProgressionStore()
     await store.init('u1')
-    store.removeSetXP('set-b')
 
     server.failReads = false
     await store._fetchFromSupabase()
     await flushWrites()
 
-    const row = server.row('user_progression')!
-    // The union merge would have handed set-b straight back; the deletion is newer.
-    expect(Object.keys(row.xp_per_set as object).sort()).toEqual(['set-a', 'set-c'])
-    expect(row.total_xp).toBe(6000)
-    expect(store.totalXP).toBe(6000)
-    // Everything else is the account's.
-    expect(row.streak_history).toEqual(ACCOUNT_PROGRESSION.streak_history)
-    expect((row.unlocked_themes as { id: string }[]).map(t => t.id).sort()).toEqual(['air', 'fire', 'pearl'])
-    expect(row).toMatchObject({
-      progression_enabled: true,
-      starter_theme: 'fire',
-      weekly_target: 5,
-      epoch: 2,
-      streak_weeks: 3,
-    })
+    expect(store.streakWeeks).toBe(3)
+    expect(store.weeklyTarget).toBe(5)
+    expect(server.row('user_progression')).toMatchObject(ACCOUNT_PROGRESSION)
     expect(hasReadAccountRow('progression', 'u1')).toBe(true)
   })
 
   it('a new account (no row) still creates it from local state on the first read', async () => {
     const store = useProgressionStore()
-    store.logSetXP('set-new', 120)
+    store.setInitialWeeklyTarget(4)
     await store.init('u1')
     await flushWrites()
 
-    expect(server.row('user_progression')).toMatchObject({ user_id: 'u1', total_xp: 120 })
+    expect(server.row('user_progression')).toMatchObject({ user_id: 'u1', weekly_target: 4 })
     expect(hasReadAccountRow('progression', 'u1')).toBe(true)
   })
 
@@ -473,14 +442,13 @@ describe('progression: the first push waits for the first read (LIFT-1515)', () 
     server.failReads = true
     const store = useProgressionStore()
     await store.init('u1')
-    store.creditSetXP('set-d', 500)
+    store.setInitialWeeklyTarget(4)
     await flushWrites()
 
     // Its copy descends from the account's row, so the push carries it forward.
     const row = server.row('user_progression')!
-    expect(row.total_xp).toBe(9500)
+    expect(row.weekly_target).toBe(4)
     expect(row.streak_history).toEqual(ACCOUNT_PROGRESSION.streak_history)
-    expect(row.progression_enabled).toBe(true)
   })
 
   it('the sign-out wipe forgets the read, so the next sign-in holds again', async () => {
@@ -495,10 +463,10 @@ describe('progression: the first push waits for the first read (LIFT-1515)', () 
 
     server.failReads = true
     await store.init('u1')
-    store.removeSetXP('set-a')
+    store.setInitialWeeklyTarget(2)
     await flushWrites()
     expect(server.upserts).toEqual([])
-    expect(server.row('user_progression')!.xp_per_set).toEqual(ACCOUNT_PROGRESSION.xp_per_set)
+    expect(server.row('user_progression')).toMatchObject(ACCOUNT_PROGRESSION)
   })
 
   it('drops a read that lands after the user signed out', async () => {
@@ -513,8 +481,8 @@ describe('progression: the first push waits for the first read (LIFT-1515)', () 
     await pending
     await flushWrites()
 
-    expect(store.totalXP).toBe(0)
-    expect(store.xpPerSet).toEqual({})
+    expect(store.streakWeeks).toBe(0)
+    expect(store.streakHistory).toEqual([])
     expect(store._accountRowRead).toBe(false)
     expect(hasReadAccountRow('progression', 'u1')).toBe(false)
     expect(server.upserts).toEqual([])
@@ -524,11 +492,10 @@ describe('progression: the first push waits for the first read (LIFT-1515)', () 
     server.failReads = true
     const store = useProgressionStore()
     await store.init('u1')
-    store.removeSetXP('set-x')
+    store.setInitialWeeklyTarget(2)
 
     const persisted = JSON.parse(localStorage.getItem('user-progression')!)
     expect(persisted).not.toHaveProperty('_accountRowRead')
-    expect(persisted).not.toHaveProperty('_heldRemovals')
   })
 })
 
@@ -598,37 +565,31 @@ describe('a session restored from storage holds its edits for the read that conf
     expect(accountPreferences()).toEqual(ACCOUNT_PREFERENCES)
   })
 
-  it('pushes no XP until the confirming read has merged the account\'s row', async () => {
+  it('pushes no streak until the confirming read has merged the account\'s row', async () => {
     seedAccountPreferences()
     server.seed('user_progression', ACCOUNT_PROGRESSION)
     await readRowsThenRestore()
-    // Another device logs a set while this one is offline.
-    server.seed('user_progression', {
-      ...ACCOUNT_PROGRESSION,
-      total_xp: 9500,
-      xp_per_set: { ...ACCOUNT_PROGRESSION.xp_per_set, 'set-d': xpEntry(500) },
-    })
-
-    const store = useProgressionStore()
-    store.removeSetXP('set-b')
-    store.logSetXP('set-e', 250, xpEntry(250))
+    // Another device closes a week while this one is offline.
+    const furtherAlong = [
+      ...ACCOUNT_PROGRESSION.streak_history,
+      { weekStart: '2026-09-28', streakCount: 4, weeklyTarget: 5 },
+    ]
+    server.seed('user_progression', { ...ACCOUNT_PROGRESSION, streak_weeks: 4, streak_history: furtherAlong })
 
     // The refresh got through, but this store's first read fails.
+    const store = useProgressionStore()
     server.failReads = true
     await store.init('u1')
-    store.logSetXP('set-f', 100, xpEntry(100))
+    store.setWeeklyTarget(2)
     await flushWrites()
-    // Held: a push now would carry a copy that has never seen set-d.
+    // Held: a push now would carry a copy that has never seen the fourth week.
     expect(server.upserts).toEqual([])
 
     server.failReads = false
     await store._fetchFromSupabase()
     await flushWrites()
 
-    const row = server.row('user_progression')!
-    expect(Object.keys(row.xp_per_set as object).sort()).toEqual(['set-a', 'set-c', 'set-d', 'set-e', 'set-f'])
-    expect(row.total_xp).toBe(4000 + 2000 + 500 + 250 + 100)
-    expect(store._heldRemovals).toEqual([])
+    expect(server.row('user_progression')).toMatchObject({ streak_weeks: 4, streak_history: furtherAlong })
     expect(hasReadAccountRow('progression', 'u1')).toBe(true)
   })
 })
