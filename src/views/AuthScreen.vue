@@ -74,6 +74,10 @@
         <button v-if="resetStep !== 'none'" class="authLinkBtn authResetBackBtn" type="button" @click="cancelReset">Back to sign in</button>
       </div>
 
+      <!-- With no Google button here, an account made with Google on the web has
+           no other visible way in; a reset code gives it a password. -->
+      <p v-if="isNative && resetStep === 'none' && !isSignUp" class="authGuestHint authGoogleHint">Used Google on the web? Enter that email and tap Forgot password to set a password.</p>
+
       <!-- Third-party sign-in is web-only until #1426 (system-browser OAuth) and
            #542 (Sign in with Apple, App Review 4.8) ship together: Google refuses
            the WKWebView outright, and a lone button that fails is worse than none. -->

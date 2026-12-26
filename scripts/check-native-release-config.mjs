@@ -29,6 +29,9 @@
  * (`capacitorConfigRegression.test.ts`). This script is the local archive-time
  * gate for the artifact itself.
  *
+ * The same run checks the copied bundle carries the hosted Supabase URL, because
+ * `cap:build` takes it from an untracked `.env.local` that may not be there.
+ *
  * Usage:
  *   node scripts/check-native-release-config.mjs           # = npm run guard:native-config
  *   node scripts/check-native-release-config.mjs --warn    # report, never fail
@@ -42,7 +45,7 @@
  * has been added yet. Exit 1 otherwise.
  */
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -99,6 +102,23 @@ export const NATIVE_PLATFORMS = Object.freeze([
 ])
 
 /**
+ * The hosted Supabase origin Vite inlines from `VITE_SUPABASE_URL`. A build made
+ * without it (a fresh clone or worktree has no `.env.local`) runs, but every
+ * sign-in answers "Supabase not configured"; one made with the local stack's
+ * `http://127.0.0.1:54321` cannot reach a server from anyone's phone. Neither is
+ * visible until the app is installed, and a reviewer who can't sign in rejects it.
+ */
+const HOSTED_SUPABASE_ORIGIN = /https:\/\/[a-z0-9-]+\.supabase\.co\b/
+
+/** Whether any script in the copied bundle carries a hosted Supabase origin. */
+export function bundleHasBackend(webAssetsDir) {
+  if (!existsSync(webAssetsDir)) return false
+  return readdirSync(webAssetsDir, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.js'))
+    .some((file) => HOSTED_SUPABASE_ORIGIN.test(readFileSync(join(webAssetsDir, file), 'utf-8')))
+}
+
+/**
  * An option counts as "set" only when it would actually change the WebView's
  * behaviour. Capacitor writes the config object as authored, so an explicit
  * `cleartext: false` or an empty `allowNavigation: []` is the default restated,
@@ -153,6 +173,8 @@ export function inspectNativeConfigs(rootDir = ROOT) {
       // origin AND no copied bundle, the WebView has nothing to show at all.
       assetsMissing: !existsSync(resolve(rootDir, platform.assets)),
       assetsPath: platform.assets,
+      backendMissing: !bundleHasBackend(resolve(rootDir, platform.webAssets)),
+      webAssetsPath: platform.webAssets,
     })
   }
   return results
@@ -208,6 +230,13 @@ export function collectProblems(results) {
           `   The web bundle was never copied into the native project, so the WebView\n` +
           `   has nothing to load. Run \`npm run cap:build\`.`,
       )
+    } else if (result.backendMissing) {
+      problems.push(
+        `❌ ${result.platform}: no hosted Supabase URL in ${result.webAssetsPath}.\n` +
+          `   Nobody could sign in or sync in a build archived from this project. Put the\n` +
+          `   production VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env.local\n` +
+          `   (README → Getting Started), then re-run \`npm run cap:build\`.`,
+      )
     }
   }
   return problems
@@ -250,7 +279,7 @@ export function runCheck({ rootDir = ROOT, warnOnly = false } = {}) {
   }
 
   const platforms = results.map((r) => r.platform).join(', ')
-  console.log(`✅ Native project loads its UI from inside the app, not a dev server (${platforms}).`)
+  console.log(`✅ Native project loads its UI from inside the app, not a dev server, and carries the Supabase URL (${platforms}).`)
   return 0
 }
 

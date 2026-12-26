@@ -34,7 +34,7 @@ describe('initNativePlugins', () => {
         setStyle: mockSetStyle,
         setOverlaysWebView: mockSetOverlays,
       },
-      Style: { Dark: 'DARK' },
+      Style: { Dark: 'DARK', Light: 'LIGHT' },
     }))
     vi.doMock('@capacitor/keyboard', () => ({
       Keyboard: {
@@ -53,6 +53,31 @@ describe('initNativePlugins', () => {
     expect(mockAddListener).toHaveBeenCalledTimes(2)
     expect(mockAddListener).toHaveBeenCalledWith('keyboardWillShow', expect.any(Function))
     expect(mockAddListener).toHaveBeenCalledWith('keyboardWillHide', expect.any(Function))
+  })
+
+  it('keeps the status bar text readable as the app moves between dark and light', async () => {
+    vi.resetModules()
+    const setStyle = vi.fn(async () => {})
+    vi.doMock('../platform', () => ({ isNative: true, platform: 'ios' }))
+    vi.doMock('@capacitor/status-bar', () => ({
+      StatusBar: { setStyle, setOverlaysWebView: vi.fn() },
+      Style: { Dark: 'DARK', Light: 'LIGHT' },
+    }))
+    vi.doMock('@capacitor/keyboard', () => ({ Keyboard: { addListener: vi.fn(), setAccessoryBarVisible: vi.fn() } }))
+
+    const root = document.documentElement
+    root.setAttribute('data-mode', 'light')
+    try {
+      const { initNativePlugins } = await import('../native')
+      await initNativePlugins()
+      expect(setStyle).toHaveBeenLastCalledWith({ style: 'LIGHT' })
+      root.setAttribute('data-mode', 'dark')
+      await vi.waitFor(() => expect(setStyle).toHaveBeenLastCalledWith({ style: 'DARK' }))
+      root.setAttribute('data-mode', 'light')
+      await vi.waitFor(() => expect(setStyle).toHaveBeenLastCalledWith({ style: 'LIGHT' }))
+    } finally {
+      root.removeAttribute('data-mode')
+    }
   })
 
   it('sets --keyboard-height CSS variable on keyboard show', async () => {
