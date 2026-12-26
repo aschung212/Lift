@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { nextTick } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import { getLocalStorageMock } from '../../__tests__/helpers'
 
@@ -33,6 +34,9 @@ vi.mock('../useNotification', () => ({
     stopTracking: notifMocks.stopTracking,
   }),
 }))
+
+const nativeAlert = vi.hoisted(() => ({ scheduleRestAlert: vi.fn(), cancelRestAlert: vi.fn() }))
+vi.mock('../../lib/restTimerAlert', () => nativeAlert)
 
 const { useRestTimerController, formatDuration } = await import('../useRestTimerController')
 const { usePreferencesStore } = await import('../../stores/preferences')
@@ -511,6 +515,67 @@ describe('useRestTimerController', () => {
       vi.setSystemTime(start + 20_000)
       vi.advanceTimersByTime(250)
       expect(ctrl.timerSeconds.value).toBe(100)
+    })
+  })
+
+  // The iPhone app cannot run this countdown once the phone locks, so iOS must
+  // hold the right end time after every change the user can make.
+  describe('native rest-complete alert', () => {
+    const start = new Date('2026-12-26T18:00:00Z').getTime()
+    let alertAt: number | null = null
+
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: false })
+      vi.setSystemTime(start)
+      alertAt = null
+      nativeAlert.scheduleRestAlert.mockImplementation((at: number) => { alertAt = at })
+      nativeAlert.cancelRestAlert.mockImplementation(() => { alertAt = null })
+    })
+    afterEach(() => vi.useRealTimers())
+
+    it('follows start, pause, resume, a new duration, restart and stop', () => {
+      const { ctrl } = makeController()
+      ctrl.startRestTimer()
+      expect(alertAt).toBe(start + 90_000)
+
+      vi.setSystemTime(start + 30_000)
+      ctrl.togglePause()
+      expect(alertAt).toBeNull()
+
+      vi.setSystemTime(start + 50_000)
+      ctrl.togglePause()
+      expect(alertAt).toBe(start + 110_000)
+
+      ctrl.setRestDuration(120)
+      expect(alertAt).toBe(start + 170_000)
+
+      vi.setSystemTime(start + 60_000)
+      ctrl.restartTimer()
+      expect(alertAt).toBe(start + 180_000)
+
+      ctrl.stopTimer()
+      expect(alertAt).toBeNull()
+    })
+
+    it('is withdrawn when the countdown finishes with the app open', () => {
+      const { ctrl } = makeController()
+      ctrl.startRestTimer()
+      vi.setSystemTime(start + 91_000)
+      vi.advanceTimersByTime(250)
+      expect(alertAt).toBeNull()
+    })
+
+    it('follows the "Notify when done" setting, also mid-rest', async () => {
+      const prefs = usePreferencesStore()
+      const { ctrl } = makeController()
+      ctrl.startRestTimer()
+      prefs.setExperienceFlag('restTimerNotification', false)
+      await nextTick()
+      expect(alertAt).toBeNull()
+      prefs.setExperienceFlag('restTimerNotification', true)
+      await nextTick()
+      expect(alertAt).toBe(start + 90_000)
+      ctrl.stopTimer()
     })
   })
 

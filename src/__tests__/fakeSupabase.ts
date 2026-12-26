@@ -80,6 +80,7 @@ export const FAKE_SUPABASE_CHAIN_METHODS = [
   'delete',
   'eq',
   'is',
+  'gte',
   'order',
   'range',
   'single',
@@ -181,6 +182,15 @@ interface SelectOptions {
 /** Sentinel wrapping a `.is(col, val)` filter so it can match NULL-or-missing. */
 interface IsFilter {
   __is: unknown
+}
+
+/** Sentinel wrapping a `.gte(col, val)` filter on a timestamp column. */
+interface GteFilter {
+  __gte: string
+}
+
+function isGteFilter(v: unknown): v is GteFilter {
+  return v !== null && typeof v === 'object' && '__gte' in (v as object)
 }
 
 function isIsFilter(v: unknown): v is IsFilter {
@@ -373,6 +383,8 @@ export class FakeSupabase {
           if (target === null) return r[k] == null
           return r[k] === target
         }
+        // Timestamps compare as instants. A missing one is NULL, which matches nothing.
+        if (isGteFilter(v)) return Date.parse(String(r[k])) >= Date.parse(v.__gte)
         return r[k] === v
       }),
     )
@@ -424,6 +436,7 @@ class FakeBuilder implements PromiseLike<FakeSupabaseResult> {
   update(data: unknown) { this._op = 'update'; this._data = data; return this }
   eq(col: string, val: unknown) { this._filters[col] = val; return this }
   is(col: string, val: null | boolean) { this._filters[col] = { __is: val }; return this }
+  gte(col: string, val: string) { this._filters[col] = { __gte: val }; return this }
   order(_col: string) { return this }
   range(from: number, to: number) { this._range = { from, to }; return this }
   single() { this._single = true; return this }

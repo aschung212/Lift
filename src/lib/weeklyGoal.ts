@@ -26,30 +26,28 @@ export function computeWeeklyGoal(
   const daysSinceMonday = dow === 0 ? 6 : dow - 1
   const monday = new Date(now)
   monday.setDate(now.getDate() - daysSinceMonday)
-  monday.setHours(0, 0, 0, 0)
 
-  const endOfToday = new Date(now)
-  endOfToday.setHours(23, 59, 59, 999)
+  // Day keys sort as text. Building a Date for every set of the history made
+  // this the slowest part of saving one, and it runs twice per save.
+  const mondayKey = localDateKey(monday)
+  const todayKey = localDateKey(now)
 
   const daysTrainedSet = new Set<string>()
   for (const ex of exercises) {
     for (const s of ex.sets) {
       // `setDayKey`, not a raw derivation: an endOfDayISO stamp (`…T23:59Z`,
       // every UI-logged set) keys to TOMORROW under `toLocalDateKey` east of
-      // UTC, so the day being trained fell past `endOfToday` and never counted
+      // UTC, so the day being trained fell past today and never counted
       // — and on a Sunday it left the Mon–Sun window entirely (#1293 / #746).
       const d = setDayKey(s.date)
-      const setDate = new Date(d + 'T00:00:00')
-      if (setDate >= monday && setDate <= endOfToday) {
-        daysTrainedSet.add(d)
-      }
+      if (d >= mondayKey && d <= todayKey) daysTrainedSet.add(d)
     }
   }
 
   const trained = daysTrainedSet.size
   // Days left to train on, counting today only if they haven't trained yet today
   // (#1295): a day already trained can't supply another one.
-  const trainedToday = daysTrainedSet.has(localDateKey(now))
+  const trainedToday = daysTrainedSet.has(todayKey)
   const daysRemaining = 7 - daysSinceMonday - (trainedToday ? 1 : 0)
   const needed = target - trained
   const met = trained >= target

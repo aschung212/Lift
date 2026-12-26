@@ -220,7 +220,9 @@ describe('deleting a merged exercise removes every server row it stands for (LIF
     await store.init(USER)
     expect(store.exercises[0].mergedFrom).toEqual(['uuid-b'])
 
-    fakeSupabase.seed('exercises', [exerciseRow('uuid-a', 'Bench Press', '2026-09-02T10:00:00.000Z')])
+    const duplicate = fakeSupabase.tables.exercises.find(row => row.id === 'uuid-b')!
+    duplicate.deleted_at = '2026-09-03T10:00:00.000Z'
+    duplicate.updated_at = '2026-09-03T10:00:00.000Z'
     await store.init(USER)
 
     expect(store.exercises[0].mergedFrom).toBeUndefined()

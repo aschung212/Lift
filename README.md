@@ -168,7 +168,7 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 | **UI framework** | Vue 3 (`<script setup>`) | Fine-grained reactivity; single-file components |
 | **State** | Pinia | Lightweight store; syncs to localStorage on every mutation |
 | **Backend / Auth** | Supabase | Postgres with RLS, Google OAuth, email auth |
-| **Build** | Vite 6 | Sub-second HMR, native ESM |
+| **Build** | Vite 8 | Sub-second HMR, native ESM |
 | **PWA** | `vite-plugin-pwa` + Workbox | Pre-caches all static assets; installable on iOS & Android |
 | **Charts** | Hand-rolled SVG | `<polyline>` + `<polygon>` computed from normalized data — no chart library |
 | **Styling** | CSS custom properties | All themes + glass tokens are a single `data-theme` attribute swap |

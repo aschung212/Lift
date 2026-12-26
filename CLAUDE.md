@@ -218,6 +218,7 @@ Details: [`docs/architecture/storage-and-sync.md`](docs/architecture/storage-and
 - **Local-first.** Pinia + localStorage is the source of truth. Supabase syncs in the background. The UI never waits on the network.
 - **The `preferences` store owns synced settings (LIFT-821, LIFT-1495).** `useTheme`, `useWeightUnit` and `useRestTimer` are views of it. A new synced setting goes in `_buildPayload` and `parsePreferencesPayload`, and nowhere else, and is coerced at every assignment.
 - **The streak is computed, not a synced value (#1269).** The fetch merges `streakHistory` and reads the streak off its latest entry. Remote-wins is only right for values the user sets, never for ones the app recomputes at launch.
+- **Stores read the server through `createServerMirror` (#1591).** It keeps this device's copy of a table and asks only for rows whose `updated_at` moved, deleted ones included. A deletion made elsewhere is followed only if it happened after this device began tracking the account. A fetch never pushes a row that matches the server's (`sameRow`).
 - **Read collections through `fetchAllRows` (#1152).** The server silently cuts any reply at 1,000 rows. Every paged query also needs `.order('id')` as a tiebreak. Do not raise the limit instead.
 - **Fetch dedup has two passes (LIFT-1332).** `deduplicateByName` merges sets by id only; `deduplicateSets` matches on the full timestamp. Never add a day-level key, which drops repeated sets. Dedup never pushes deletes.
 - **Every `Exercise` field has a merge rule in `EXERCISE_MERGE_RULES` (LIFT-1369).** The surviving row wins and a duplicate fills gaps. The merge is for display: it never bumps `updated_at`.
@@ -247,12 +248,14 @@ Details: [`docs/architecture/release.md`](docs/architecture/release.md)
 - **"Deployed" is only said once production serves the commit (LIFT-1167, LIFT-1412, LIFT-1414, LIFT-1475).** A later commit that contains it counts. The domain is read from the `**Live:**` line above, so keep that line first and parseable. Notify jobs may not depend on a job that writes to the repo.
 - **`scripts/vercel-ignore-build.sh` lists what does not deploy (LIFT-1354, LIFT-1438).** Anything unlisted deploys. Exit 0 means skip. A new top-level directory needs a verdict in `deployVerification.test.ts`.
 - **CI deploys production, after the migration (LIFT-1169).** Git auto-deploy is off for master, and `deploy-production` needs `migrate-db`. Neither half works without the other. Build-time secrets go in that job.
+- **Vite 8 keeps `cssMinify: 'esbuild'` and has no chunk groups.** The default CSS minifier drops the standard `backdrop-filter`; a named chunk group splits the startup code into a dozen files.
 - **The Supabase CLI is pinned to one version in both workflows (#1646).** A pull request that adds a migration also sets `CONFIRMED_THROUGH` in `migrate-db` to its timestamp (#1660).
 
 ### Native iOS
 
 Details: [`docs/architecture/native-ios.md`](docs/architecture/native-ios.md)
 
+- **The rest-complete alert is scheduled with iOS (`restTimerAlert.ts`).** Page timers stop when the phone locks. Any new way to change when a rest ends must reach `syncNativeAlert()`.
 - **Apple Health weight sync (#1420).** Native only. The plugin can add a sample but not change or delete one, so each weigh-in is written once, and edits are not sent. The record of what was written is per device and per account. An end-of-day stamp is sent as local noon. Never resolve a promise with a Capacitor plugin itself: destructure it from the awaited module.
 
 ## Documentation Mandate
