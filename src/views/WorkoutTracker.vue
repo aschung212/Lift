@@ -148,48 +148,14 @@
       {{ effectiveGymFilter ? 'No exercises match your filters.' : 'No exercises match your search.' }}
     </p>
 
-    <!-- Guided session plan (#1256): the last session in the current scope
-         (gym + tags) as a day-level checklist. History is the template — no
-         authoring surface. Rows open the existing log modal, where the
-         routine lens / ghost-arm flow takes over. Hidden while searching. -->
-    <section v-if="sessionPlan && !searchQuery" class="wtSessionPlan" aria-label="Session plan">
-      <button
-        class="wtSessionPlanToggle"
-        :aria-expanded="sessionPlanExpanded"
-        :aria-controls="sessionPlanListId"
-        @click="toggleSessionPlan"
-      >
-        <svg class="wtSessionPlanIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
-        <span class="wtSessionPlanTitleBlock">
-          <span class="wtSessionPlanTitle">{{ sessionPlanLabel }}</span>
-          <span class="wtSessionPlanMeta">
-            <template v-if="sessionPlan.doneTotal > 0">{{ sessionPlan.doneTotal }}/{{ sessionPlan.plannedTotal }} sets · {{ sessionPlanDayLabel }}</template>
-            <template v-else>{{ sessionPlan.items.length }} {{ sessionPlan.items.length === 1 ? 'exercise' : 'exercises' }} · {{ sessionPlan.plannedTotal }} {{ sessionPlan.plannedTotal === 1 ? 'set' : 'sets' }} · {{ sessionPlanDayLabel }}</template>
-          </span>
-        </span>
-        <span class="wtSessionPlanChevron" :class="{ expanded: sessionPlanExpanded }" aria-hidden="true">›</span>
-      </button>
-      <ul v-if="sessionPlanExpanded" :id="sessionPlanListId" class="wtSessionPlanList">
-        <li v-for="item in sessionPlan.items" :key="item.exerciseId" class="wtSessionPlanItem">
-          <button
-            :class="['wtSessionPlanRow', { wtSessionPlanRowDone: item.doneSets >= item.plannedSets }]"
-            @click="logFromSessionPlan(item.exerciseId)"
-            :aria-label="sessionPlanRowLabel(item)"
-          >
-            <span class="wtSessionPlanNameBlock">
-              <span class="wtSessionPlanName">{{ item.name }}</span>
-              <span class="wtSessionPlanRowMeta">
-                {{ item.plannedSets }} {{ item.plannedSets === 1 ? 'set' : 'sets' }}<template v-if="item.topSet"> · top {{ planTopSetLoad(item) }} × {{ item.topSet.reps }}</template>
-              </span>
-            </span>
-            <span v-if="item.doneSets >= item.plannedSets" class="wtSessionPlanCheck" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
-            </span>
-            <span v-else class="wtSessionPlanProgress" aria-hidden="true">{{ item.doneSets }}/{{ item.plannedSets }}</span>
-          </button>
-        </li>
-      </ul>
-    </section>
+    <!-- Guided session plan (#1256). Hidden while searching. -->
+    <SessionPlanCard
+      v-if="sessionPlan && !searchQuery"
+      :plan="sessionPlan"
+      :label="sessionPlanLabel"
+      :top-set-load="planTopSetLoad"
+      @log="logFromSessionPlan"
+    />
 
     <!-- Explore-path one-time tip: point new users at the payoff charts
          they'd otherwise miss (the sample journey is only demonstrative if
@@ -1021,8 +987,8 @@ import { buildSessionPlan, type SessionPlanItem } from '../lib/sessionPlan'
 import { todayISO, setDayKey, formatShortDate, formatHistoryDate, daysBetweenISO } from '../lib/dates'
 import { useToday } from '../lib/today'
 
-const WorkoutCompleteView = defineAsyncComponent(() => import('./WorkoutCompleteView.vue'))
-import type { Exercise, WorkoutSet, PlateCountMode, UsualLadder, UsualLadderRung } from '../stores/workout'
+const WorkoutCompleteView = defineAsyncComponent(() => import('../components/WorkoutCompleteView.vue'))
+import type { Exercise, WorkoutSet, UsualLadderRung } from '../stores/workout'
 
 import { useAnalytics } from '../composables/useAnalytics'
 import { useWeightUnit } from '../composables/useWeightUnit'
@@ -1037,34 +1003,33 @@ import { useSaveFeedback } from '../composables/useSaveFeedback'
 import { usePRBaseline } from '../composables/usePRBaseline'
 import { useSetLogCeremony } from '../composables/useSetLogCeremony'
 import { useProgressionStore } from '../stores/progression'
-import { platesToWeight, weightToPlates, defaultBarWeight, LBS_PLATES, KG_PLATES, type PlateSet } from '../lib/plateCalculator'
 import { generateIntensityTable, DEFAULT_INTENSITY_MAX_REPS, type IntensityRow } from '../lib/intensityTable'
-import { isExerciseEstablished } from '../lib/prHistory'
-import { epley } from '../lib/epley'
 import {
-  allowsZeroWeight,
   formatSetLoad,
   isBodyweightOnlyLoad,
-  isLoggableWeight,
-  setLoadParts,
-  type SetLoadFormat,
 } from '../lib/bodyweightLoad'
 import { computeWeeklyGoal } from '../lib/weeklyGoal'
-import ExerciseDetailModal from '../views/ExerciseDetailModal.vue'
-import RestTimerContent from './RestTimerContent.vue'
-import PrIcon from './PrIcon.vue'
-import WorkoutTimeline from './WorkoutTimeline.vue'
-import EditExerciseModal, { type EditExerciseSave } from './EditExerciseModal.vue'
-import TagManagerModal from './TagManagerModal.vue'
-import GymManagerModal from './GymManagerModal.vue'
-import ExercisePickerModal from './ExercisePickerModal.vue'
+import ExerciseDetailModal from './ExerciseDetailModal.vue'
+import RestTimerContent from '../components/RestTimerContent.vue'
+import PrIcon from '../components/PrIcon.vue'
+import WorkoutTimeline from '../components/WorkoutTimeline.vue'
+import EditExerciseModal, { type EditExerciseSave } from '../components/EditExerciseModal.vue'
+import TagManagerModal from '../components/TagManagerModal.vue'
+import GymManagerModal from '../components/GymManagerModal.vue'
+import ExercisePickerModal from '../components/ExercisePickerModal.vue'
+import SessionPlanCard from '../components/SessionPlanCard.vue'
 import { useGymActions } from '../composables/useGymActions'
 import { isTextEntry, isTouchPrimary } from '../lib/textEntry'
 import { ladderChipScrollLeft } from '../lib/ladderScroll'
 import { MAX_WEIGHT, MAX_REPS } from '../lib/inputLimits'
-import { loadJSON } from '../lib/storage'
-import { sanitizeGymName, MAX_GYMS, GYM_NAME_MAX_LENGTH } from '../lib/gyms'
+import { MAX_GYMS, GYM_NAME_MAX_LENGTH } from '../lib/gyms'
 import { useExerciseFilters } from '../composables/useExerciseFilters'
+import { useSetDraft } from '../composables/useSetDraft'
+import { usePlateStack } from '../composables/usePlateStack'
+import { useAddedLoad } from '../composables/useAddedLoad'
+import { useUsualLadder } from '../composables/useUsualLadder'
+import { useSetTargets } from '../composables/useSetTargets'
+import { useNewExerciseForm } from '../composables/useNewExerciseForm'
 
 const store = useWorkoutStore()
 const today = useToday()
@@ -1106,8 +1071,6 @@ const { captureSetCeremony, runSetCeremony } = useSetLogCeremony({
 // Screen Wake Lock — keep display on during active workouts
 import { useWakeLock } from '../composables/useWakeLock'
 import { usePreferencesStore } from '../stores/preferences'
-import { searchExerciseDatabase } from '../lib/exerciseDatabase'
-import type { ExerciseEntry } from '../lib/exerciseDatabase'
 import { isExploringSampleData } from '../lib/sampleData'
 const _prefs = usePreferencesStore()
 const wakeLockEnabled = computed(() => _prefs.experience.screenWakeLock !== false)
@@ -1194,30 +1157,12 @@ function announceSet(message: string) {
 // ── Guided session plan (#1256) ─────────────────────────────────
 const sessionPlan = computed(() => buildSessionPlan(planScopeExercises.value, today.value))
 
-const sessionPlanExpanded = ref(false)
-const sessionPlanListId = 'wt-session-plan-list'
-
 /** "Repeat last Push session" when exactly one tag filter narrows the scope. */
 const sessionPlanLabel = computed(() =>
   activeTagFilters.value.length === 1
     ? `Repeat last ${activeTagFilters.value[0]} session`
     : 'Repeat last session'
 )
-
-/** Reference day, formatted via local midnight (a bare YYYY-MM-DD in
- *  `new Date` parses as UTC and renders yesterday for US timezones). */
-const sessionPlanDayLabel = computed(() => {
-  const plan = sessionPlan.value
-  if (!plan) return ''
-  return new Date(plan.day + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-})
-
-function toggleSessionPlan() {
-  sessionPlanExpanded.value = !sessionPlanExpanded.value
-  if (sessionPlanExpanded.value) {
-    logEvent('session_plan_expanded', { exercises: sessionPlan.value?.items.length ?? 0 })
-  }
-}
 
 function logFromSessionPlan(exerciseId: string) {
   logEvent('session_plan_item_tapped', {})
@@ -1323,12 +1268,6 @@ function planTopSetLoad(item: SessionPlanItem): string {
   )
 }
 
-/** Replaces the row's visible text for a screen reader, so it restates the top set (#1488). */
-function sessionPlanRowLabel(item: SessionPlanItem): string {
-  const top = item.topSet ? `, top set ${planTopSetLoad(item)} × ${item.topSet.reps}` : ''
-  return `${item.name}, ${Math.min(item.doneSets, item.plannedSets)} of ${item.plannedSets} sets done${top}. Log a set.`
-}
-
 interface ExerciseRowMeta {
   /** Pre-formatted load (LIFT-1373) — "Bodyweight", "+25 lbs", "135 lbs". */
   lastSet: { load: string; reps: number; date: string } | null
@@ -1430,8 +1369,51 @@ const showModal = ref(false)
  */
 const saveTick = ref(0)
 
-const editingSet = ref<{ exerciseId: string; setId: string } | null>(null)
-const selectedExerciseId = ref('')
+
+// ── The log sheet's parts ─────────────────────────────────────────
+// `draft` is the set being typed. The rest read it: the plates loaded, what the
+// weight field means once bodyweight counts, the usual sets with their one-tap
+// save, what would beat the lifter's best, and the "New Exercise" fields.
+const draft = useSetDraft()
+const {
+  editingSet, selectedExerciseId, date, weightStr, repsStr, weight, reps,
+  isEditMode, isLogForExercise, selectedExercise, selectedExerciseName,
+} = draft
+
+const plateStack = usePlateStack(draft)
+const {
+  currentPlates, previousPlates, plateMode,
+  currentBarWeight, isPerSide, activeDenominations, plateCounts,
+  platesForWeight, syncPlateWeight, syncPlatesFromWeight, addPlate, removePlate,
+} = plateStack
+
+const addedLoad = useAddedLoad(draft)
+const {
+  bodyweightFoldLbs, isAddedWeightField, weightIsLoggable, typedLoadLabel,
+  suggestionLoadSet, addedLoadValue, addedLoadLabel,
+} = addedLoad
+
+const {
+  usualLadder, ladderActive, rungStates, nextRungIndex, nextRung, ladderLabel, fillFromRung,
+  ghostArmed, pauseGhost, openLadder, closeLadder,
+  overloadNudge, settleNudgeOutcome, acceptOverloadNudge, recordNudgeAcceptIfAny,
+} = useUsualLadder(draft, plateStack)
+
+const {
+  liveEstimate, establishedBest, isNewPR, prTargetWeight, prTargetReps, bodyweightBeatsPRTarget,
+  bestRepsAtWeight, bestWeightAtReps,
+} = useSetTargets(draft, addedLoad)
+
+const {
+  newExerciseName, newExerciseTags, newExerciseTagInput, newExerciseGyms, newExerciseGymInput,
+  newExercisePlateMode, newExercisePlateCountMode, newExerciseBarWeight,
+  EXERCISE_SUGGESTIONS_ID, suggestionOptionId, exerciseSuggestions, suggestionsOpen,
+  activeSuggestionIndex, activeSuggestionId, onExerciseNameKeydown, selectExerciseSuggestion,
+  newTagAdding, startNewTagAdd, addNewExerciseTag, finishNewTagAdd,
+  allNewExerciseTags, toggleNewExerciseTag,
+  newGymAdding, startNewGymAdd, addNewExerciseGym, finishNewGymAdd, toggleNewExerciseGym,
+  clearNewExercise, resetNewExercisePlates, createNewExercise,
+} = useNewExerciseForm()
 
 // ── Last session for quick-fill ──────────────────────────────────
 const lastSession = computed(() => {
@@ -1536,119 +1518,6 @@ function fillFromIntensity(row: IntensityRow, index: number) {
 }
 
 // ── Usual ladder: routine-aware quick-fill + ghost logging (#741) ──
-// Captured once per modal open so the ladder never reshuffles mid-session
-// (detection excludes today, so re-opening between sets yields the same rungs).
-const usualLadder = ref<UsualLadder | null>(null)
-
-// Mirrors the store's clustering tolerance — absorbs kg↔lbs float drift.
-const LADDER_MATCH_TOLERANCE = 1.0
-
-const ladderActive = computed(() =>
-  usualLadder.value !== null &&
-  !isEditMode.value &&
-  isLogForExercise.value &&
-  date.value === today.value
-)
-
-type RungState = 'done' | 'next' | 'skipped' | 'upcoming'
-
-// Doneness is derived entirely from today's logged sets in the store — it
-// survives modal close/reopen, set edits, and deletes with zero local state.
-const rungStates = computed<RungState[]>(() => {
-  if (!ladderActive.value) return []
-  const rungs = usualLadder.value!.rungs
-  const ex = store.exercises.find(e => e.id === selectedExerciseId.value)
-  const todaySets = ex ? ex.sets.filter(s => setDayKey(s.date) === today.value) : []
-
-  // Each today-set consumes the first pending rung within tolerance.
-  const done = rungs.map(() => false)
-  let maxTodayWeight = -Infinity
-  for (const s of todaySets) {
-    if (s.weight > maxTodayWeight) maxTodayWeight = s.weight
-    for (let i = 0; i < rungs.length; i++) {
-      if (!done[i] && Math.abs(rungs[i].weightLbs - s.weight) <= LADDER_MATCH_TOLERANCE) {
-        done[i] = true
-        break
-      }
-    }
-  }
-  // Beating the top rung (e.g. accepting the overload nudge) also completes it.
-  const lastIdx = rungs.length - 1
-  if (!done[lastIdx] && todaySets.some(s => s.weight >= rungs[lastIdx].weightLbs - LADDER_MATCH_TOLERANCE)) {
-    done[lastIdx] = true
-  }
-  // Pending rungs lighter than today's heaviest are moot warm-ups → skipped.
-  // Strict inequality keeps remaining repeat top-set rungs (e.g. 2nd of 3×225) pending.
-  const states: RungState[] = rungs.map((rung, i) =>
-    done[i] ? 'done'
-      : todaySets.length > 0 && rung.weightLbs < maxTodayWeight - LADDER_MATCH_TOLERANCE ? 'skipped'
-      : 'upcoming'
-  )
-  const nextIdx = states.indexOf('upcoming')
-  if (nextIdx !== -1) states[nextIdx] = 'next'
-  return states
-})
-
-const nextRungIndex = computed(() => rungStates.value.indexOf('next'))
-const nextRung = computed<UsualLadderRung | null>(() => {
-  const i = nextRungIndex.value
-  return i >= 0 ? usualLadder.value!.rungs[i] : null
-})
-
-const ladderDoneCount = computed(() =>
-  rungStates.value.filter(s => s === 'done' || s === 'skipped').length
-)
-
-const ladderLabel = computed(() => {
-  if (!usualLadder.value) return ''
-  const total = usualLadder.value.rungs.length
-  return ladderDoneCount.value === 0
-    ? `Usual · ${total} sets`
-    : `Usual · ${ladderDoneCount.value} of ${total}`
-})
-
-function fillFromRung(rung: UsualLadderRung) {
-  if (plateMode.value) {
-    // Rung weights are canonical lbs; the plate layer works in display units.
-    const plates = platesForWeight(displayWeight(rung.weightLbs))
-    if (plates) {
-      currentPlates.value = plates
-      syncPlateWeight()
-    }
-  } else {
-    weightStr.value = String(displayWeight(rung.weightLbs))
-  }
-  repsStr.value = String(rung.reps)
-  impactLight()
-}
-
-// Ghost prefill: with both fields empty the next rung shows as input
-// placeholders and Save commits it directly — one tap per habitual set.
-// Typing anything disarms it. Fields stay genuinely empty, so the settled
-// "fields cleared after save" pattern holds.
-//
-// Two extra disarm conditions guard the tap-tap-tap flow:
-// - ghostJustSaved: brief cooldown after a ghost save so an iOS double-tap
-//   can't silently log two rungs (the settled pattern's implicit guard —
-//   fields cleared → Save disabled — doesn't exist on the ghost path).
-// - overloadNudge visible: the nudge offers a heavier payload than the armed
-//   rung; presenting both would put two near-identical numbers with opposite
-//   tap semantics side by side. Save disarms until the user chooses (tap the
-//   nudge card, tap a chip, or type).
-const ghostJustSaved = ref(false)
-let _ghostRearmTimer: ReturnType<typeof setTimeout> | null = null
-const GHOST_REARM_MS = 500
-
-const ghostArmed = computed(() =>
-  ladderActive.value &&
-  nextRung.value !== null &&
-  weightStr.value === '' &&
-  repsStr.value === '' &&
-  !plateMode.value &&
-  !ghostJustSaved.value &&
-  overloadNudge.value === null
-)
-
 // Keep the highlighted "next" chip visible as the user works up the ladder.
 // HORIZONTAL ONLY: scrollIntoView() would scroll every ancestor, including the
 // vertical modal — yanking the inputs (and the just-saved confirmation) off
@@ -1669,200 +1538,7 @@ watch(nextRungIndex, async (idx) => {
   container.scrollBy({ left: delta, behavior: reduced ? 'auto' : 'smooth' })
 })
 
-// ── Overload nudge: rate-limited "go heavier" suggestion (#741) ───
-// Surfaces only at the natural decision point — the habitual top set is up
-// next — and only for high-confidence suggestions. Device-local UX state
-// (PLATE_HINT_KEY precedent): deliberately NOT in preferences (would enter
-// the Supabase sync payload) and NOT on Exercise (would trip LWW merge).
-const NUDGE_STORAGE_KEY = 'overload-nudge-state'
-// Suggested weight sits one store increment (5 lbs) above the habitual top set.
-const NUDGE_WEIGHT_INCREMENT = 5
-const NUDGE_BREAK_DAYS = 21
-// Cooldown ladder indexed by ignoredCount; ≥3 ignores mutes the exercise
-// until its habitual top weight actually changes (the silent escape hatch).
-const NUDGE_COOLDOWNS = [7, 14, 28]
-
-interface NudgeExerciseState {
-  lastShownDay: string
-  shownForWeightLbs: number
-  outcome: 'pending' | 'accepted' | 'ignored'
-  ignoredCount: number
-}
-interface NudgeState {
-  lastGlobalShownDay: string
-  byExercise: Record<string, NudgeExerciseState>
-}
-
-// Bumped on every write so the gate computed re-reads localStorage.
-const nudgeStateVersion = ref(0)
-
-function readNudgeState(): NudgeState {
-  // Corrupted state falls back to fresh.
-  return loadJSON<NudgeState>(NUDGE_STORAGE_KEY, { lastGlobalShownDay: '', byExercise: {} })
-}
-
-function writeNudgeState(state: NudgeState) {
-  localStorage.setItem(NUDGE_STORAGE_KEY, JSON.stringify(state))
-  nudgeStateVersion.value++
-}
-
-/**
- * Settles a pending nudge outcome lazily at modal open. Merely closing the
- * modal or skipping a day is NOT an ignore — only a later session whose top
- * set stayed below the suggestion counts. Also forgives a muted exercise
- * once its habitual top weight actually moves.
- */
-function settleNudgeOutcome(exerciseId: string) {
-  const state = readNudgeState()
-  const mine = state.byExercise[exerciseId]
-  if (!mine) return
-  let changed = false
-
-  if (mine.outcome === 'pending' && mine.lastShownDay !== todayISO()) {
-    const ex = store.exercises.find(e => e.id === exerciseId)
-    const topByDay = new Map<string, number>()
-    for (const s of ex?.sets ?? []) {
-      const day = setDayKey(s.date)
-      if (day <= mine.lastShownDay) continue
-      topByDay.set(day, Math.max(topByDay.get(day) ?? 0, s.weight))
-    }
-    // The user's next session after the nudge answers "did they take it?"
-    const firstDayAfter = [...topByDay.keys()].sort()[0]
-    if (firstDayAfter !== undefined) {
-      const top = topByDay.get(firstDayAfter)!
-      if (top >= mine.shownForWeightLbs - LADDER_MATCH_TOLERANCE) {
-        mine.outcome = 'accepted'
-        mine.ignoredCount = 0
-      } else {
-        mine.outcome = 'ignored'
-        mine.ignoredCount++
-      }
-      changed = true
-    }
-  }
-
-  // Mute escape hatch: the habitual top weight moved → forgive past ignores.
-  const topRung = usualLadder.value?.rungs[usualLadder.value.rungs.length - 1]
-  if (mine.ignoredCount >= NUDGE_COOLDOWNS.length && topRung &&
-      Math.abs(topRung.weightLbs - (mine.shownForWeightLbs - NUDGE_WEIGHT_INCREMENT)) > LADDER_MATCH_TOLERANCE) {
-    mine.ignoredCount = 0
-    changed = true
-  }
-
-  if (changed) writeNudgeState(state)
-}
-
-/** Rounds a raw-lbs suggestion UP to the next achievable display increment (5 lbs / 2.5 kg). */
-function roundUpDisplayWeight(lbs: number): number {
-  if (weightUnit.value === 'kg') {
-    return Math.ceil((lbs * 0.453592) / 2.5) * 2.5
-  }
-  return Math.ceil(lbs / 5) * 5
-}
-
-const overloadNudge = computed(() => {
-  void nudgeStateVersion.value // re-evaluate after state writes
-  // Gate 1: log mode for an existing exercise, today, both fields empty.
-  if (!ladderActive.value || weightStr.value !== '' || repsStr.value !== '') return null
-  // Gate 2: the habitual top set is the one up next.
-  const rungs = usualLadder.value!.rungs
-  if (nextRungIndex.value !== rungs.length - 1) return null
-  // Gate 3: the data strongly supports going heavier (today's in-progress
-  // session excluded — its partial top set would mask the signal).
-  const id = selectedExerciseId.value
-  const suggestion = store.getOverloadSuggestion(id, todayISO())
-  if (!suggestion || suggestion.confidence !== 'high') return null
-  const topRung = rungs[rungs.length - 1]
-  // Gate 4 (deload guard): last session never reached the usual top — don't push.
-  const prior = store.getLastSession(id, todayISO())
-  if (!prior || prior.sets.length === 0) return null
-  const priorTop = Math.max(...prior.sets.map(s => s.weight))
-  if (priorTop < topRung.weightLbs - LADDER_MATCH_TOLERANCE) return null
-  // Gate 5 (break guard): coming back from 3+ weeks off — ease back in.
-  const today = todayISO()
-  if (daysBetweenISO(prior.date, today) > NUDGE_BREAK_DAYS) return null
-  // Gate 6: rate limits.
-  const state = readNudgeState()
-  const mine = state.byExercise[id]
-  const shownTodayForMe = mine?.lastShownDay === today
-  // One nudge per calendar day across ALL exercises (same-day re-show of
-  // this exercise's own instance is allowed — consistency, not nagging).
-  if (state.lastGlobalShownDay === today && !shownTodayForMe) return null
-  if (shownTodayForMe && mine.outcome !== 'pending') return null
-  if (mine && !shownTodayForMe) {
-    const cooldown = NUDGE_COOLDOWNS[Math.min(mine.ignoredCount, NUDGE_COOLDOWNS.length - 1)]
-    if (mine.ignoredCount >= NUDGE_COOLDOWNS.length) return null // muted
-    if (daysBetweenISO(mine.lastShownDay, today) < cooldown) return null
-  }
-
-  return {
-    weightLbs: suggestion.weight,
-    displayWeight: roundUpDisplayWeight(suggestion.weight),
-    reps: suggestion.reps,
-    fromWeightLbs: topRung.weightLbs,
-    fromReps: topRung.reps,
-  }
-})
-
-// Record "shown" once per (exercise, calendar day); same-day modal reopens
-// re-show the same instance without re-counting.
-watch(overloadNudge, (n) => {
-  if (!n) return
-  const id = selectedExerciseId.value
-  const today = todayISO()
-  const state = readNudgeState()
-  const mine = state.byExercise[id]
-  if (mine?.lastShownDay === today) return
-  state.byExercise[id] = {
-    lastShownDay: today,
-    shownForWeightLbs: n.weightLbs,
-    outcome: 'pending',
-    ignoredCount: mine?.ignoredCount ?? 0,
-  }
-  state.lastGlobalShownDay = today
-  writeNudgeState(state)
-  logEvent('overload_nudge_shown')
-})
-
-/** Tapping the card fills the fields — it never saves. The user can edit, then Save. */
-function acceptOverloadNudge() {
-  const n = overloadNudge.value
-  if (!n) return
-  if (plateMode.value) {
-    // n.displayWeight is already display units — decompose it directly.
-    const plates = platesForWeight(n.displayWeight)
-    if (plates) {
-      currentPlates.value = plates
-      syncPlateWeight()
-    }
-  } else {
-    weightStr.value = String(n.displayWeight)
-  }
-  repsStr.value = String(n.reps)
-  impactLight()
-}
-
-/** Called from saveSet: a logged set at or above the suggested weight accepts the nudge. */
-function recordNudgeAcceptIfAny(exerciseId: string, savedWeightLbs: number) {
-  const state = readNudgeState()
-  const mine = state.byExercise[exerciseId]
-  if (!mine || mine.outcome !== 'pending' || mine.lastShownDay !== todayISO()) return
-  if (savedWeightLbs >= mine.shownForWeightLbs - LADDER_MATCH_TOLERANCE) {
-    mine.outcome = 'accepted'
-    mine.ignoredCount = 0
-    writeNudgeState(state)
-    logEvent('overload_nudge_accepted')
-  }
-}
-
 // ── Plate calculator state ──────────────────────────────────────
-const currentPlates = ref<number[]>([])
-const previousPlates = ref<number[]>([])
-
-const plateMode = computed(() => {
-  const ex = store.exercises.find(e => e.id === selectedExerciseId.value)
-  return ex?.inputMode === 'plates'
-})
 const plateNumpadOverride = ref(false)
 
 // ── Plate calculator hint (LIFT-388) ────────────────────────────
@@ -1974,113 +1650,6 @@ function loadBodyweightOnlyTarget() {
   weightStr.value = '0'
 }
 
-const currentBarWeight = computed(() => {
-  const ex = store.exercises.find(e => e.id === selectedExerciseId.value)
-  if (ex?.barWeight !== undefined) return ex.barWeight
-  // Default: standard bar for per-side (45 lbs / 20 kg), 0 for total (machine)
-  return isPerSide.value ? defaultBarWeight(weightUnit.value) : 0
-})
-
-const isPerSide = computed(() => {
-  const ex = store.exercises.find(e => e.id === selectedExerciseId.value)
-  return (ex?.plateCountMode ?? 'per-side') === 'per-side'
-})
-
-/**
- * The bodyweight (lbs) the store will fold into this exercise's next set — the
- * offset between the two weight spaces this sheet straddles (#1328), and 0 for
- * every normal exercise.
- *
- * The weight field, the routine ladder, and the last-session chips are all ADDED
- * weight (`set.weight`). Everything derived from `estimated1RM` — the live
- * estimate, the PR badge, the to-beat card, the intensity anchor — is EFFECTIVE
- * load, because `logSet` folds bodyweight in before storing it (LIFT-834). A
- * suggestion inverted out of a PR therefore has to come back across this offset
- * before it reaches the field, or it folds a second time on save: a 160 lb
- * lifter with a +25 x 5 pull-up PR was shown ~186 as an ADDED weight, which
- * saves as a ~404 e1RM and wins the PR it was only meant to match.
- *
- * In edit mode the set's OWN captured bodyweight is the offset — `updateSet`
- * preserves it — so the estimate stays the one the save will store even after
- * the lifter's weight has drifted.
- */
-const bodyweightFoldLbs = computed(() => {
-  const id = selectedExerciseId.value
-  if (!id || id === '__new__') return 0
-  return store.bodyweightFoldFor(id, editingSet.value?.setId)
-})
-
-/**
- * The exercise the sheet is logging for — including in edit mode, where
- * `selectedExerciseId` is the edited set's exercise.
- */
-const selectedExercise = computed(() => store.exercises.find(e => e.id === selectedExerciseId.value))
-
-/* ── Words for a SUGGESTED load (LIFT-1486) ──────────────────────────────────
- *
- * The quick-fill surfaces in this sheet — the routine ladder's rungs, the
- * last-session chips, the ghost-arm Save label and the overload nudge — each
- * offer a weight, and on a bodyweight-loaded exercise that weight is the ADDED
- * portion, exactly like the `set.weight` LIFT-1373 stopped printing bare. Left
- * as numbers they read "0 × 12" for the ordinary pull-up: a row of chips, a
- * Save button and a nudge ("Up from 0 lbs × 12") all saying the lifter moved
- * nothing — directly above the to-beat card that already says "Bodyweight × 8".
- *
- * So they route through the same formatter, and a suggestion is worded exactly
- * like the row it becomes. Two things differ from a stored set, deliberately:
- *
- * (1) The fold is the one in effect NOW, not one captured on a past set. A
- *     suggestion describes the set it will BECOME — the tap fills the field and
- *     `logSet` folds today's bodyweight in — so a last-session chip from before
- *     the flag was enabled still reads "Bodyweight", because that is what
- *     saving it would store. Reading a LOGGED set back is the opposite rule,
- *     and `formatSetLoad` gets that right on its own: the set carries its own
- *     capture, and the label always describes what the number came from.
- *
- * (2) The input is a DISPLAY-unit number, because that is the space these call
- *     sites have already converted into (`displayWeight(rung.weightLbs)`, and
- *     the nudge's pre-rounded `displayWeight` field). The formatter's own
- *     conversion is therefore the identity — running it again would convert
- *     twice (LIFT-1315) — and the fold is converted to match, so the pair in
- *     one set-shaped value never mixes the two spaces.
- *
- * (3) The to-beat cards and the intensity rows are the same kind of surface —
- *     each sizes the set about to be logged — and LIFT-1566 brought them in,
- *     including the "Your best …" line inside each card. That line reads
- *     history, but as a statistic in ADDED space (the heaviest weight added at
- *     N reps, matched across sets whatever bodyweight each captured) set
- *     directly against the card's target, so it takes the target's fold.
- *     Worded with its own set's capture, one card could read "+30 lbs" over
- *     "25 lbs", since a set logged before any weigh-in captured nothing. A
- *     read-back that stands alone — the session plan's top set — keeps its
- *     set's own capture (`planTopSetLoad`).
- */
-const suggestionLoadFormat = computed<SetLoadFormat>(() => ({
-  displayWeight: (v: number) => v,
-  unit: weightUnit.value,
-}))
-
-function suggestionLoadSet(displayValue: number): { weight: number; bodyweight: number } {
-  return { weight: displayValue, bodyweight: displayWeight(bodyweightFoldLbs.value) }
-}
-
-/** "Bodyweight" / "+25" / "135" — the chips and Save, which print no unit. */
-function addedLoadValue(displayValue: number): string {
-  return setLoadParts(
-    suggestionLoadSet(displayValue), selectedExercise.value, suggestionLoadFormat.value,
-  ).value
-}
-
-/**
- * "Bodyweight" / "+25 lbs" / "135 lbs" — the surfaces that print a unit: the
- * overload card, the to-beat cards and the intensity rows.
- */
-function addedLoadLabel(displayValue: number): string {
-  return formatSetLoad(
-    suggestionLoadSet(displayValue), selectedExercise.value, suggestionLoadFormat.value,
-  )
-}
-
 /**
  * A ladder rung's load and reps — ONE derivation for the chip's visible text
  * and its `aria-label`. Those are separate strings at every call site and they
@@ -2119,15 +1688,6 @@ const ghostSaveLabel = computed(() => {
   return `Save ${addedLoadValue(display)} × ${rung.reps}`
 })
 
-/**
- * True when the weight field means ADDED weight, so 0 is a real value and the
- * copy should say so (LIFT-1330). Keyed on the exercise's flag rather than on
- * `bodyweightFoldLbs`, which is also 0 for a lifter who has never weighed in —
- * the field still means "added" for them, and Save must not silently depend on
- * a number entered in another tab.
- */
-const isAddedWeightField = computed(() => allowsZeroWeight(selectedExercise.value))
-
 /** Visible label on the weight card, and the stem of its accessible name. */
 const weightFieldLabel = computed(() => (isAddedWeightField.value ? 'Added' : 'Weight'))
 
@@ -2150,259 +1710,8 @@ const weightFieldPlaceholder = computed(() => {
   return isAddedWeightField.value ? '0' : '135'
 })
 
-/**
- * The weight floor, in one place (LIFT-1330). LIFT-834 built bodyweight-loaded
- * exercises so "a pure-bodyweight rep at added = 0 still scores", and the store
- * scored it correctly from day one — but every gate in this sheet hand-rolled
- * `weight > 0`, so the single most common set the feature exists to record (a
- * plain pull-up) could never be entered. The lifter's choices were to skip it or
- * to log a fake 1 lb, which then poisons the ladder clustering, `bestWeightAtReps`
- * and the overload nudge with a rung nobody actually loaded.
- *
- * Empty stays distinct from an explicit 0: `weight` is null for an untouched
- * field, which is what keeps the "what should I add?" to-beat card alive.
- */
-const weightIsLoggable = computed(() => isLoggableWeight(weight.value, selectedExercise.value))
-
-/**
- * The load (lbs) a set typed into the fields right now would put on the lifter —
- * the ADDED weight plus the fold. Zero only when nothing is entered or a
- * bodyweight-loaded exercise has no bodyweight on record; the surfaces that need
- * a real load to say anything (the 1RM estimate, the reps-to-beat card) gate on
- * THIS rather than on the field, so an added-0 set is describable while a
- * genuinely zero load stays silent instead of dividing by it.
- */
-const typedLoadLbs = computed(() =>
-  weightIsLoggable.value ? toLbs(weight.value!) + bodyweightFoldLbs.value : 0,
-)
-
-/**
- * The typed weight in the words the reps-to-beat cards print it — "+25 lbs",
- * or "Bodyweight" for an added 0 (LIFT-1566). Those cards size the set about to
- * be logged, so it is worded like any other suggestion: with the fold in effect
- * now. It used to print `displayWeight(toLbs(weight))` beside a bare unit, so a
- * plain pull-up read "0 lbs × 13" in the same card chain as "Bodyweight × 12".
- * Through the same canonical-lbs round trip the save takes, so a kg value reads
- * back as the number `logSet` will store.
- */
-const typedLoadLabel = computed(() =>
-  weightIsLoggable.value ? addedLoadLabel(displayWeight(toLbs(weight.value!))) : '',
-)
-
-const activeDenominations = computed(() =>
-  weightUnit.value === 'kg' ? KG_PLATES : LBS_PLATES
-)
-
-/**
- * Decompose a DISPLAY-unit total into the stack the plate card should show.
- *
- * Every "load this weight into the plates" path goes through here so none of
- * them can forget an input: the display-unit denominations (LIFT-1211), the
- * exercise's bar, and — the one LIFT-1312 fixed — its loading mode. Before
- * this, five call sites passed the first two and none passed the third, so a
- * total-mode (machine) exercise decomposed every typed or tapped weight as
- * though half of it were needed and the card read 2× low against the field.
- */
-function platesForWeight(displayTotal: number): PlateSet | null {
-  return weightToPlates(displayTotal, currentBarWeight.value, activeDenominations.value, isPerSide.value)
-}
-
-
-const plateCounts = computed(() => {
-  const counts = new Map<number, number>()
-  for (const p of currentPlates.value) counts.set(p, (counts.get(p) || 0) + 1)
-  return counts
-})
-
-// Total shown by the plate card, in the user's DISPLAY unit. The whole plate
-// subsystem — denominations (KG_PLATES/LBS_PLATES), ex.barWeight, and this
-// total — operates in display units: kg users stack kg plates on a kg bar.
-// Canonical-lbs values cross the boundary only via displayWeight() on the way
-// in (ladder rungs) and toLbs() at set-save time. LIFT-1211: this computed was
-// named plateWeightLbs and fed through displayWeight(), which multiplied kg
-// users' already-kg totals by 0.4536 — every plate-mode set they logged was
-// silently corrupted.
-const plateWeightDisplay = computed(() =>
-  platesToWeight(currentPlates.value, currentBarWeight.value, isPerSide.value)
-)
-
-function syncPlateWeight() {
-  _plateSync = true
-  weight.value = plateWeightDisplay.value
-  nextTick(() => { _plateSync = false })
-}
-
-// Reverse sync: when weight changes from input/chips, update plates to match
-let _plateSync = false
-
-function syncPlatesFromWeight() {
-  if (_plateSync || !plateMode.value) return
-  const w = weight.value
-  if (w === null || w <= 0) {
-    currentPlates.value = []
-    return
-  }
-  // w is already in display units — the same space as the denominations and
-  // bar weight. Converting it to lbs here (pre-LIFT-1211) decomposed an lbs
-  // total against kg plates for kg users.
-  currentPlates.value = platesForWeight(w) || []
-}
-
-function addPlate(denom: number) {
-  const preview = [...currentPlates.value, denom]
-  const previewWeight = platesToWeight(preview, currentBarWeight.value, isPerSide.value)
-  if (previewWeight > MAX_WEIGHT) return
-  currentPlates.value = preview.sort((a, b) => b - a)
-  syncPlateWeight()
-}
-
-function removePlate(denom: number) {
-  const idx = currentPlates.value.indexOf(denom)
-  if (idx === -1) return
-  const updated = [...currentPlates.value]
-  updated.splice(idx, 1)
-  currentPlates.value = updated
-  syncPlateWeight()
-}
-const newExerciseName = ref('')
-const newExerciseTags = ref<string[]>([])
-const newExerciseTagInput = ref('')
-const newExercisePlateMode = ref(false)
-const newExercisePlateCountMode = ref<PlateCountMode>('per-side')
-const newExerciseBarWeight = ref(defaultBarWeight(weightUnit.value))
-
-// ── Exercise database suggestions ──────────────────────────────
-//
-// ARIA APG combobox-with-listbox (LIFT-1304). The popup used to be
-// mouse/touch-only — every option was tabindex="-1" and reachable only through
-// @mousedown/@touchstart — so a keyboard user watched suggestions appear and
-// then had to retype the whole name (WCAG 2.1.1, Level A). Activation runs
-// through `aria-activedescendant`, which keeps DOM focus (and the caret, and
-// the iOS keyboard) in the text field while arrowing through options.
-const EXERCISE_SUGGESTIONS_ID = 'wt-exercise-suggestions'
-const suggestionOptionId = (i: number) => `${EXERCISE_SUGGESTIONS_ID}-opt-${i}`
-
-const exerciseSuggestions = computed(() =>
-  searchExerciseDatabase(
-    newExerciseName.value,
-    store.exercises.map(e => e.name),
-  ),
-)
-
-// Escape — and picking an option — closes the popup without clearing the
-// field. Stored as the query it was dismissed AT rather than a boolean so the
-// next keystroke re-opens it for free: a boolean reset by a watcher would race
-// `selectExerciseSuggestion`, which changes the name and dismisses in one tick.
-const suggestionsDismissedFor = ref<string | null>(null)
-const suggestionsOpen = computed(() =>
-  exerciseSuggestions.value.length > 0 &&
-  suggestionsDismissedFor.value !== newExerciseName.value,
-)
-
-/** Index of the active option; -1 = none, i.e. the typed value stands (APG). */
-const activeSuggestionIndex = ref(-1)
-const activeSuggestionId = computed(() =>
-  suggestionsOpen.value && activeSuggestionIndex.value >= 0
-    ? suggestionOptionId(activeSuggestionIndex.value)
-    : undefined,
-)
-// A changed query means a changed list, so a held index would point at a
-// different exercise — or past the end of a shorter one.
-watch(exerciseSuggestions, () => { activeSuggestionIndex.value = -1 })
-
-/**
- * Clears popup state that is keyed to a specific query. Without this a stale
- * `suggestionsDismissedFor` would silently suppress the list the next time the
- * user typed that exact name.
- */
-function resetExerciseSuggestions() {
-  suggestionsDismissedFor.value = null
-  activeSuggestionIndex.value = -1
-}
-
-function onExerciseNameKeydown(e: KeyboardEvent) {
-  const items = exerciseSuggestions.value
-  if (e.key === 'Escape') {
-    if (!suggestionsOpen.value) return
-    // Swallow it: the log overlay carries `@keydown.escape="closeModal"`, so an
-    // un-stopped keydown would close the whole sheet, not just the popup —
-    // discarding the half-typed exercise the user was only trying to un-filter.
-    e.preventDefault()
-    e.stopPropagation()
-    suggestionsDismissedFor.value = newExerciseName.value
-    activeSuggestionIndex.value = -1
-    return
-  }
-  if (items.length === 0) return
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    e.preventDefault()
-    if (!suggestionsOpen.value) {
-      // Re-open a popup that Escape dismissed, landing on the nearest end.
-      suggestionsDismissedFor.value = null
-      activeSuggestionIndex.value = e.key === 'ArrowDown' ? 0 : items.length - 1
-      return
-    }
-    if (activeSuggestionIndex.value < 0) {
-      activeSuggestionIndex.value = e.key === 'ArrowDown' ? 0 : items.length - 1
-    } else {
-      const delta = e.key === 'ArrowDown' ? 1 : -1
-      activeSuggestionIndex.value =
-        (activeSuggestionIndex.value + delta + items.length) % items.length
-    }
-    return
-  }
-  // Home/End are deliberately NOT hijacked — in a combobox with an editable
-  // text field they belong to the caret, not to the option list.
-  if (e.key === 'Enter' && suggestionsOpen.value && activeSuggestionIndex.value >= 0) {
-    e.preventDefault()
-    selectExerciseSuggestion(items[activeSuggestionIndex.value])
-  }
-}
-
-function selectExerciseSuggestion(entry: ExerciseEntry) {
-  newExerciseName.value = entry.name
-  newExerciseTags.value = [...entry.tags]
-  if (entry.inputMode === 'plates') {
-    newExercisePlateMode.value = true
-    // Database bar weights are lbs figures, but the stepper edits display
-    // units and rounds to whole numbers (LIFT-1211), so convert and round:
-    // the 45 lb standard bar lands on 20 kg, matching defaultBarWeight().
-    newExerciseBarWeight.value = entry.barWeight === undefined
-      ? defaultBarWeight(weightUnit.value)
-      : Math.round(displayWeight(entry.barWeight))
-  }
-  // Choosing an option closes the popup (APG). Dismissing AT the chosen name
-  // means any further keystroke re-opens it.
-  suggestionsDismissedFor.value = entry.name
-  activeSuggestionIndex.value = -1
-}
 const newBarWeightEditing = ref(false)
 const newBarWeightInputEl = ref<HTMLInputElement | null>(null)
-// String-based raw inputs to avoid iOS keyboard dismissal on type="number"
-// Vue writing back the parsed number to el.value causes iOS Safari to dismiss
-// the keyboard after each keystroke. Using type="text" + inputmode avoids this.
-const weightStr = ref('')
-const repsStr = ref('')
-const weight = computed<number | null>({
-  // The iOS decimal pad types the region's separator, so "82,5" is 82.5. A bare
-  // parseFloat stops at the comma and would log 82.
-  get: () => { const n = parseFloat(weightStr.value.replace(',', '.')); return isNaN(n) ? null : n },
-  set: (v) => { weightStr.value = v === null ? '' : String(v) },
-})
-const reps = computed<number | null>({
-  get: () => { const n = parseInt(repsStr.value); return isNaN(n) ? null : n },
-  set: (v) => { repsStr.value = v === null ? '' : String(v) },
-})
-// Sync plate display when weight changes from input/chips (not from plate buttons).
-// Debounced to avoid recalculating plate combinations on every keystroke (LIFT-634).
-let _plateSyncTimer: ReturnType<typeof setTimeout> | null = null
-watch(weightStr, () => {
-  if (!plateMode.value || _plateSync) return
-  if (_plateSyncTimer) clearTimeout(_plateSyncTimer)
-  _plateSyncTimer = setTimeout(syncPlatesFromWeight, 250)
-})
-
-const date = ref(todayISO())
 // "Went for one more rep and missed it" for the set being logged/edited (#1271).
 // Off by default and cleared after every save — the annotation describes ONE
 // set, so carrying it to the next one would silently over-report effort.
@@ -2485,20 +1794,6 @@ const dateDisplay = computed(() => {
   return new Date(date.value + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 })
 
-const isEditMode = computed(() => editingSet.value !== null)
-
-// True when logging a set for a known, pre-selected exercise
-const isLogForExercise = computed(() =>
-  !isEditMode.value &&
-  selectedExerciseId.value !== '' &&
-  selectedExerciseId.value !== '__new__'
-)
-
-const selectedExerciseName = computed(() =>
-  store.exercises.find(e => e.id === selectedExerciseId.value)?.name ?? ''
-)
-
-
 const modalTitle = computed(() => {
   if (isEditMode.value) return 'Edit Set'
   if (selectedExerciseId.value === '__new__') return 'New Exercise'
@@ -2509,9 +1804,8 @@ const modalTitle = computed(() => {
 function openNewExerciseModal() {
   editingSet.value = null
   selectedExerciseId.value = '__new__'
-  newExerciseTags.value = []
-  newExerciseSessionTags.value = []
-  newExerciseTagInput.value = ''
+  clearNewExercise()
+  resetNewExercisePlates()
   // Seed membership from the gym you're filtered to (#984). Creating an
   // exercise while filtered to a gym almost always means "I do this here",
   // and the alternative default is the silent failure this feature exists to
@@ -2519,103 +1813,8 @@ function openNewExerciseModal() {
   // to the other gym with nothing on screen suggesting it needs fixing. The
   // seeded chip renders selected, so it stays visible and one tap undoes it.
   newExerciseGyms.value = effectiveGymFilter.value ? [effectiveGymFilter.value] : []
-  newExerciseGymInput.value = ''
-  newGymAdding.value = false
-  newExercisePlateMode.value = false
-  newExercisePlateCountMode.value = 'per-side'
-  newExerciseBarWeight.value = defaultBarWeight(weightUnit.value)
   date.value = resumeLogDate()
   showModal.value = true
-}
-
-const newTagInputEl = ref<HTMLInputElement | null>(null)
-const newTagAdding = ref(false)
-
-function startNewTagAdd() {
-  newTagAdding.value = true
-  nextTick(() => newTagInputEl.value?.focus())
-}
-
-function addNewExerciseTag() {
-  const tag = newExerciseTagInput.value.trim()
-  if (tag) {
-    if (!newExerciseSessionTags.value.includes(tag)) newExerciseSessionTags.value.push(tag)
-    if (!newExerciseTags.value.includes(tag)) newExerciseTags.value.push(tag)
-  }
-  newExerciseTagInput.value = ''
-  nextTick(() => newTagInputEl.value?.focus())
-}
-
-function finishNewTagAdd() {
-  const tag = newExerciseTagInput.value.trim()
-  if (tag) {
-    if (!newExerciseSessionTags.value.includes(tag)) newExerciseSessionTags.value.push(tag)
-    if (!newExerciseTags.value.includes(tag)) newExerciseTags.value.push(tag)
-  }
-  newExerciseTagInput.value = ''
-  newTagAdding.value = false
-}
-
-
-const newExerciseSessionTags = ref<string[]>([])
-
-const allNewExerciseTags = computed(() => {
-  const all = new Set([...store.allTags, ...newExerciseTags.value, ...newExerciseSessionTags.value])
-  return [...all]
-})
-
-function toggleNewExerciseTag(tag: string) {
-  if (newExerciseTags.value.includes(tag)) {
-    newExerciseTags.value = newExerciseTags.value.filter(t => t !== tag)
-  } else {
-    newExerciseTags.value.push(tag)
-  }
-}
-
-// ── Gym membership for a new exercise (#984) ────────────────────
-// Mirrors EditExerciseModal's inline-add flow, minus the emit hop: this
-// component already owns `gymActions`, so a typed gym is created in the
-// preferences store immediately and `allGyms` picks it up reactively. That
-// is why there is no "session gyms" list like `newExerciseSessionTags` —
-// the gym list is authoritative the moment the name is committed.
-const newExerciseGyms = ref<string[]>([])
-const newExerciseGymInput = ref('')
-const newGymInputEl = ref<HTMLInputElement | null>(null)
-const newGymAdding = ref(false)
-
-function startNewGymAdd() {
-  newGymAdding.value = true
-  nextTick(() => newGymInputEl.value?.focus())
-}
-
-/** Commit typed text as a gym: create it if new, then select it locally. */
-function commitNewExerciseGym() {
-  const name = sanitizeGymName(newExerciseGymInput.value)
-  newExerciseGymInput.value = ''
-  if (!name) return
-  if (!allGyms.value.includes(name)) {
-    if (allGyms.value.length >= MAX_GYMS) return
-    if (!gymActions.createGym(name)) return
-  }
-  if (!newExerciseGyms.value.includes(name)) newExerciseGyms.value.push(name)
-}
-
-function addNewExerciseGym() {
-  commitNewExerciseGym()
-  nextTick(() => newGymInputEl.value?.focus())
-}
-
-function finishNewGymAdd() {
-  commitNewExerciseGym()
-  newGymAdding.value = false
-}
-
-function toggleNewExerciseGym(gym: string) {
-  if (newExerciseGyms.value.includes(gym)) {
-    newExerciseGyms.value = newExerciseGyms.value.filter(g => g !== gym)
-  } else {
-    newExerciseGyms.value.push(gym)
-  }
 }
 
 const timelineLogPicking = ref(false)
@@ -2645,7 +1844,7 @@ function openLogForExercise(exerciseId: string) {
   intensityUsed.value = {}
   intensityPct.value = INTENSITY_DEFAULT_PCT
   date.value = resumeLogDate()
-  usualLadder.value = store.getUsualLadder(exerciseId, todayISO())
+  openLadder(exerciseId)
   // Default the Suggestions drawer to the first available lens, opened only
   // when that lens is a quick-fill (routine/last) so the one-tap ghost-arm flow
   // is immediate; intensity/PR-only states start collapsed (clean surface).
@@ -2709,14 +1908,7 @@ function closeModal() {
   setLogAnnouncement.value = ''
   editingSet.value = null
   selectedExerciseId.value = ''
-  newExerciseName.value = ''
-  resetExerciseSuggestions()
-  newExerciseTags.value = []
-  newExerciseSessionTags.value = []
-  newExerciseTagInput.value = ''
-  newExerciseGyms.value = []
-  newExerciseGymInput.value = ''
-  newGymAdding.value = false
+  clearNewExercise()
   weight.value = null
   reps.value = null
   attemptedNextRep.value = false
@@ -2724,9 +1916,7 @@ function closeModal() {
   plateNumpadOverride.value = false
   suggestionsExpanded.value = false
   activeLens.value = 'routine'
-  usualLadder.value = null
-  ghostJustSaved.value = false
-  if (_ghostRearmTimer) { clearTimeout(_ghostRearmTimer); _ghostRearmTimer = null }
+  closeLadder()
 }
 
 // ── Rest timer (state lives in timerCtrl composable) ────────────
@@ -2759,114 +1949,6 @@ function openRestTimer() {
   }
 }
 
-
-// The estimate this sheet shows must be the number `logSet` will store, so it
-// runs the same `epley()` over the same folded load (#1328) rather than an
-// inlined copy of the formula over the bare field value. On a bodyweight-loaded
-// pull-up the two differed by the lifter's entire bodyweight: "+25 x 5" read as
-// a ~29 lb estimated 1RM against a stored PR of ~216, so the badge below could
-// never fire no matter how heavy the set.
-const liveEstimateLbs = computed<number | null>(() => {
-  if (!weightIsLoggable.value || !reps.value || reps.value < 1) return null
-  // Gated on the folded load, not the field: an added-0 pull-up is a real set
-  // (LIFT-1330) and estimates fine, while an added-0 set on an exercise with no
-  // bodyweight on record carries no load at all and has nothing to estimate.
-  if (typedLoadLbs.value <= 0) return null
-  return epley(typedLoadLbs.value, reps.value)
-})
-
-const liveEstimate = computed(() =>
-  liveEstimateLbs.value === null ? null : displayWeight(liveEstimateLbs.value),
-)
-
-/**
- * The best the set being typed is up against, in canonical lbs. Null while
- * editing and on an exercise with no earlier day to have set a best on.
- */
-const establishedBest = computed<number | null>(() => {
-  if (isEditMode.value) return null
-  const id = selectedExerciseId.value
-  if (!id || id === '__new__') return null
-  const exercise = store.exercises.find(e => e.id === id)
-  if (!exercise) return null
-  if (!isExerciseEstablished(exercise.sets, date.value || todayISO())) return null
-  return store.getExercisePR(id, prBaselineDate.value) || null
-})
-
-const isNewPR = computed(() =>
-  liveEstimateLbs.value !== null
-  && establishedBest.value !== null
-  && liveEstimateLbs.value > establishedBest.value,
-)
-
-// ── PR target suggestions (inverse Epley) ──────────────────────
-// When only one field is filled, show what's needed in the other to beat the PR
-//
-// The PR is an EFFECTIVE load, so inverting it yields an effective weight; what
-// the field wants is the ADDED weight, hence the un-fold (#1328). Null covers
-// two distinct cases — nothing to beat, and bodyweight alone already beating it
-// (`bodyweightBeatsPRTarget` below owns that one, since there is no positive
-// weight to suggest).
-const prTargetAddedLbs = computed<number | null>(() => {
-  if (isEditMode.value || !reps.value || reps.value < 1) return null
-  // Show PR suggestion when the weight axis is still open; show the live
-  // estimate once it is filled. An explicit 0 on a bodyweight-loaded exercise
-  // counts as filled (LIFT-1330) — the answer to "what should I add?" is the
-  // number already in the field.
-  if (weightIsLoggable.value) return null
-  const id = selectedExerciseId.value
-  if (!id || id === '__new__') return null
-  const pr = store.getExercisePR(id, prBaselineDate.value)
-  if (pr <= 0) return null
-  // Account for Epley rounding: round(w * (1 + r/30)) > pr triggers at pr + 0.5
-  const target = pr + 0.5
-  const effectiveLbs = reps.value === 1 ? target : target / (1 + reps.value / 30)
-  return effectiveLbs - bodyweightFoldLbs.value
-})
-
-const prTargetWeight = computed<number | null>(() => {
-  const addedLbs = prTargetAddedLbs.value
-  if (addedLbs === null || addedLbs <= 0) return null
-  // Round up once, in display units, to the nearest loadable step (2.5 kg or
-  // 5 lbs). Rounding to a whole pound first cost a full 2.5 kg step (#1570).
-  if (weightUnit.value === 'kg') {
-    const kg = Math.ceil((addedLbs * 0.453592) / 2.5) * 2.5
-    // The weight is stored to a tenth of a pound, which can land just under.
-    return toLbs(kg) < addedLbs ? kg + 2.5 : kg
-  }
-  return Math.ceil(addedLbs / 5) * 5
-})
-
-// A bodyweight-loaded lifter whose own bodyweight at this rep count already
-// beats their best needs no added weight — a real state, not an error, and the
-// weight-axis twin of `prTargetReps === 0`. Its card offers exactly that —
-// added 0, which the field has held since LIFT-1330 (#1328 shipped it
-// informational-only, when it could not).
-const bodyweightBeatsPRTarget = computed(
-  () => bodyweightFoldLbs.value > 0 && prTargetAddedLbs.value !== null && prTargetAddedLbs.value <= 0,
-)
-
-const prTargetReps = computed<number | null>(() => {
-  if (isEditMode.value || !weightIsLoggable.value) return null
-  if (reps.value && reps.value >= 1) return null // both filled
-  const id = selectedExerciseId.value
-  if (!id || id === '__new__') return null
-  const pr = store.getExercisePR(id, prBaselineDate.value)
-  if (pr <= 0) return null
-  // The PR is an effective load, so the typed ADDED weight has to be folded
-  // before it can be compared against it (#1328). An added-0 set with no
-  // bodyweight on record carries no load, and "how many reps at nothing beats
-  // your PR" divides by zero — there is no answer to offer (LIFT-1330).
-  const wLbs = typedLoadLbs.value
-  if (wLbs <= 0) return null
-  // Account for Epley rounding: round(w * (1 + r/30)) > pr triggers at pr + 0.5
-  if (Math.round(wLbs) > pr) return 0 // any rep beats it (1RM at this weight already exceeds PR)
-  const needed = Math.ceil(30 * ((pr + 0.5) / wLbs - 1))
-  // Epley at reps=1 uses weight directly (1RM = weight), not the formula.
-  // If the formula says 1 rep but weight doesn't beat PR, need at least 2 reps.
-  if (needed <= 1 && Math.round(wLbs) <= pr) return 2
-  return needed
-})
 
 // Lenses available in the Suggestions drawer, in display order. Routine and
 // last-session are mutually exclusive (a detected routine supersedes the raw
@@ -2904,44 +1986,6 @@ function lensLabel(lens: SuggestionLens): string {
 // "Routine · Intensity") so the drawer advertises its contents at a glance.
 const suggestionHeaderSub = computed(() => suggestionLenses.value.map(lensLabel).join(' · '))
 
-// ── Personal bests from actual history ──────────────────────────
-// Best reps at the entered weight (exact match in lbs). Added-0 matches the
-// exercise's own pure-bodyweight sets, so "Your best at Bodyweight: 12 reps" is
-// the rep PR to chase on a plain pull-up (LIFT-1330, worded per LIFT-1566).
-const bestRepsAtWeight = computed<number | null>(() => {
-  if (!weightIsLoggable.value) return null
-  const id = selectedExerciseId.value
-  if (!id || id === '__new__') return null
-  const exercise = store.exercises.find(e => e.id === id)
-  if (!exercise) return null
-  const wLbs = Math.round(toLbs(weight.value!))
-  let best = 0
-  for (const s of exercise.sets) {
-    if (Math.round(s.weight) === wLbs && s.reps > best) best = s.reps
-  }
-  return best > 0 ? best : null
-})
-
-// Heaviest weight (lbs) at the entered rep count (exact match). The floor is
-// `isLoggableWeight`, the one LIFT-1330 put every weight gate behind: on a
-// bodyweight-loaded lift an added-0 set is a real best ("Your best at 12 reps:
-// Bodyweight" under a "+5 lbs × 12" target, LIFT-1566), which a hand-rolled
-// `> 0` hid. Elsewhere a 0 lb set says nothing, so it still never counts. Null
-// means no best at all, which is why the card tests `!== null`, not truthiness.
-const bestWeightAtReps = computed<number | null>(() => {
-  if (!reps.value || reps.value < 1) return null
-  const id = selectedExerciseId.value
-  if (!id || id === '__new__') return null
-  const exercise = store.exercises.find(e => e.id === id)
-  if (!exercise) return null
-  let best: number | null = null
-  for (const s of exercise.sets) {
-    if (s.reps !== reps.value || !isLoggableWeight(s.weight, exercise)) continue
-    if (best === null || s.weight > best) best = s.weight
-  }
-  return best
-})
-
 const hasSetData = computed(() => weightIsLoggable.value && weight.value! <= MAX_WEIGHT && reps.value !== null && reps.value >= 1 && reps.value <= MAX_REPS)
 
 const canSave = computed(() => {
@@ -2973,35 +2017,10 @@ function saveSet() {
     let exerciseId: string = selectedExerciseId.value
     const isNew = exerciseId === '__new__'
     if (isNew) {
-      // Auto-add any pending tag text
-      const pendingTag = newExerciseTagInput.value.trim()
-      if (pendingTag && !newExerciseTags.value.includes(pendingTag)) {
-        newExerciseTags.value.push(pendingTag)
-      }
-      // Auto-add any pending gym text, mirroring the tag flush above, so a
-      // half-typed gym isn't silently dropped by tapping Save.
-      commitNewExerciseGym()
-      const newId = store.addExercise(newExerciseName.value, newExerciseTags.value, { gyms: newExerciseGyms.value })
+      const newId = createNewExercise()
       if (!newId) return
       exerciseId = newId
       selectedExerciseId.value = exerciseId
-      if (newExercisePlateMode.value) {
-        store.setExerciseInputMode(newId, 'plates')
-        store.setExercisePlateCountMode(newId, newExercisePlateCountMode.value)
-        const ex = store.exercises.find(e => e.id === newId)
-        if (ex) ex.barWeight = newExerciseBarWeight.value
-      }
-      newExerciseName.value = ''
-      resetExerciseSuggestions()
-      newExerciseTags.value = []
-      newExerciseSessionTags.value = []
-      newExerciseTagInput.value = ''
-      newExerciseGyms.value = []
-      newExerciseGymInput.value = ''
-      newGymAdding.value = false
-      newExercisePlateMode.value = false
-      newExercisePlateCountMode.value = 'per-side'
-      newExerciseBarWeight.value = defaultBarWeight(weightUnit.value)
       logEvent('exercise_add')
     }
     const typedSet = hasSetData.value && weight.value !== null && reps.value !== null
@@ -3012,12 +2031,7 @@ function saveSet() {
       const effReps = typedSet ? reps.value! : nextRung.value!.reps
       // A ghost save replays a habitual set — it can never be a PR.
       const wasPR = typedSet ? isNewPR.value : false
-      if (!typedSet) {
-        // Disarm briefly so an accidental double-tap can't log two rungs.
-        ghostJustSaved.value = true
-        if (_ghostRearmTimer) clearTimeout(_ghostRearmTimer)
-        _ghostRearmTimer = setTimeout(() => { ghostJustSaved.value = false }, GHOST_REARM_MS)
-      }
+      if (!typedSet) pauseGhost()
       // Snapshot what the ceremony can't recover once the set is in the store:
       // the pre-log baseline PR (the burst's "old" number), whether the lifter
       // had ever logged anything (#762), and whether they'd ever hit a PR.
@@ -3296,7 +2310,6 @@ watch(
 
 onUnmounted(() => {
   timerCtrl.stopTimer()
-  if (_plateSyncTimer) clearTimeout(_plateSyncTimer)
   // The scroll lock is released by useModal's own onUnmounted safety net.
 })
 

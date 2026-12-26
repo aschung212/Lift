@@ -779,7 +779,7 @@ describe('Invariant: usePRBaseline is the only reader of the raw PR-baseline anc
     const files = getSourceFiles()
     // Non-vacuity: the walker must reach the owners and the PR consumers.
     for (const owner of OWNERS) expect(files.map(f => f.path)).toContain(owner)
-    expect(files.map(f => f.path)).toContain(join('components', 'WorkoutTracker.vue'))
+    expect(files.map(f => f.path)).toContain(join('views', 'WorkoutTracker.vue'))
 
     // Matches a member access like `prefs.prBaselineDate` or
     // `usePreferencesStore().prBaselineDate`, capturing the receiver so the two
@@ -1388,9 +1388,9 @@ describe('Invariant: automatic reloads go through guardedReload (#1155)', () => 
     // a gate: the bundled Capacitor app is served from capacitor://localhost.
     // If either half changes, re-vet every reload in DevToolsGroup.vue before
     // loosening this.
-    const settingsSheet = readFileSync(join(SRC_DIR, 'components', 'SettingsSheet.vue'), 'utf-8')
+    const settingsSheet = readFileSync(join(SRC_DIR, 'views', 'SettingsSheet.vue'), 'utf-8')
     expect(settingsSheet).toMatch(
-      /import\.meta\.env\.DEV[\s\S]{0,200}defineAsyncComponent\(\(\) => import\('\.\.\/views\/DevToolsGroup\.vue'\)\)/,
+      /import\.meta\.env\.DEV[\s\S]{0,200}defineAsyncComponent\(\(\) => import\('\.\/DevToolsGroup\.vue'\)\)/,
     )
     expect(stripComments(settingsSheet)).not.toMatch(/location\s*\.\s*hostname/)
   })
@@ -1419,7 +1419,7 @@ describe('Invariant: no source file reads location.hostname as a dev gate (#1425
     // Non-vacuity: the walker must reach the sanctioned reader and the file
     // that shipped the defect, or this scan proves nothing.
     expect(files.map(f => f.path)).toContain(join('lib', 'supabase.ts'))
-    expect(files.map(f => f.path)).toContain(join('components', 'SettingsSheet.vue'))
+    expect(files.map(f => f.path)).toContain(join('views', 'SettingsSheet.vue'))
 
     const violations = files
       .filter(f => !ALLOWED.has(f.path))
@@ -2105,7 +2105,7 @@ describe('Invariant: every role="switch" carries a static accessible name (LIFT-
     // The two families: `.iosToggle` (LIFT-1308) and `.glassToggle` (already
     // named). If either drops out, the scan below passes vacuously.
     expect(withSwitches.map(f => f.path)).toContain(join('components', 'EditExerciseModal.vue'))
-    expect(withSwitches.map(f => f.path)).toContain(join('components', 'SettingsSheet.vue'))
+    expect(withSwitches.map(f => f.path)).toContain(join('views', 'SettingsSheet.vue'))
     expect(
       switchElements(vueFiles().find(f => f.path.endsWith('EditExerciseModal.vue'))!.content),
     ).toHaveLength(2)
@@ -2928,7 +2928,7 @@ describe('Invariant: the log sheet words an ADDED load through the formatter (LI
   }
 
   const tracker = getSourceFiles()
-    .find(f => f.path === join('components', 'WorkoutTracker.vue'))!
+    .find(f => f.path === join('views', 'WorkoutTracker.vue'))!
   const rendered = renderedTemplate(tracker.content)
   const loads = [...rendered.matchAll(SUGGESTION_LOAD)].map(m => m[0])
 
@@ -3060,7 +3060,7 @@ describe('Invariant: the exercise picker has one implementation (LIFT-1375)', ()
     // Both logging surfaces: the Workouts tab's quick-log picker and the
     // Calendar tab's backfill picker. If either drops out, the scan below
     // passes vacuously.
-    expect(hosts).toContain(join('components', 'WorkoutTracker.vue'))
+    expect(hosts).toContain(join('views', 'WorkoutTracker.vue'))
     expect(hosts).toContain(join('views', 'CalendarView.vue'))
   })
 

@@ -4,7 +4,7 @@ import { readFileSync } from 'fs'
 import { resolve } from 'path'
 
 const workoutTracker = readFileSync(
-  resolve(__dirname, '../../components/WorkoutTracker.vue'),
+  resolve(__dirname, '../../views/WorkoutTracker.vue'),
   'utf-8'
 )
 
