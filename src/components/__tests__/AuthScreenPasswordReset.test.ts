@@ -70,6 +70,12 @@ describe('AuthScreen', () => {
       expect(w.find('input[type="password"]').exists()).toBe(true)
       expect(w.find('.authGuestBtn').exists()).toBe(true)
     })
+
+    it('tells a Google user on native how to get in, and says nothing on web', () => {
+      expect(mountScreen().find('.authGoogleHint').exists()).toBe(false)
+      platform.native = true
+      expect(mountScreen().find('.authGoogleHint').text()).toContain('Forgot password')
+    })
   })
 
   describe('forgot password (#1430)', () => {

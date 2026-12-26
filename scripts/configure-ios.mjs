@@ -9,7 +9,7 @@
  * template lacks, and it runs from the `capacitor:sync:after` hook in
  * package.json, i.e. on every `npx cap sync` / `npm run cap:build`. Every
  * transform is idempotent, so on a project that already carries the config the
- * only thing that changes is the version stamp (5).
+ * only thing that changes is the version stamp (8).
  *
  *   1. Info.plist gains the two HealthKit usage strings. Without them iOS kills
  *      the app the moment it asks for Health access, and App Review rejects the
@@ -32,7 +32,10 @@
  *      xcframeworks; this one covers the APP: what Logbook collects (email, user id,
  *      workouts, bodyweight, scrubbed crash reports) and the required-reason API
  *      the bridge and @capacitor/preferences use (UserDefaults, CA92.1).
- *   7. MARKETING_VERSION is stamped from package.json's version and
+ *   7. UISupportedInterfaceOrientations is portrait only (#1443). The layout is
+ *      portrait, and with landscape declared a rotated iPhone showed the web
+ *      app's "Please rotate your device" blocker instead of staying put.
+ *   8. MARKETING_VERSION is stamped from package.json's version and
  *      CURRENT_PROJECT_VERSION from the commit count on the current branch, so
  *      every archive cut from master carries a build number App Store Connect
  *      accepts as newer than the last one, with nothing to bump by hand (#540).
@@ -313,9 +316,19 @@ export function applyProjectSettings(pbxproj) {
   return applyPrivacyManifestProject(applyDeviceFamily(applyDeploymentTarget(applyEntitlementsSetting(pbxproj))))
 }
 
+/**
+ * Portrait only on iPhone (#1443). The key is matched whole, so the template's
+ * `~ipad` variant (unused: the target is iPhone-only) is left as it is.
+ */
+export function applyPortraitOnlyPlist(plistXml) {
+  const orientations = /(<key>UISupportedInterfaceOrientations<\/key>\s*<array>)[\s\S]*?(\s*<\/array>)/
+  if (!orientations.test(plistXml)) throw new Error('Info.plist: no UISupportedInterfaceOrientations — has the Capacitor template changed shape?')
+  return plistXml.replace(orientations, '$1\n\t\t<string>UIInterfaceOrientationPortrait</string>$2')
+}
+
 /** Every Info.plist transform. */
 export function applyPlistSettings(plistXml) {
-  return applyExportCompliancePlist(applyHealthUsagePlist(plistXml))
+  return applyPortraitOnlyPlist(applyExportCompliancePlist(applyHealthUsagePlist(plistXml)))
 }
 
 /**

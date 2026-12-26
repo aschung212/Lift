@@ -151,7 +151,7 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 - All text meets 11pt minimum font size
 - Toggle switches sized to iOS standard (51×31pt)
 - Improved contrast ratios across all themes for accessibility
-- Portrait-only: landscape blocked with a clean overlay
+- Portrait-only: the iOS app never rotates; the web app covers landscape with a clean overlay
 - Safe-area insets respected for notched devices
 
 ---
@@ -195,7 +195,7 @@ Each theme defines `--glass-fill`, `--glass-edge`, `--glass-shine`, `--glass-bar
 A debounced sync queue (`lib/syncQueue.ts`) batches rapid Pinia mutations into coalesced Supabase writes. A conflict resolver (`lib/conflictResolver.ts`) implements last-write-wins with `updated_at` timestamp comparison when merging remote and local state. Sets are resolved one at a time by their own stamp (`lib/setConflict.ts`), because editing a set never moves its exercise's stamp on the server.
 
 ### Legal pages
-The Privacy Policy and Terms of Service have one source, `src/lib/legalCopy.ts`. The in-app Legal sheet renders it, and `vite-plugin-legal-pages.ts` emits it at build as `/legal/privacy.html` and `/legal/terms.html` — the public URLs App Store Connect and App Review need — so the two cannot drift. `vercel.json` excludes `legal/` from the SPA fallback so a wrong path 404s.
+The Privacy Policy, Terms of Service and support page have one source, `src/lib/legalCopy.ts`. The in-app Legal sheet renders it, and `vite-plugin-legal-pages.ts` emits it at build as `/legal/privacy.html`, `/legal/terms.html` and `/legal/support.html` (the App Store Support URL) — the public URLs App Store Connect and App Review need — so the two cannot drift. `vercel.json` excludes `legal/` from the SPA fallback so a wrong path 404s.
 
 ### iOS HIG compliance
 All interactive elements meet Apple's 44pt minimum touch target. Font sizes are 11pt minimum throughout. Toggle switches are 51×31pt. Text contrast ratios are tuned per-theme for WCAG AA compliance. Safe areas are respected for notched devices.
@@ -287,7 +287,7 @@ npm run preview  # preview production build locally
 
 ### Deploy
 
-Push to GitHub, connect to [Vercel](https://vercel.com), and add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as environment variables in the Vercel dashboard. Enable Google as an OAuth provider in Supabase and add your Vercel domain to the allowed redirect URLs. For password resets, add `{{ .Token }}` to the **Reset Password** email template (Authentication → Email Templates): the app verifies that 6-digit code in place, which is the only reset path that works inside the native build (the emailed link only completes in the browser that requested it).
+Push to GitHub, connect to [Vercel](https://vercel.com), and add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as environment variables in the Vercel dashboard. Enable Google as an OAuth provider in Supabase and add your Vercel domain to the allowed redirect URLs. Set up custom SMTP (Authentication → Emails) before anyone else signs up: the built-in sender only delivers to the project's own team. For password resets, add `{{ .Token }}` to the **Reset Password** email template (Authentication → Email Templates): the app verifies that 6-digit code in place, which is the only reset path that works inside the native build (the emailed link only completes in the browser that requested it).
 
 Production is **not** deployed by Vercel's git integration: `vercel.json` sets `git.deploymentEnabled: { master: false }`, and CI's `deploy-production` job builds and deploys after `migrate-db` has applied the schema, so new code never reaches users ahead of the column it reads. PR branches still get git-integration previews as usual. That job needs three repository secrets — `VERCEL_TOKEN` (create at <https://vercel.com/account/tokens>) plus `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` (the `orgId`/`projectId` in `.vercel/project.json` after running `vercel link`). Without them nothing reaches production, so the job fails fast and says exactly that.
 
@@ -320,7 +320,8 @@ into the generated config and reverts it on Ctrl-C) builds again now that `ios.s
 longer names a scheme the project does not have — #1442. The last step,
 `npm run guard:native-config` (`scripts/check-native-release-config.mjs`), re-reads the
 `capacitor.config.json` that `cap sync` actually emitted and fails the build if it carries
-`server.url`, `cleartext` or `allowNavigation`, or if the web bundle was never copied in:
+`server.url`, `cleartext` or `allowNavigation`, or if the web bundle was never
+copied in or carries no hosted Supabase URL (a build with no `.env.local`, where nobody can sign in):
 that file is gitignored and copied into the `.ipa`, so it is what an archive really ships,
 and a bundle that loads its whole UI from a LAN dev server is indistinguishable from a good
 one until it is installed. Run it by hand any time you are unsure what state the native

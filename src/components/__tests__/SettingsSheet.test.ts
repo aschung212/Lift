@@ -285,6 +285,11 @@ vi.mock('../../composables/useFocusTrap', () => ({
 // rendered on every native build was a dead control. Tests flip this flag.
 const mockAppIconPluginAvailable = { value: false }
 const mockSetNativeAppIcon = vi.fn()
+const mockPlatform = vi.hoisted(() => ({ native: false }))
+vi.mock('../../lib/platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/platform')>()),
+  get isNative() { return mockPlatform.native },
+}))
 vi.mock('../../lib/nativeAppIcon', () => ({
   setNativeAppIcon: (...args: unknown[]) => mockSetNativeAppIcon(...args),
   isAppIconPluginAvailable: () => mockAppIconPluginAvailable.value,
@@ -1205,6 +1210,28 @@ describe('SettingsSheet', () => {
       const wrapper = await mountPage('support')
       wrapper.find('a[href="https://github.com/sponsors/aschung212"]').trigger('click')
       expect(mockSupportFunnel).toHaveBeenCalledWith('tap', { cta: 'github_sponsors' })
+    })
+  })
+
+  describe('App Review: payment links and contact', () => {
+    afterEach(() => { mockPlatform.native = false })
+    const outsideLinks = (w: VueWrapper) =>
+      w.findAll('a[href^="http"]').map(a => a.attributes('href'))
+
+    it('native: no link leaves the app for a payment page (3.1.1)', async () => {
+      mockPlatform.native = true
+      const wrapper = await mountPage('support')
+      expect(outsideLinks(wrapper)).toEqual([])
+      expect(wrapper.text()).not.toMatch(/Sponsor|Buy Me a Coffee|Your support covers/)
+    })
+
+    it('web: both support links stay', async () => {
+      expect(outsideLinks(await mountPage('support'))).toHaveLength(2)
+    })
+
+    it.each([true, false])('offers Contact Support (native: %s) (1.5)', async (native) => {
+      mockPlatform.native = native
+      expect((await mountPage('support')).find('a[href^="mailto:"]').text()).toContain('Contact Support')
     })
   })
 

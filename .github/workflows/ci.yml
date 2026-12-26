@@ -329,8 +329,8 @@ jobs:
           # both failed the gate on size alone; the 672 KB bump: master sat within 1 KB
           # of 640 KB, and the privacy policy + terms shipping in-app (#537) and the
           # password reset (#1430) — App Store content, not bloat — tripped it; the 680 KB
-          # bump: master was 329 bytes under 672 KB, and splitting Settings into
-          # pages (#1641) adds 5.8 KB).
+          # bump: master was 329 bytes under 672 KB, and the App Review fixes in #1636
+          # add 1.2 KB, the Settings pages in #1641 5.8 KB).
           TOTAL_JS=$(find dist/assets -name '*.js' ! -name 'workbox-*' ! -name 'sw.*' -exec wc -c {} + | tail -1 | awk '{print $1}')
           TOTAL_CSS=$(find dist/assets -name '*.css' -exec wc -c {} + | tail -1 | awk '{print $1}')
           TOTAL_CSS=${TOTAL_CSS:-0}

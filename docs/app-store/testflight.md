@@ -4,6 +4,8 @@ Needs the paid membership (step 1 in the README). Aaron runs this; nothing here 
 automated yet — after two or three uploads by hand, Xcode Cloud or a fastlane lane is the
 obvious next step and can be a new issue.
 
+Uploads need **Xcode 26 or later** (iOS 26 SDK); Apple rejects older ones.
+
 ## One-time
 
 1. Xcode → Settings → Accounts: the Apple ID now shows the paid team beside the Personal
@@ -65,6 +67,9 @@ so re-upload at least quarterly while in beta.
 
 - `guard:native-config` fails with "points the app at a dev server": the sync came from a
   live-reload session. `unset CAPACITOR_DEV_URL` and re-run `npm run cap:build`.
+- `guard:native-config` fails with "no hosted Supabase URL": the build had no `.env.local`, or
+  it pointed at the local Supabase stack. Add the production values (README → Getting Started)
+  and re-run `npm run cap:build`.
 - `guard:dev-surface` fails with "leaked into the production bundle": `VITE_E2E` is set in
   this shell or in a `.env.local` / `.env.*` file. Unset it (or delete the line) and re-run
   `npm run cap:build` — the bundle already copied into `ios/App/App/public` carries the
