@@ -33,7 +33,7 @@
                 <div class="wcStatKey">SETS</div>
                 <div class="wcStatVal">{{ summary.setsCompleted }}</div>
               </div>
-              <div class="wcStat wcStatAccent">
+              <div :class="['wcStat', { wcStatAccent: summary.prs + summary.repPRs > 0 }]">
                 <div class="wcStatKey">PRs</div>
                 <div class="wcStatVal">{{ summary.prs + summary.repPRs }}</div>
               </div>
@@ -41,7 +41,7 @@
 
             <section v-if="summary.bestSet" class="wcBestSet">
               <div class="wcBestSetHead">
-                <span class="wcBestSetEyebrow"><span aria-hidden="true">🏆</span> Best set</span>
+                <span class="wcBestSetEyebrow"><PrIcon :size="12" /> Best set</span>
                 <span v-if="summary.bestSet.isPR" class="wcBestSetBadge">NEW PR</span>
               </div>
               <div class="wcBestSetName">{{ summary.bestSet.name }}</div>
@@ -102,6 +102,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, defineAsyncComponent } from 'vue'
 import { useModal } from '../composables/useModal'
+import PrIcon from './PrIcon.vue'
 import InfoPopover from './InfoPopover.vue'
 import type { SessionSummary } from '../lib/sessionSummary'
 import type { ShareCardSubject } from '../lib/shareSubject'
@@ -286,8 +287,10 @@ onUnmounted(() => {
 }
 
 .wcEyebrow {
-  font: 600 var(--font-caption2) / 1 var(--ff-mono);
-  letter-spacing: 0.14em;
+  font-weight: 600;
+  font-size: var(--font-caption2);
+  line-height: 1;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
   text-align: center;
@@ -299,8 +302,10 @@ onUnmounted(() => {
 }
 
 .wcMicrolabel {
-  font: 500 var(--font-caption2) / 1 var(--ff-mono);
-  letter-spacing: 0.16em;
+  font-weight: 500;
+  font-size: var(--font-caption2);
+  line-height: 1;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
 }
@@ -347,8 +352,10 @@ onUnmounted(() => {
 }
 
 .wcStatKey {
-  font: 500 0.625rem / 1 var(--ff-mono);
-  letter-spacing: 0.14em;
+  font-weight: 500;
+  font-size: var(--font-caption2);
+  line-height: 1;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 
@@ -380,8 +387,10 @@ onUnmounted(() => {
 }
 
 .wcBestSetEyebrow {
-  font: 500 0.625rem / 1 var(--ff-mono);
-  letter-spacing: 0.14em;
+  font-weight: 500;
+  font-size: var(--font-caption2);
+  line-height: 1;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
   display: inline-flex;
@@ -390,7 +399,9 @@ onUnmounted(() => {
 }
 
 .wcBestSetBadge {
-  font: 700 0.625rem / 1 var(--ff-mono);
+  font-weight: 700;
+  font-size: var(--font-caption2);
+  line-height: 1;
   color: var(--accent);
   background: var(--accent-subtle);
   padding: 4px 8px;
@@ -432,8 +443,10 @@ onUnmounted(() => {
 .wcBreakdownLabel {
   margin: 0 0 8px;
   padding: 0 4px;
-  font: 500 var(--font-caption2) / 1 var(--ff-mono);
-  letter-spacing: 0.14em;
+  font-weight: 500;
+  font-size: var(--font-caption2);
+  line-height: 1;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
 }
@@ -477,7 +490,9 @@ onUnmounted(() => {
 
 .wcBreakdownBadge {
   flex: none;
-  font: 700 0.5625rem / 1 var(--ff-mono);
+  font-weight: 700;
+  font-size: var(--font-caption2);
+  line-height: 1;
   letter-spacing: 0.1em;
   color: var(--accent);
   background: var(--accent-subtle);

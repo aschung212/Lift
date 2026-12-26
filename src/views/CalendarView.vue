@@ -1,15 +1,13 @@
 <template>
+  <header class="wtPageHeader">
+    <h1 class="wtPageTitle calTitle">Calendar</h1>
+  </header>
+  <div class="calViewToggle">
+    <button :class="['calToggleBtn', { active: view === 'year' }]" :aria-pressed="view === 'year'" @click="setView('year')">Year</button>
+    <button :class="['calToggleBtn', { active: view === 'month' }]" :aria-pressed="view === 'month'" @click="setView('month')">Month</button>
+    <button :class="['calToggleBtn', { active: view === 'week' }]" :aria-pressed="view === 'week'" @click="setView('week')">Week</button>
+  </div>
   <div class="calCard">
-    <!-- Header -->
-    <div class="calCardHeader">
-      <h1 class="calTitle">Training Calendar</h1>
-      <div class="calViewToggle">
-        <button :class="['calToggleBtn', { active: view === 'year' }]" :aria-pressed="view === 'year'" @click="setView('year')">Year</button>
-        <button :class="['calToggleBtn', { active: view === 'month' }]" :aria-pressed="view === 'month'" @click="setView('month')">Month</button>
-        <button :class="['calToggleBtn', { active: view === 'week' }]" :aria-pressed="view === 'week'" @click="setView('week')">Week</button>
-      </div>
-    </div>
-
     <!-- Navigation (month/week only — year view has inline nav) -->
     <div v-if="view !== 'year'" class="calNav">
       <button class="calNavBtn" @click="prev" aria-label="Previous">‹</button>
@@ -85,7 +83,7 @@
           @keydown.space.prevent="cell.inMonth && toggleDay(cell.dateStr)"
         >
           <span class="calCellNum">{{ cell.day }}</span>
-          <span v-if="cell.inMonth && hasPR(cell.dateStr)" class="calCellPR">🏆</span>
+          <span v-if="cell.inMonth && hasPR(cell.dateStr)" class="calCellPR"><PrIcon :size="12" /></span>
           <div v-if="cell.exercises.length > 0 && cell.inMonth" class="calDots">
             <span
               v-for="(_ex, i) in cell.exercises.slice(0, 3)"
@@ -128,7 +126,7 @@
             </span>
             <span v-if="daySummary.prs > 0" class="calSumDivider"></span>
             <span v-if="daySummary.prs > 0" class="calSumStat calSumPR">
-              <span class="calSumValue">🏆 {{ daySummary.prs }}</span>
+              <span class="calSumValue"><PrIcon /> {{ daySummary.prs }}</span>
               <span class="calSumLabel">PR{{ daySummary.prs !== 1 ? 's' : '' }}</span>
             </span>
           </div>
@@ -141,7 +139,7 @@
                 @click="toggleDetail(selectedDay, ex)"
               >
                 <span class="calExRowLeft">
-                  <span v-if="isPRExercise(selectedDay, ex)" class="calSetPR">🏆</span>
+                  <span v-if="isPRExercise(selectedDay, ex)" class="calSetPR"><PrIcon label="PR" /></span>
                   <span class="calExRowName">{{ ex }}</span>
                 </span>
                 <span class="calExRowRight">
@@ -156,7 +154,7 @@
                   :class="['calSetRow', { calSetRowPR: s.isPR }]"
                 >
                   <span class="calSetMain">
-                    <span v-if="s.isPR" class="calSetPR">🏆</span>
+                    <span v-if="s.isPR" class="calSetPR"><PrIcon label="PR" /></span>
                     <span class="calSetWeight">{{ setLoad(s) }}</span>
                     <span class="calSetSep">×</span>
                     <span class="calSetReps">{{ s.reps }} reps</span>
@@ -182,7 +180,6 @@
         <div class="calWeekDayCol">
           <span class="calWeekDayName">{{ day.shortName }}</span>
           <span class="calWeekDayNum" :class="{ calWeekDayNumToday: day.isToday }">{{ day.dayNum }}</span>
-          <button v-if="canLogOn(day.dateStr)" class="calWeekDayLogBtn" :aria-label="`Log workout for ${day.shortName} ${day.dayNum}`" @click="openLogModal(day.dateStr)">+</button>
         </div>
         <div class="calWeekContent">
           <span v-if="day.exercises.length === 0" class="calWeekRest">Rest</span>
@@ -194,7 +191,7 @@
                 @click="toggleDetail(day.dateStr, ex)"
               >
                 <span class="calExRowLeft">
-                  <span v-if="isPRExercise(day.dateStr, ex)" class="calSetPR">🏆</span>
+                  <span v-if="isPRExercise(day.dateStr, ex)" class="calSetPR"><PrIcon label="PR" /></span>
                   <span class="calExRowName">{{ ex }}</span>
                 </span>
                 <span class="calExRowRight">
@@ -209,7 +206,7 @@
                   :class="['calSetRow', { calSetRowPR: s.isPR }]"
                 >
                   <span class="calSetMain">
-                    <span v-if="s.isPR" class="calSetPR">🏆</span>
+                    <span v-if="s.isPR" class="calSetPR"><PrIcon label="PR" /></span>
                     <span class="calSetWeight">{{ setLoad(s) }}</span>
                     <span class="calSetSep">×</span>
                     <span class="calSetReps">{{ s.reps }} reps</span>
@@ -220,6 +217,7 @@
             </div>
           </div>
         </div>
+        <button v-if="canLogOn(day.dateStr)" class="calWeekDayLogBtn" :aria-label="`Log workout for ${day.shortName} ${day.dayNum}`" @click="openLogModal(day.dateStr)">+</button>
       </div>
 
       <!-- First-use empty state (no workout data at all) -->
@@ -343,6 +341,7 @@ import { useTagVolume } from '../composables/useTagVolume'
 import { useTagVolumeTrend } from '../composables/useTagVolumeTrend'
 import { useTagRecovery } from '../composables/useTagRecovery'
 import { useCalendarData, type CalendarSet } from '../composables/useCalendarData'
+import PrIcon from '../components/PrIcon.vue'
 import ExercisePickerModal from '../components/ExercisePickerModal.vue'
 import { allowsZeroWeight, formatSetLoad, isLoggableWeight } from '../lib/bodyweightLoad'
 import { epley } from '../lib/epley'

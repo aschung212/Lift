@@ -828,14 +828,14 @@ describe('BodyweightTracker', () => {
     })
 
     // LIFT-856: the hero shows the current weight value, not a title — so the view
-    // had no page-level <h1>, breaking heading navigation across tab switches. A
-    // single visually-hidden h1 gives assistive tech a consistent landmark.
-    it('provides a single visually-hidden h1 page heading for assistive tech', () => {
+    // had no page-level <h1>, breaking heading navigation across tab switches. It
+    // is now the same visible large title the other tabs have.
+    it('shows a single h1 page title', () => {
       const wrapper = mountTracker()
       const h1s = wrapper.findAll('h1')
       expect(h1s.length).toBe(1)
       expect(h1s[0].text()).toBe('Weight')
-      expect(h1s[0].classes()).toContain('srOnly')
+      expect(h1s[0].classes()).not.toContain('srOnly')
     })
 
     // LIFT-856: the "Weight Over Time" chart title is the one section heading

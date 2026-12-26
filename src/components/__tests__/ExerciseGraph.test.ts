@@ -462,7 +462,11 @@ describe('ExerciseGraph axis', () => {
 
   it('renders only the date labels it shows, not a hidden one per session', async () => {
     const wrapper = await showAll(longHistory(300, 3))
-    expect(wrapper.findAll('circle').length).toBeGreaterThan(90)
+    expect(wrapper.find('polyline').attributes('points')!.trim().split(/\s+/).length).toBeGreaterThan(90)
+    // A dot per session merges into a thick smear, so a long history keeps only
+    // its best set and its latest one.
+    expect(wrapper.findAll('circle').length).toBeLessThanOrEqual(2)
+    expect(wrapper.find('.wtGDotPR').exists()).toBe(true)
     const labels = wrapper.findAll('.wtGDateLabel')
     expect(labels.length).toBeGreaterThan(1)
     expect(labels.length).toBeLessThan(12)

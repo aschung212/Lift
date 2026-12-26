@@ -294,16 +294,63 @@ describe('CSS regression tests', () => {
     })
   })
 
-  describe('.wtDetailTabs segmented control', () => {
-    const lines = getRuleLines('.wtDetailTabs')
+  // Seven rows with one job had drifted into five looks. They share one rule, so
+  // each is checked against it rather than against a copy of its values.
+  describe('segmented controls share one look', () => {
+    // Every rule whose selector list names the class, not just the last one:
+    // the look lives in the shared rule and the margins in each control's own.
+    const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    const declarationsOf = (selector: string) => rules
+      .filter(r => r[1].split(',').some(sel => sel.trim() === selector))
+      .flatMap(r => r[2].split('\n').map(l => l.trim()).filter(Boolean))
 
-    it('has border-radius for pill shape', () => {
-      expect(lines.some(l => l.includes('border-radius'))).toBe(true)
+    it.each(['.wtViewToggle', '.calViewToggle', '.bwPeriodRow', '.exGraphPeriodRow', '.exGraphMetricRow',
+      '.wtDetailTabs', '.wtSuggestionSegments', '.modeSegmented', '.settingsSegment'])('%s has the shared track', (sel) => {
+      expect(declarationsOf(sel)).toContain('background: var(--seg-track);')
     })
 
-    it('uses bg-secondary background', () => {
-      expect(lines.some(l => l.includes('--bg-secondary'))).toBe(true)
+    it.each(['.wtViewToggleBtn', '.calToggleBtn', '.bwPeriodBtn', '.wtDetailTab', '.wtSuggestionSegment',
+      '.modeSegBtn', '.settingsSegmentBtn'])('%s is a 44px target with the shared raised pill', (sel) => {
+      expect(declarationsOf(sel)).toContain('min-height: 44px;')
+      expect(declarationsOf(`${sel}::before`)).toContain('background: var(--seg-active);')
     })
+  })
+
+  it('form controls use the page font, not the browser default', () => {
+    expect(css).toMatch(/button, input, select, textarea \{ font-family: inherit; \}/)
+  })
+
+  it('the rest timer clears the tab bar instead of sitting behind it', () => {
+    const px = (sel: string, prop: string) =>
+      Number(getRuleLines(sel).find(l => l.startsWith(`${prop}:`))!.match(/(\d+)px/)![1])
+    expect(px('.wtRestBar', 'bottom')).toBeGreaterThanOrEqual(px('.tabBar', 'bottom') + px('.tabBar', 'height'))
+  })
+
+  // Both takeovers drew theme-colored text on a black scrim, which left a light
+  // theme's dark text unreadable. The contrast audit covers --bg-primary.
+  it.each(['PRBurst', 'FirstSetCelebration'])('%s sits on the theme background', (name) => {
+    const src = readFileSync(resolve(__dirname, `../../components/${name}.vue`), 'utf-8')
+    const backdrop = src.match(/Backdrop \{([^}]*)\}/)![1]
+    expect(backdrop).toContain('var(--bg-primary);')
+    expect(backdrop).not.toContain('rgba(0, 0, 0')
+    // Opaque, so there is nothing for Reduce Transparency to switch off (LIFT-680).
+    expect(backdrop).not.toContain('backdrop-filter')
+  })
+
+  // Emoji are drawn by the platform, so no theme can color them. Share cards are
+  // left alone: they are exported pictures with their own look.
+  it('app screens mark records with PrIcon, not emoji', () => {
+    const root = resolve(__dirname, '../..')
+    const found: string[] = []
+    const walk = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, e.name)
+        if (e.isDirectory()) { if (e.name !== 'share') walk(path) }
+        else if (e.name.endsWith('.vue') && /[🏆🔥]/u.test(readFileSync(path, 'utf-8'))) found.push(relative(root, path))
+      }
+    }
+    walk(root)
+    expect(found).toEqual([])
   })
 
   describe('.wtSetCard date-grouped card', () => {
@@ -582,16 +629,6 @@ describe('CSS regression tests', () => {
 
   describe('.wtTimerEditCountdown touch target', () => {
     const lines = getRuleLines('.wtTimerEditCountdown')
-
-    it('has min-height: 44px for iOS HIG compliance', () => {
-      expect(lines.some(l => l.includes('min-height') && l.includes('44px'))).toBe(true)
-    })
-  })
-
-  describe('.wtSuggestionSegment touch target (#759)', () => {
-    // The Suggestions-drawer segmented control is a new interactive element;
-    // each segment must meet the project's 44pt iOS touch-target minimum.
-    const lines = getRuleLines('.wtSuggestionSegment')
 
     it('has min-height: 44px for iOS HIG compliance', () => {
       expect(lines.some(l => l.includes('min-height') && l.includes('44px'))).toBe(true)
@@ -1267,13 +1304,6 @@ describe('CSS regression tests', () => {
       const reduceIdx = css.indexOf('@media (prefers-reduced-transparency: reduce)')
       expect(mobileIdx).toBeGreaterThan(-1)
       expect(reduceIdx).toBeGreaterThan(mobileIdx)
-    })
-
-    it('PRBurst celebration backdrop has a reduced-transparency fallback', () => {
-      const vue = getVueStyleBlock('PRBurst.vue')
-      const prBlock = getMediaBlock('prefers-reduced-transparency: reduce', vue)
-      expect(prBlock.length, 'PRBurst reduced-transparency block not found').toBeGreaterThan(0)
-      expect(prBlock).toContain('backdrop-filter: none')
     })
   })
 })

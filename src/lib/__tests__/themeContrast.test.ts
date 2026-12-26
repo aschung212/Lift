@@ -289,3 +289,24 @@ describe('theme contrast audit (WCAG 2.1 AA)', () => {
     })
   }
 })
+
+// The segmented controls are built from color-mix() tints rather than palette
+// hexes, so the pairs above cannot see them.
+describe('segmented control contrast', () => {
+  const css = readFileSync(cssPath, 'utf8')
+  const pct = (re: RegExp) => Number(css.match(re)![1]) / 100
+  const track = pct(/--seg-track:\s*color-mix\(in srgb, var\(--text-primary\) (\d+)%, transparent\)/)
+  const darkPill = pct(/--seg-active:\s*color-mix\(in srgb, var\(--text-primary\) (\d+)%, var\(--bg-elevated\)\)/)
+  const mix = (fg: string, bg: string, a: number) => {
+    const f = hexToRgb(fg), b = hexToRgb(bg)
+    return '#' + f.map((v, i) => Math.round(v * a + b[i] * (1 - a)).toString(16).padStart(2, '0')).join('')
+  }
+
+  it.each(Object.entries(themes))('%s: both states are readable on every surface', (key, t) => {
+    const pill = key.endsWith('-dark') ? mix(t.textPrimary, t.bgElevated, darkPill) : t.bgElevated
+    expect(contrastRatio(t.textPrimary, pill)).toBeGreaterThanOrEqual(4.5)
+    for (const s of RESTING) {
+      expect(contrastRatio(t.textSecondary, mix(t.textPrimary, s.bg(t), track)), s.name).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+})

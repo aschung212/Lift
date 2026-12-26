@@ -701,8 +701,18 @@
   --ff-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
   --ff-mono:    'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
 
+  /* Segmented controls. Tints of the text color, so the track and the raised
+     segment read on any surface a control sits on, in every theme. */
+  --seg-track:   color-mix(in srgb, var(--text-primary) 6%, transparent);
+  --seg-active:  var(--bg-elevated);
+
   /* Capacitor: keyboard height injected by native plugin */
   --keyboard-height: 0px;
+}
+
+/* On a dark surface "raised" means lighter, not white. */
+[data-mode="dark"] {
+  --seg-active: color-mix(in srgb, var(--text-primary) 16%, var(--bg-elevated));
 }
 
 /* ─── Reset & base ───────────────────────────────────────────────────────── */
@@ -756,6 +766,10 @@ body {
   color: var(--text-primary);
   transition: background-color 0.2s, color 0.2s;
 }
+
+/* Form controls do not inherit the page font: without this, every button that
+   forgot to ask for it rendered in the browser's own (Arial). */
+button, input, select, textarea { font-family: inherit; }
 
 input[type=number]::-webkit-inner-spin-button,
 input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; }
@@ -889,11 +903,12 @@ button, [role="tab"], [role="switch"], a {
   font-family: inherit;
   color: var(--accent);
   background: var(--accent-subtle);
-  border: none;
-  border-bottom: 1px solid var(--border);
+  border: 1px solid var(--border);
   cursor: pointer;
   text-align: center;
   flex-shrink: 0;
+  border-radius: 12px;
+  margin-top: 8px;
 }
 
 /* Guest "create an account to back up" nudge (LIFT-1083) */
@@ -902,11 +917,13 @@ button, [role="tab"], [role="switch"], a {
   padding: 8px 12px;
   min-height: 44px;
   background: var(--accent-subtle);
-  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-top: 8px;
 }
 
 .guestBackupText {
@@ -955,11 +972,13 @@ button, [role="tab"], [role="switch"], a {
   width: 100%;
   padding: 12px 16px;
   background: var(--accent-subtle);
-  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-top: 8px;
 }
 
 .welcomeBackText {
@@ -1110,7 +1129,7 @@ button, [role="tab"], [role="switch"], a {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 8px 4px;
+  padding: 8px 0;
   flex-shrink: 0;
   gap: 8px;
 }
@@ -1137,8 +1156,9 @@ button, [role="tab"], [role="switch"], a {
   margin: 0 -16px;
   padding: 0 16px;
   padding-top: 12px;
-  /* Reserve room for the floating tab bar: 58h + 26 offset + 16 padding + safe area */
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 120px);
+  /* Reserve room for the floating tab bar (26 + 58) and the rest-timer pill
+     above it (8 + 44), plus 16px. */
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 152px);
   /*
     Keep keyboard/screen-reader focus clear of the fixed tab bar (WCAG 2.2 SC
     2.4.11 Focus Not Obscured). The bar's top edge sits at 26 + 58 = 84px above
@@ -1289,14 +1309,14 @@ html.modal-open .tabContent {
 }
 
 .topBarPlusBtn {
-  background: var(--accent);
-  color: var(--text-on-accent, var(--bg-primary));
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  background: var(--bg-elevated);
+  color: var(--accent);
+  border: 1px solid var(--border);
 }
 
 .topBarPlusBtn:active {
   transform: scale(0.94);
-  background: var(--accent-hover, var(--accent));
+  background: var(--accent-subtle);
 }
 
 .topBarPlusBtn svg {
@@ -1449,43 +1469,6 @@ html.modal-open .tabContent {
   color: var(--text-secondary);
 }
 
-.modeSegmented {
-  display: flex;
-  border-radius: 9px;
-  background: var(--bg-primary);
-  padding: 2px;
-}
-
-.modeSegBtn {
-  padding: 8px 16px;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  font-family: inherit;
-  font-size: var(--font-footnote);
-  font-weight: 500;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
-}
-
-.modeSegBtn.active {
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-sm);
-  animation: segBounce 0.2s ease-out;
-}
-
-@keyframes segBounce {
-  0% { transform: scale(0.92); }
-  60% { transform: scale(1.03); }
-  100% { transform: scale(1); }
-}
-
-.modeSegBtn:not(.active):hover {
-  color: var(--text-primary);
-}
-
 .glassToggle {
   width: 51px;
   height: 31px;
@@ -1546,7 +1529,7 @@ html.modal-open .tabContent {
   top: 0;
   left: 0;
   right: 0;
-  bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  bottom: 0;
   z-index: 89;
   background: var(--glass-overlay);
   backdrop-filter: blur(8px);
@@ -1561,7 +1544,7 @@ html.modal-open .tabContent {
   max-width: 520px;
   /* A fixed height, not a max: pages differ in length, and a sheet that resized
      to each would move Back and Done out from under the thumb. */
-  height: calc(85svh - env(safe-area-inset-top, 0px));
+  height: calc(85svh + 56px - env(safe-area-inset-top, 0px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1646,7 +1629,8 @@ html.modal-open .tabContent {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  padding: 0 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  /* The sheet runs behind the tab bar, so its last row has to scroll clear of it. */
+  padding: 0 16px calc(env(safe-area-inset-bottom, 0px) + 100px);
 }
 
 /* `translate`, not `transform`: every sheet using these is bound to
@@ -1772,35 +1756,6 @@ html.modal-open .tabContent {
 
 .settingsWarning {
   color: var(--accent);
-}
-
-.settingsSegment {
-  display: flex;
-  width: 100%;
-  padding: 2px;
-  background: var(--bg-secondary);
-  border-radius: 8px;
-}
-
-.settingsSegmentBtn {
-  flex: 1;
-  padding: 8px 4px;
-  min-height: 44px;
-  font-size: var(--font-footnote);
-  font-weight: 500;
-  font-family: inherit;
-  color: var(--text-secondary);
-  background: none;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: color 0.15s, background-color 0.15s;
-}
-
-.settingsSegmentBtn.active {
-  color: var(--text-on-accent);
-  background: var(--accent);
-  font-weight: 600;
 }
 
 .settingsInputWrap {
@@ -2108,6 +2063,92 @@ html.modal-open .tabContent {
   box-shadow: var(--shadow);
 }
 
+/* ─── Segmented controls ─────────────────────────────────────────────────── */
+/*
+  One look for every "pick one of these" row: view toggles, chart ranges, chart
+  metrics, detail tabs, suggestion lenses. The chosen segment is raised, not
+  filled with the accent, so the accent is left for things that act. Each
+  segment is a full 44px target; the pill is drawn 4px inside it.
+*/
+.wtViewToggle,
+.calViewToggle,
+.bwPeriodRow,
+.exGraphPeriodRow,
+.exGraphMetricRow,
+.wtDetailTabs,
+.wtSuggestionSegments,
+.modeSegmented,
+.settingsSegment {
+  display: flex;
+  background: var(--seg-track);
+  border-radius: 12px;
+}
+
+.wtViewToggleBtn,
+.calToggleBtn,
+.bwPeriodBtn,
+.wtDetailTab,
+.wtSuggestionSegment,
+.modeSegBtn,
+.settingsSegmentBtn {
+  position: relative;
+  isolation: isolate;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: var(--font-footnote);
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--dur-fast);
+}
+
+.wtViewToggleBtn::before,
+.calToggleBtn::before,
+.bwPeriodBtn::before,
+.wtDetailTab::before,
+.wtSuggestionSegment::before,
+.modeSegBtn::before,
+.settingsSegmentBtn::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  z-index: -1;
+  border-radius: 8px;
+  background: var(--seg-active);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  opacity: 0;
+  scale: 0.94;
+  transition: opacity var(--dur-fast), scale var(--dur-enter) var(--ease-out);
+}
+
+.wtViewToggleBtn.active,
+.calToggleBtn.active,
+.bwPeriodBtn.active,
+.wtDetailTab.active,
+.wtSuggestionSegment.wtSuggestionSegmentActive,
+.modeSegBtn.active,
+.settingsSegmentBtn.active { color: var(--text-primary); }
+
+.wtViewToggleBtn.active::before,
+.calToggleBtn.active::before,
+.bwPeriodBtn.active::before,
+.wtDetailTab.active::before,
+.wtSuggestionSegment.wtSuggestionSegmentActive::before,
+.modeSegBtn.active::before,
+.settingsSegmentBtn.active::before {
+  opacity: 1;
+  scale: 1;
+}
+
+/* These sit at the end of a settings row, so they take only the width they need. */
+.modeSegBtn { flex: none; padding: 0 16px; }
+.settingsSegment { width: 100%; }
+
 /* ─── Workout tracker card ───────────────────────────────────────────────── */
 
 .wtCard {
@@ -2124,7 +2165,7 @@ html.modal-open .tabContent {
 
 /* ─── iOS-style large title + stats (03-workouts.png) ──────────────────── */
 .wtPageHeader {
-  padding: 8px 4px 16px;
+  padding: 0 0 16px;
 }
 
 .wtPageTitle {
@@ -2150,11 +2191,12 @@ html.modal-open .tabContent {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 8px 0 0;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--glass-fill);
-  min-height: 32px;
+  margin: 12px 0 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  min-height: 44px;
+  border: 1px solid var(--border);
 }
 
 .wtWeeklyGoalIcon {
@@ -2171,6 +2213,7 @@ html.modal-open .tabContent {
 
 .wtWeeklyGoalMet {
   background: var(--accent-subtle);
+  border-color: transparent;
 }
 
 .wtWeeklyGoalMet .wtWeeklyGoalIcon,
@@ -2179,7 +2222,8 @@ html.modal-open .tabContent {
 }
 
 .wtWeeklyGoalAtRisk {
-  background: rgba(255, 59, 48, 0.08);
+  background: var(--danger-subtle);
+  border-color: transparent;
 }
 
 .wtWeeklyGoalAtRisk .wtWeeklyGoalIcon,
@@ -2187,11 +2231,25 @@ html.modal-open .tabContent {
   color: var(--danger);
 }
 
+.wtWeeklyGoalPips {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.wtWeeklyGoalPip {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.wtWeeklyGoalPipDone { background: var(--accent); }
+
 /* Consecutive-week streak badge (LIFT-1109) — trailing accent pill inside the
    weekly goal banner. Solid accent so it stays legible across the banner's
    default / met (accent-subtle) / at-risk (danger) background states. */
 .wtStreakBadge {
-  margin-left: auto;
   flex-shrink: 0;
   padding: 2px 8px;
   border-radius: 999px;
@@ -2239,45 +2297,15 @@ html.modal-open .tabContent {
 }
 
 .wtFinishWorkoutMeta {
-  font-family: var(--ff-mono);
-  font-size: var(--font-caption2);
+  font-size: var(--font-caption1);
   font-weight: 500;
-  letter-spacing: 0.04em;
   color: var(--accent);
   opacity: 0.85;
   font-variant-numeric: tabular-nums;
 }
 
-/* Segmented control (Exercises / Timeline) — gold-filled active pill. */
 .wtViewToggle {
-  display: flex;
   margin: 0 0 12px;
-  padding: 4px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  gap: 4px;
-}
-
-.wtViewToggleBtn {
-  flex: 1;
-  padding: 0;
-  min-height: 32px;
-  font-size: 0.875rem;  /* 14px */
-  font-weight: 600;
-  font-family: inherit;
-  color: var(--text-secondary);
-  background: none;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background-color 0.15s, color 0.15s;
-}
-
-.wtViewToggleBtn.active {
-  background: var(--accent);
-  color: var(--text-on-accent);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 
 .wtTitle {
@@ -2312,35 +2340,40 @@ html.modal-open .tabContent {
 /* ─── Rest timer bar ───────────────────────────────────────────────────── */
 
 .wtRestBar {
+  /* Floats 8px above the tab bar (26 + 58), as a pill of its own. It used to be
+     a full-width strip tucked behind the bar, which covered its label. */
   position: fixed;
-  bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(92px + env(safe-area-inset-bottom, 0px));
   left: 0;
   right: 0;
+  width: fit-content;
+  margin: 0 auto;
   z-index: 80;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   min-height: 44px;
-  padding: 12px 16px;
-  background: var(--bg-secondary);
-  border-top: 1px solid var(--border);
+  padding: 0 16px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 22px;
+  box-shadow: var(--shadow-sm);
   color: var(--text-secondary);
-  font-family: inherit;
   font-size: var(--font-footnote);
-  font-weight: 500;
-  border-bottom: none;
-  border-left: none;
-  border-right: none;
+  font-weight: 600;
   cursor: pointer;
   overflow: hidden;
   transition: background 0.2s, color 0.2s;
 }
 
 .wtRestBarActive {
+  /* Same width as the tab bar while it counts down. */
+  width: calc(100% - 28px);
+  max-width: 520px;
   background: var(--accent);
   color: var(--text-on-accent);
-  border-top-color: transparent;
+  border-color: transparent;
 }
 
 .wtRestBarUrgent {
@@ -2381,8 +2414,6 @@ html.modal-open .tabContent {
 
 .wtRestBarLabel {
   font-size: var(--font-footnote);
-  font-weight: 500;
-  opacity: 0.8;
 }
 
 .wtEmpty {
@@ -2454,6 +2485,13 @@ html.modal-open .tabContent {
   opacity: 0.8;
 }
 
+/* ─── Personal-record icon ───────────────────────────────────────────────── */
+.prIcon {
+  flex-shrink: 0;
+  color: var(--pr);
+  vertical-align: -0.125em;
+}
+
 /* ─── Exercise list ─────────────────────────────────────────────────────── */
 
 /* ─── Timeline view ─────────────────────────────────────────────────────── */
@@ -2469,6 +2507,7 @@ html.modal-open .tabContent {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+  padding: 0;
 }
 
 .wtTimelineLogBtn {
@@ -2530,7 +2569,7 @@ html.modal-open .tabContent {
 }
 
 .wtTimeline {
-  padding: 0 16px 16px;
+  padding: 0 0 16px;
 }
 
 .wtTimelineDateHeader {
@@ -2598,9 +2637,10 @@ html.modal-open .tabContent {
 
 .wtTimelineBadge {
   margin-left: 4px;
-  font-size: var(--font-footnote);
-  line-height: 1;
+  display: flex;
 }
+
+.wtTimelineBadgeRep .prIcon { color: var(--text-secondary); }
 
 .wtTimelineRPE {
   font-size: var(--font-caption2);
@@ -2769,18 +2809,10 @@ html.modal-open .tabContent {
   padding: 2px 8px;
   background: var(--accent-subtle);
   color: var(--accent);
-  border: 1px solid var(--accent);
   border-radius: 99px;
-  font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, monospace;
-  font-size: 0.625rem;  /* 10px */
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: var(--font-caption2);  /* 10px */
+  font-weight: 600;
   flex-shrink: 0;
-}
-
-.wtExerciseNewPRIcon {
-  font-size: 0.625rem;  /* 10px */
 }
 
 .wtExerciseMetaLine {
@@ -2946,21 +2978,24 @@ html.modal-open .tabContent {
   white-space: nowrap;
 }
 
+/* Runs to the screen edges, so chips scroll off the screen instead of being cut
+   short at the page margin. */
 .wtTagFilterBar {
   display: flex;
   flex-wrap: nowrap;
   gap: 8px;
-  padding: 0 0 12px;
+  padding: 0 16px 12px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
+  margin: 0 -16px;
 }
 
 .wtTagFilterBar::-webkit-scrollbar { display: none; }
 
 /* The calendar card has no padding of its own (its rows run edge to edge), so
    the chips carry it, or the first one sits against the card's border. */
-.calCard .wtTagFilterBar { padding: 12px 16px; }
+.calCard .wtTagFilterBar { margin: 0; padding: 12px 16px; }
 
 .wtTagChip {
   font-size: 0.8125rem;  /* 13px */
@@ -3532,8 +3567,8 @@ html.modal-open .tabContent {
 }
 
 .wtSet1RM {
-  color: var(--success);
-  font-weight: 600;
+  color: var(--text-secondary);
+  font-weight: 500;
   font-size: var(--font-subhead);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
@@ -3546,6 +3581,11 @@ html.modal-open .tabContent {
 
 .wtSetRowPR {
   background: var(--pr-subtle);
+}
+
+.wtSetRowPR .wtSet1RM {
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
 .wtSetEmpty {
@@ -3807,40 +3847,19 @@ html.modal-open .tabContent {
 /* ─── PR History ───────────────────────────────────────────────────────── */
 
 .wtDetailTabs {
-  display: flex;
   margin: 12px 16px;
-  padding: 2px;
-  background: var(--bg-secondary);
-  border-radius: 10px;
 }
 
 .wtDetailTab {
-  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 8px 0;
-  min-height: 44px;
-  font-size: var(--font-subhead);
-  font-weight: 600;
-  font-family: inherit;
-  color: var(--text-muted);
-  background: none;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: color 0.15s, background-color 0.15s;
-}
-
-.wtDetailTab.active {
-  color: var(--text-primary);
-  background: var(--accent);
-  color: var(--text-on-accent);
 }
 
 .wtDetailTabCount {
   font-weight: 500;
+  color: var(--text-secondary);
 }
 
 .wtPRHistoryList {
@@ -4115,11 +4134,9 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   -webkit-overflow-scrolling: touch;
   max-height: calc(100svh - env(safe-area-inset-top, 0px) - 96px);
   touch-action: auto;
-  background: var(--glass-fill, var(--bg-elevated));
-  backdrop-filter: blur(32px) saturate(180%);
-  -webkit-backdrop-filter: blur(32px) saturate(180%);
-  border: 1px solid var(--glass-edge, var(--border-strong));
-  box-shadow: 0 24px 64px rgba(0,0,0,0.35), inset 0 1px 0 var(--glass-shine, rgba(255,255,255,0.1));
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
   border-radius: 20px;
   padding: 24px 24px;
   width: 100%;
@@ -4187,10 +4204,8 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   z-index: 10;
   margin: auto calc(-1 * var(--sheet-pad-x)) 0;
   padding: 12px var(--sheet-pad-x) calc(16px + env(safe-area-inset-bottom, 0px));
-  background: var(--glass-fill, var(--bg-elevated));
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border-top: 1px solid var(--glass-edge, var(--border-strong));
+  background: var(--bg-secondary);
+  border-top: 1px solid var(--border);
 }
 
 [data-glass="off"] .logSetSheetForm .repMaxActions {
@@ -4320,10 +4335,9 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .logSetSheet .logSetFieldLabel {
-  font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, monospace;
-  font-size: 0.625rem;  /* 10px */
+  font-size: var(--font-caption2);  /* 10px */
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
   margin-bottom: 0;
@@ -4333,7 +4347,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   opacity: 0.7;
   font-weight: 500;
   text-transform: none;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
 }
 
 .logSetSheet .logSetFieldValueRow {
@@ -4962,34 +4976,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 /* iOS-style segmented control: a recessed track with the active segment as a
    raised pill. Segments are 44px tall to meet the iOS HIG touch-target minimum. */
 .wtSuggestionSegments {
-  display: flex;
-  gap: 4px;
   margin: 0 16px 12px;
-  padding: 4px;
-  background: var(--bg-primary);
-  border-radius: 12px;
-}
-
-.wtSuggestionSegment {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 44px;
-  padding: 8px;
-  border: none;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--text-muted);
-  font-family: inherit;
-  font-size: var(--font-caption1);
-  font-weight: 600;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: background 0.15s, color 0.15s;
-}
-
-.wtSuggestionSegment.wtSuggestionSegmentActive {
-  background: var(--bg-elevated);
-  color: var(--text-primary);
 }
 
 /* Inside the drawer the per-lens label/chips need the horizontal inset the
@@ -5344,7 +5331,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 
 .wtSessionPlanProgress {
   flex-shrink: 0;
-  font-family: var(--ff-mono);
   font-size: var(--font-caption1);
   font-weight: 500;
   color: var(--text-secondary);
@@ -5378,10 +5364,9 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .wtPlateCardHeaderLabel {
-  font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, monospace;
-  font-size: 0.625rem;  /* 10px */
+  font-size: var(--font-caption2);  /* 10px */
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
 }
@@ -5656,8 +5641,8 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   display: flex;
   align-items: center;
   gap: 0;
-  background: var(--bg-primary);
-  border-radius: 8px;
+  background: var(--seg-track);
+  border-radius: 12px;
   overflow: hidden;
 }
 
@@ -5682,7 +5667,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .iosStepperValue {
-  min-width: 56px;
+  min-width: 72px;
   white-space: nowrap;
   text-align: center;
   font-size: var(--font-callout);
@@ -5690,7 +5675,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   color: var(--text-primary);
   border-left: 1px solid var(--border);
   border-right: 1px solid var(--border);
-  padding: 0 8px;
+  padding: 0 12px;
   line-height: 44px;
 }
 
@@ -6258,7 +6243,9 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .wtTimerPreset {
-  padding: 8px 16px;
+  /* Narrow enough that the six default presets stay on one row. */
+  min-width: 48px;
+  padding: 8px;
   min-height: 44px;
   font-size: var(--font-footnote);
   font-weight: 600;
@@ -6554,13 +6541,14 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .wtGGrid {
   stroke: var(--border);
   stroke-width: 1;
-  stroke-dasharray: 3 3;
 }
 
 .wtGArea {
-  fill: var(--accent-subtle);
   stroke: none;
 }
+
+.wtGAreaTop { stop-color: var(--accent); stop-opacity: 0.24; }
+.wtGAreaBottom { stop-color: var(--accent); stop-opacity: 0; }
 
 .wtGLine {
   fill: none;
@@ -6582,7 +6570,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .bwGoalTag {
-  font-size: 0.5625rem;  /* 9px */
+  font-size: var(--font-caption2);  /* 9px */
   font-weight: 600;
   color: var(--success);
   letter-spacing: 0.3px;
@@ -6607,14 +6595,15 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .wtGDotPR {
-  fill: var(--danger);
-  stroke: none;
+  fill: var(--pr);
+  stroke: var(--bg-elevated);
+  stroke-width: 2;
 }
 
 .wtGPRLabel {
   font-size: var(--font-caption2);
   font-weight: 800;
-  fill: var(--danger);
+  fill: var(--accent);
   font-family: inherit;
   letter-spacing: 0.3px;
 }
@@ -6682,63 +6671,22 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 /* ─── Calendar ──────────────────────────────────────────────────────────── */
 
 .calCard {
-  background: var(--glass-fill, var(--bg-secondary));
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  border: 1px solid var(--glass-edge, var(--border));
-  box-shadow: var(--shadow), inset 0 1px 0 var(--glass-shine);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
   border-radius: 14px;
   overflow: hidden;
   transition: background-color 0.2s, border-color 0.2s;
 }
 
-.calCardHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 16px;
-  border-bottom: 1px solid var(--border);
-}
-
-.calTitle {
-  font-size: var(--font-caption2);
-  font-weight: 700;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-}
-
 .calViewToggle {
-  display: flex;
-  background: var(--bg-primary);
-  border-radius: 8px;
-  padding: 2px;
-  gap: 2px;
-}
-
-.calToggleBtn {
-  padding: 8px 16px;
-  font-size: var(--font-footnote);
-  font-weight: 600;
-  font-family: inherit;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  background: transparent;
-  color: var(--text-secondary);
-  transition: background-color 0.15s, color 0.15s;
-}
-
-.calToggleBtn.active {
-  background: var(--bg-elevated);
-  color: var(--text-primary);
+  margin: 0 0 12px;
 }
 
 .calNav {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 8px;
+  padding: 4px 8px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -6763,7 +6711,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .calNavLabel {
-  font-size: var(--font-footnote);
+  font-size: var(--font-callout);
   font-weight: 600;
   color: var(--text-primary);
   letter-spacing: -0.2px;
@@ -6785,13 +6733,11 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .calGrid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 1px;
-  background: var(--border);
-  border-bottom: 1px solid var(--border);
+  gap: 0;
+  padding: 0 8px 8px;
 }
 
 .calDayHeader {
-  background: var(--bg-secondary);
   text-align: center;
   font-size: var(--font-caption2);
   font-weight: 700;
@@ -6802,7 +6748,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 
 .calCell {
   contain: layout style paint;
-  background: var(--bg-secondary);
   min-height: 52px;
   padding: 4px 4px 4px;
   display: flex;
@@ -6811,6 +6756,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   gap: 4px;
   position: relative;
   transition: background-color 0.12s;
+  border-radius: 12px;
 }
 
 .calCellHasWork {
@@ -6822,7 +6768,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .calCellOtherMonth {
-  opacity: 0.25;
+  opacity: 0.35;
 }
 
 .calCellSelected {
@@ -6830,16 +6776,21 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .calCellNum {
-  font-size: var(--font-caption1);
+  font-size: var(--font-footnote);
   font-weight: 500;
   color: var(--text-secondary);
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
   font-variant-numeric: tabular-nums;
+}
+
+.calCellHasWork .calCellNum {
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .calCellToday .calCellNum {
@@ -7044,10 +6995,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   transform: rotate(90deg);
 }
 
-.calExRowPR .calExRowName {
-  color: var(--pr);
-}
-
 .calExRowCompact {
   padding: 8px 0;
   font-size: var(--font-footnote);
@@ -7086,7 +7033,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   align-items: center;
   width: 36px;
   flex-shrink: 0;
-  gap: 4px;
 }
 
 .calWeekDayLogBtn {
@@ -7104,7 +7050,8 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   border: none;
   border-radius: 50%;
   cursor: pointer;
-  margin-top: 4px;
+  flex-shrink: 0;
+  align-self: center;
 }
 
 /* Drawn smaller than the 44pt floor, with the hit area extended over the inert
@@ -7146,6 +7093,8 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   display: flex;
   flex-direction: column;
   min-width: 0;
+  justify-content: center;
+  min-height: 44px;
 }
 
 .calWeekTag {
@@ -7254,7 +7203,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .calSetPR {
-  font-size: var(--font-footnote);
   line-height: 1;
 }
 
@@ -7557,10 +7505,9 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 
 .bwHero {
   display: flex;
-  align-items: first baseline;
+  align-items: center;
   gap: 8px;
-  padding: 16px 16px;
-  border-bottom: 1px solid var(--border);
+  padding: 0 0 12px;
 }
 
 .bwGoalProgressHint {
@@ -7591,17 +7538,43 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .bwExportBtn:active { opacity: 0.5; }
 .bwExportBtn:disabled { opacity: 0.4; cursor: default; }
 
+.bwPageHeader { padding-bottom: 4px; }
+
+/* Logging is what this tab is for, so its button is the filled one. */
+.bwHero .wtLogBtn {
+  padding: 0 16px;
+  border-radius: 22px;
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
 .bwCurrentValue {
-  font-size: var(--font-title2);
+  font-size: var(--font-title1);
   font-weight: 700;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.5px;
+  line-height: 1.1;
+}
+
+.bwCurrentValueEmpty {
+  font-size: var(--font-callout);
+  font-weight: 500;
+  color: var(--text-secondary);
+  letter-spacing: 0;
 }
 
 .bwEntryList {
-  border-top: 1px solid var(--border);
+  /* The same card the set history uses. */
+  padding: 0;
+  list-style: none;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
 }
+
+.bwEntryList > .wtSetRow:last-child { border-bottom: none; }
 
 .bwEntryGood {
   background: var(--success-subtle);
@@ -7653,37 +7626,13 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .bwPeriodRow {
-  display: flex;
-  gap: 8px;
-  padding: 12px 16px 0;
-}
-
-.bwPeriodBtn {
-  flex: 1;
-  padding: 12px 0;
-  min-height: 44px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text-muted);
-  font-size: var(--font-caption1);
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s, border-color 0.12s;
-}
-
-.bwPeriodBtn.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--text-on-accent);
+  margin: 0 0 12px;
 }
 
 /* Time-range selector inside the exercise progress chart card. The card
    already supplies horizontal padding, so the row only needs vertical
    rhythm; buttons reuse .bwPeriodBtn styling. */
 .exGraphPeriodRow {
-  display: flex;
-  gap: 8px;
   margin-bottom: 12px;
 }
 
@@ -7691,8 +7640,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
    date series onto e1RM / weight / volume / reps. Mirrors the time-range row
    and reuses .bwPeriodBtn styling. */
 .exGraphMetricRow {
-  display: flex;
-  gap: 8px;
   margin-bottom: 8px;
 }
 
@@ -7703,10 +7650,12 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   padding: 24px 0 16px;
 }
 
+.bwCard .wtGraphWrap { margin: 0 0 12px; }
+
 .bwStatsRow {
   display: flex;
   gap: 8px;
-  padding: 12px 16px 2px;
+  padding: 0 0 12px;
 }
 
 .bwStatCard {
@@ -7715,9 +7664,10 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  background: var(--bg-secondary);
-  border-radius: 10px;
+  background: var(--bg-elevated);
+  border-radius: 12px;
   padding: 8px 4px;
+  border: 1px solid var(--border);
 }
 
 .bwStatLabel {
@@ -7863,7 +7813,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 
 .undoToastBar {
   position: fixed;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 72px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 92px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -8378,12 +8328,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
     -webkit-backdrop-filter: blur(4px);
   }
 
-  .wtCard,
-  .calCard {
-    backdrop-filter: blur(10px) saturate(160%);
-    -webkit-backdrop-filter: blur(10px) saturate(160%);
-  }
-
   .repMaxOverlay,
   .kbOverlay,
   .confirmOverlay {
@@ -8391,7 +8335,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
     -webkit-backdrop-filter: blur(6px) saturate(140%);
   }
 
-  .repMaxModal,
   .legalSheet,
   .confirmSheet {
     backdrop-filter: blur(16px) saturate(180%);

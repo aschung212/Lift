@@ -74,8 +74,8 @@ test.describe('Calendar View', () => {
     await expect(page.locator('.calCard')).toBeVisible()
   })
 
-  test('renders the Training Calendar header and view toggle', async ({ page }) => {
-    await expect(page.locator('.calTitle')).toHaveText('Training Calendar')
+  test('renders the Calendar title and view toggle', async ({ page }) => {
+    await expect(page.locator('.calTitle')).toHaveText('Calendar')
     const toggleBtns = page.locator('.calToggleBtn')
     // Year / Month / Week (#620 added the year heatmap); Month stays the default.
     await expect(toggleBtns).toHaveCount(3)

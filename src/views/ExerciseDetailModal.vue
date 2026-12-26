@@ -78,7 +78,7 @@
                       <span v-if="set.rpe" class="wtSetRPE">RPE {{ set.rpe }}</span>
                       <span class="wtSet1RM">
                         ~{{ displayWeight(set.estimated1RM) }} {{ weightUnit }}
-                        <span v-if="set.estimated1RM === detailExercisePR && setDayKey(set.date) === prDate" class="wtSetPR">🏆</span>
+                        <span v-if="set.estimated1RM === detailExercisePR && setDayKey(set.date) === prDate" class="wtSetPR"><PrIcon label="Personal record" /></span>
                       </span>
                     </button>
                     <div v-if="activeSetId === set.id" class="wtSetActions">
@@ -158,6 +158,7 @@ import { useToday } from '../lib/today'
 import { buildWarmupSetIds } from '../lib/classifyWarmupSets'
 import { formatSetLoad, setLoadParts, type SetLoadParts } from '../lib/bodyweightLoad'
 import ExerciseGraph from '../components/ExerciseGraph.vue'
+import PrIcon from '../components/PrIcon.vue'
 import InfoPopover from '../components/InfoPopover.vue'
 import type { Exercise, WorkoutSet } from '../stores/workout'
 
