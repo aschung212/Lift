@@ -180,6 +180,7 @@ describe('durable journal coverage for bodyweight / preferences / progression (L
     store.addEntry(182.4, '2026-08-27')
 
     // Journaled the instant the user acted — before any flush attempt.
+    await Promise.resolve()
     expect(journaledDescriptors()).toEqual([{ table: 'bodyweight_entries', op: 'upsert' }])
 
     await exhaustRetriesOffline()
@@ -204,6 +205,7 @@ describe('durable journal coverage for bodyweight / preferences / progression (L
     fakeSupabase.reset()
 
     store.deleteEntry(id)
+    await Promise.resolve()
     expect(journaledDescriptors()).toEqual([{ table: 'bodyweight_entries', op: 'update' }])
 
     await exhaustRetriesOffline()
@@ -221,6 +223,7 @@ describe('durable journal coverage for bodyweight / preferences / progression (L
     store.weightUnit = 'kg'
     store._persist()
 
+    await Promise.resolve()
     expect(journaledDescriptors()).toEqual([{ table: 'user_preferences', op: 'upsert' }])
 
     await exhaustRetriesOffline()
@@ -240,6 +243,7 @@ describe('durable journal coverage for bodyweight / preferences / progression (L
     signedInHavingReadRow(store)
     store.creditSetXP('s1', 50)
 
+    await Promise.resolve()
     expect(journaledDescriptors()).toEqual([{ table: 'user_progression', op: 'upsert' }])
 
     await exhaustRetriesOffline()
@@ -276,6 +280,7 @@ describe('durable journal coverage for bodyweight / preferences / progression (L
     await vi.advanceTimersByTimeAsync(1000)
 
     expect(syncStatus.value).not.toBe('synced')
+    await Promise.resolve()
     expect(journaledDescriptors()).toEqual([{ table: 'user_preferences', op: 'upsert' }])
   })
 

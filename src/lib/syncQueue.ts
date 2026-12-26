@@ -338,6 +338,9 @@ export class SyncQueue {
   // seen, so descriptor-less queues never touch IndexedDB.
   private _journal = new Map<string, JournalEntry>()
   private _journalActive = false
+  // The in-memory journal is ahead of the IndexedDB copy.
+  private _journalDirty = false
+  private _bookkeepingScheduled = false
   // Keys whose most recent flush ended in a NON-retryable failure — a request
   // the server understood and refused (LIFT-1321). `replayJournal()` skips
   // these: their durable record is deliberately retained for the next launch
@@ -413,6 +416,7 @@ export class SyncQueue {
 
   /** Persist the journal to IndexedDB (fire-and-forget). No-op until active. */
   private _persistJournal(): void {
+    this._journalDirty = false
     if (!this._journalActive) return
     try {
       const payload: PersistedJournal = {
@@ -425,11 +429,30 @@ export class SyncQueue {
     }
   }
 
-  /** Record (or replace) a journal entry and persist. */
+  /** Record (or replace) a journal entry. The caller schedules the write. */
   private _journalSet(key: string, descriptor: SyncDescriptor, isDelete: boolean): void {
     this._journalActive = true
     this._journal.set(key, { descriptor, isDelete })
-    this._persistJournal()
+    this._journalDirty = true
+  }
+
+  /**
+   * Persist the journal and publish stats once for every write enqueued in the
+   * same synchronous pass (#1536). Both walk the whole journal, so doing them
+   * per write made a loop that queues one write per set (a re-push after a lost
+   * import, turning on bodyweight loading) quadratic, and froze the UI.
+   *
+   * A microtask, not a timer: it runs before the browser can handle another
+   * event or unload the page, so the durable record is no later than it was.
+   */
+  private _scheduleBookkeeping(): void {
+    if (this._bookkeepingScheduled) return
+    this._bookkeepingScheduled = true
+    queueMicrotask(() => {
+      this._bookkeepingScheduled = false
+      if (this._journalDirty) this._persistJournal()
+      this._publishStats()
+    })
   }
 
   /**
@@ -529,7 +552,7 @@ export class SyncQueue {
     if (_rateCount > RATE_LIMIT_MAX) {
       logWarn('Sync rate limit exceeded, deferring operation', { key })
       _deferredOps.set(key, op)
-      this._publishStats()
+      this._scheduleBookkeeping()
       return
     }
     this._queue.set(key, op)
@@ -539,7 +562,7 @@ export class SyncQueue {
     // journal replay (LIFT-1322). `replayJournal()` never reaches here for a
     // barred key: it filters them out rather than re-enqueuing them.
     this._permanentFailures.delete(key)
-    this._publishStats()
+    this._scheduleBookkeeping()
     this._scheduleFlush()
   }
 
