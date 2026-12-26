@@ -791,9 +791,12 @@ export class SyncQueue {
     this._permanentFailures.clear()
     this._inFlightKeys.clear()
     _deferredOps.clear()
-    const hadJournal = this._journal.size > 0
     this._journal.clear()
-    if (hadJournal) this._persistJournal()
+    // Written even when nothing is in memory: a session that ended before
+    // rehydrate() ran (one still awaiting its refresh, LIFT-1545) has its
+    // journal on disk only, and that copy is what this has to remove.
+    this._journalActive = true
+    this._persistJournal()
     this._publishStats()
   }
 

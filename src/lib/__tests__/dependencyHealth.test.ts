@@ -20,6 +20,15 @@ describe('dependency health', () => {
       expect(packageJson.overrides['esbuild']).toBe('>=0.25.0')
     })
 
+    it('should override tar to a version with no known advisories', () => {
+      // Dev-only, via @capacitor/cli, which asks for 7.x. Every 7.x release has
+      // open high-severity advisories, all fixed in 8.0.2. The CLI only calls
+      // `extract({ file, cwd })`, which 8.x keeps; configure-ios.test.mjs reads
+      // the same template archives.
+      expect(packageJson.overrides['tar']).toBe('^8.0.2')
+      expect(Number(packageLock.packages['node_modules/tar'].version.split('.')[0])).toBeGreaterThanOrEqual(8)
+    })
+
     it('should override sourcemap-codec with @jridgewell/sourcemap-codec', () => {
       // sourcemap-codec is deprecated — the maintainer recommends @jridgewell/sourcemap-codec
       // Used by magic-string@0.25.9 in workbox-build and @surma/rollup-plugin-off-main-thread

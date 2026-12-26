@@ -18,6 +18,8 @@
  *   COACH_MODEL=claude-opus-4-8   model id (unset => 503; never fabricated)
  *   ANTHROPIC_API_KEY=...         Console API key — usage-billed, NOT a Max subscription
  *   SUPABASE_URL / SUPABASE_ANON_KEY   server copies (used to verify the caller's JWT)
+ *   SUPABASE_SERVICE_ROLE_KEY=... quota + spend RPCs only; bypasses RLS, so it is
+ *                                 never used to read or write anything else
  *   COACH_DAILY_CEILING_CENTS=200 global spend brake (default $2/day)
  *   COACH_DEV_ALLOW=1             local `vercel dev` escape hatch (never set in Vercel)
  *
@@ -85,6 +87,11 @@ function intEnv(name: string, fallback: number): number {
   const raw = process.env[name]
   const n = raw === undefined ? NaN : Number.parseInt(raw, 10)
   return Number.isFinite(n) && n > 0 ? n : fallback
+}
+
+/** UTF-8 size. `string.length` counts UTF-16 units, which undercounts non-ASCII text. */
+function byteLength(text: string): number {
+  return new TextEncoder().encode(text).length
 }
 
 function bearer(header: string | null): string | null {
@@ -175,7 +182,8 @@ export default async function handler(req: Request): Promise<Response> {
   const apiKey = env('ANTHROPIC_API_KEY')
   const supabaseUrl = env('SUPABASE_URL')
   const supabaseAnonKey = env('SUPABASE_ANON_KEY')
-  if (!model || !apiKey || !supabaseUrl || !supabaseAnonKey) {
+  const serviceRoleKey = env('SUPABASE_SERVICE_ROLE_KEY')
+  if (!model || !apiKey || !supabaseUrl || !supabaseAnonKey || !serviceRoleKey) {
     return json(503, { error: 'coach_misconfigured' }, cors)
   }
   if (!MODEL_IS_PRICED(model)) return json(503, { error: 'coach_model_unpriced' }, cors)
@@ -193,6 +201,15 @@ export default async function handler(req: Request): Promise<Response> {
   if (userError || !userData?.user) return json(401, { error: 'unauthorized' }, cors)
   // Canonical for both email/password and Google OAuth signups.
   if (!userData.user.email_confirmed_at) return json(403, { error: 'email_unverified' }, cors)
+  const userId = userData.user.id
+
+  // The quota and spend RPCs take the budget numbers as arguments, so they are
+  // executable by service_role alone and are told which user to charge: the one
+  // just read from the verified token, never anything from the request. Consent
+  // is still read below as the caller, under RLS.
+  const ledger = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
 
   // 5. Server-recorded, versioned consent. Health/fitness data leaves the device,
   //    so a stale client blob must not re-enable egress — the server is authoritative.
@@ -206,7 +223,7 @@ export default async function handler(req: Request): Promise<Response> {
 
   // 6. Payload: byte cap (cheap) then allowlist validation (rejects thin/oversized).
   const rawBody = await req.text()
-  if (rawBody.length > MAX_INPUT_PAYLOAD_BYTES) return json(413, { error: 'payload_too_large' }, cors)
+  if (byteLength(rawBody) > MAX_INPUT_PAYLOAD_BYTES) return json(413, { error: 'payload_too_large' }, cors)
   let body: unknown
   try {
     body = JSON.parse(rawBody)
@@ -222,12 +239,14 @@ export default async function handler(req: Request): Promise<Response> {
   const payload = validation.payload
 
   // 7. Atomic quota claim + two-phase global pre-charge (max possible cost).
-  const inputTokens = estimateInputTokens(rawBody.length)
+  //    Priced off the message that will actually be sent, not the raw request.
+  const inputTokens = estimateInputTokens(byteLength(buildCoachUserMessage(payload)))
   if (inputTokens > MAX_INPUT_TOKENS) return json(413, { error: 'payload_too_large' }, cors)
   const maxCostCents = estimateMaxCostCents(model, inputTokens)
   const ceilingCents = intEnv('COACH_DAILY_CEILING_CENTS', 200)
 
-  const { data: claimData, error: claimError } = await supabase.rpc('claim_coach_request', {
+  const { data: claimData, error: claimError } = await ledger.rpc('claim_coach_request', {
+    p_user_id: userId,
     p_max_cost_cents: maxCostCents,
     p_daily_ceiling_cents: ceilingCents,
     p_default_limit: DEFAULT_WEEKLY_LIMIT,
@@ -245,7 +264,8 @@ export default async function handler(req: Request): Promise<Response> {
     result = await callAnthropic({ apiKey, model, payload })
   } catch {
     // Upstream failure with no usable output: refund the pre-charge AND the per-user count.
-    await supabase.rpc('record_coach_usage', {
+    await ledger.rpc('record_coach_usage', {
+      p_user_id: userId,
       p_pre_charge_cents: maxCostCents,
       p_actual_cost_cents: 0,
       p_input_tokens: 0,
@@ -257,7 +277,8 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   const actualCostCents = costCents(model, result.inputTokens, result.outputTokens)
-  await supabase.rpc('record_coach_usage', {
+  await ledger.rpc('record_coach_usage', {
+    p_user_id: userId,
     p_pre_charge_cents: maxCostCents,
     p_actual_cost_cents: actualCostCents,
     p_input_tokens: result.inputTokens,

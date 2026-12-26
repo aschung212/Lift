@@ -32,6 +32,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Run actionlint
         uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
@@ -169,6 +171,8 @@ jobs:
         shardTotal: [3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
@@ -228,6 +232,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
@@ -323,18 +329,19 @@ jobs:
         run: |
           # Total JS bundle budget: 640 KB (currently ~597 KB).
           # Sums every emitted JS chunk, so code-splitting does not lower the total —
-          # bumped 500 → 550 → 570 → 600 → 640 → 672 → 680 KB as the app legitimately outgrew each
+          # bumped 500 → 550 → 570 → 600 → 640 → 672 → 680 → 684 KB as the app legitimately outgrew each
           # ceiling (last bump: master had drifted to 597 KB, leaving 3 KB of headroom,
           # so the exercise database (#615, +6 KB) and consistency heatmap (#620, +7 KB)
           # both failed the gate on size alone; the 672 KB bump: master sat within 1 KB
           # of 640 KB, and the privacy policy + terms shipping in-app (#537) and the
           # password reset (#1430) — App Store content, not bloat — tripped it; the 680 KB
           # bump: master was 329 bytes under 672 KB, and the App Review fixes in #1636
-          # add 1.2 KB).
+          # add 1.2 KB; the 684 KB bump: master was 360 bytes under 680 KB, and the
+          # account hand-over and sign-out fixes in #1648 add 0.4 KB).
           TOTAL_JS=$(find dist/assets -name '*.js' ! -name 'workbox-*' ! -name 'sw.*' -exec wc -c {} + | tail -1 | awk '{print $1}')
           TOTAL_CSS=$(find dist/assets -name '*.css' -exec wc -c {} + | tail -1 | awk '{print $1}')
           TOTAL_CSS=${TOTAL_CSS:-0}
-          BUDGET=696320
+          BUDGET=700416
 
           echo "js_bytes=$TOTAL_JS" >> "$GITHUB_OUTPUT"
           echo "css_bytes=$TOTAL_CSS" >> "$GITHUB_OUTPUT"
@@ -365,7 +372,7 @@ jobs:
             const jsBytes = parseInt('${{ steps.bundle.outputs.js_bytes }}', 10);
             const cssBytes = parseInt('${{ steps.bundle.outputs.css_bytes }}', 10);
             // Keep in sync with BUDGET in the "Measure bundle sizes" step above.
-            const budget = 696320;
+            const budget = 700416;
 
             let body = '## 📦 Bundle Size Report\n\n';
 
@@ -877,12 +884,13 @@ jobs:
           node-version: 24
           cache: npm
 
-      # Floating, unlike supabase/setup-cli's pinned version above: pinning a
-      # CLI version here would mean inventing one, and a stale pin silently
-      # diverges from the builder Vercel itself runs.
+      # Pinned (#1372): this tool holds VERCEL_TOKEN and builds what users
+      # receive, so a new release must not run here before anyone has seen it.
+      # 69.10.0 is the version the last successful production deploy used. Bump it
+      # by hand, in a PR; Dependabot does not see a global install.
       - name: Install Vercel CLI
         if: steps.deploy_gate.outputs.deploy == 'true'
-        run: npm install -g vercel@latest
+        run: npm install -g vercel@69.10.0
 
       - name: Pull production environment
         if: steps.deploy_gate.outputs.deploy == 'true'
