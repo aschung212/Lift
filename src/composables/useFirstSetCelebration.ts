@@ -28,7 +28,7 @@ const visible: Ref<boolean> = ref(false)
 let dismissTimeoutId: ReturnType<typeof setTimeout> | null = null
 
 function presentFirstSetCelebration(): void {
-  // Skip if the user opted out of celebrations (Settings → Experience).
+  // Skip if the user opted out of celebrations (Settings → Tabs & Feedback).
   try {
     const prefs = usePreferencesStore()
     if (prefs.experience?.prCelebrations === false) return

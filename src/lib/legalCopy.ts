@@ -39,7 +39,7 @@ export interface LegalDocument {
 }
 
 /** ISO date of the latest change to either document. Bump when the words change. */
-export const LEGAL_UPDATED = '2026-12-25'
+export const LEGAL_UPDATED = '2026-12-26'
 
 export const LEGAL_CONTACT_EMAIL = 'aschung212@gmail.com'
 
@@ -94,8 +94,8 @@ export const PRIVACY_POLICY: LegalSection[] = [
   {
     heading: 'Your data, your choice',
     paragraphs: [
-      'Export everything as CSV or JSON at any time from Settings, under Data.',
-      'Delete your account and every synced record from Settings, under Danger Zone, with Delete Account. This removes your data from Logbook\'s database and your sign-in immediately; there is nothing to request and no waiting period. Without an account, Delete All Data in the same place erases the device copy.',
+      'Export everything as CSV or JSON at any time from Settings, under Data & Privacy.',
+      'Delete your account and every synced record from Settings, under Account, with Delete Account. This removes your data from Logbook\'s database and your sign-in immediately; there is nothing to request and no waiting period. Without an account, Delete All Data in the same place erases the device copy.',
     ],
   },
   {
@@ -161,7 +161,7 @@ export const TERMS_OF_SERVICE: LegalSection[] = [
 
 /**
  * The App Store Support URL (App Review 1.5: an easy way to contact a person).
- * Static page only; in the app, Settings → Contact Support opens the same address.
+ * Static page only; in the app, Settings → Share & Support → Contact Support opens the same address.
  */
 export const SUPPORT_PAGE: { title: string; path: string; sections: LegalSection[] } = {
   title: 'Support',
@@ -179,8 +179,8 @@ export const SUPPORT_PAGE: { title: string; path: string; sections: LegalSection
         { term: 'I forgot my password', text: 'enter your email on the sign-in screen and tap Forgot password. Type the code from the email together with a new password.' },
         { term: 'I signed up with Google and use the iOS app', text: 'the iOS app signs in with email and password. Enter your Google email, tap Forgot password, and set a password. Your account and history stay the same.' },
         { term: 'My other device is missing workouts', text: 'sign in to the same account on both devices and open Logbook while online. The sync icon at the top shows anything still waiting.' },
-        { term: 'I want a copy of my data', text: 'export it as CSV or JSON from Settings, under Data.' },
-        { term: 'I want to delete my account', text: 'use Delete Account in Settings, under Danger Zone. It removes your account and every synced record immediately.' },
+        { term: 'I want a copy of my data', text: 'export it as CSV or JSON from Settings, under Data & Privacy.' },
+        { term: 'I want to delete my account', text: 'use Delete Account in Settings, under Account. It removes your account and every synced record immediately.' },
       ],
     },
   ],

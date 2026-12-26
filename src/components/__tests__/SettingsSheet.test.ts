@@ -4,6 +4,7 @@ import { mount, flushPromises, VueWrapper, enableAutoUnmount } from '@vue/test-u
 import { useModal } from '../../composables/useModal'
 import { resolveStrengthBaseline } from '../../lib/strengthBaseline'
 import { mockIntersectionObservers } from '../../__tests__/setup'
+import { runComponentAxe } from '../../__tests__/axeHelper'
 
 // The Support-group visibility observer (LIFT-906) is the most-recently armed
 // IntersectionObserver; grab it to fire an intersection deliberately.
@@ -36,7 +37,7 @@ vi.mock('../../composables/useAnalytics', () => ({
     // The supporter-funnel impression (LIFT-906) fires when the Support group
     // actually scrolls into view (via IntersectionObserver), not on open — so
     // tap/impression stays a meaningful conversion rate rather than counting
-    // every Settings open, where the Support group (12th of 14) is unseen.
+    // every Settings open, most of which never reach it.
     supportFunnel: mockSupportFunnel,
     tabSwitch: vi.fn(),
     flushEngagement: vi.fn(),
@@ -274,8 +275,9 @@ vi.mock('../../composables/useGymActions', () => ({
 vi.mock('../../composables/useSwipeToDismiss', () => ({
   useSwipeToDismiss: () => ({ attach: vi.fn(), detach: vi.fn(), dragStyle: () => ({}) }),
 }))
+const mockTrapActivate = vi.fn()
 vi.mock('../../composables/useFocusTrap', () => ({
-  useFocusTrap: () => ({ activate: vi.fn(), deactivate: vi.fn() }),
+  useFocusTrap: () => ({ activate: mockTrapActivate, deactivate: vi.fn() }),
 }))
 
 // ── Native/icon/IDB side-effect libs (import-guarded) ──────────────
@@ -325,8 +327,11 @@ const LegalSheetStub = { props: ['view'], template: '<div class="legal-stub" :da
 const GymManagerModalStub = { props: ['open'], template: '<div class="gym-stub" :data-open="String(open)" />' }
 const ExerciseManagerModalStub = { props: ['open', 'exercises', 'gyms', 'allTags'], template: '<div class="exercise-stub" :data-open="String(open)" :data-gyms="gyms.join(\',\')" :data-tags="allTags.join(\',\')" />' }
 
-function mountSheet(open = true): VueWrapper {
+const PAGES = ['theme', 'goals', 'records', 'logging', 'tabs', 'data', 'support', 'account'] as const
+
+function mountSheet(open = true, options: { attachTo?: HTMLElement } = {}): VueWrapper {
   return mount(SettingsSheet, {
+    ...options,
     props: { modelValue: open },
     global: {
       stubs: {
@@ -339,6 +344,13 @@ function mountSheet(open = true): VueWrapper {
       },
     },
   })
+}
+
+/** Mount the sheet and open one of its pages the way a user does. */
+async function mountPage(page: (typeof PAGES)[number]): Promise<VueWrapper> {
+  const wrapper = mountSheet()
+  await wrapper.find(`[data-settings-page="${page}"]`).trigger('click')
+  return wrapper
 }
 
 describe('SettingsSheet', () => {
@@ -392,14 +404,166 @@ describe('SettingsSheet', () => {
       expect(dialog.attributes('aria-modal')).toBe('true')
     })
 
-    it('renders every settings group header', () => {
+    it('keeps the root to quick settings plus one row per page', () => {
       const wrapper = mountSheet()
-      const headers = wrapper.findAll('.settingsHeader').map(h => h.text())
-      expect(headers).toEqual(expect.arrayContaining([
-        'Appearance', 'Experience', 'Features', 'Personal Records',
-        'Filters', 'Intensity Presets', 'Exercises', 'Gyms', 'Weight Goal', 'Data',
-        'Support', 'Legal',
-      ]))
+      expect(wrapper.find('#settings-title').text()).toBe('Settings')
+      expect(wrapper.findAll('.settingsNavLabel').map(l => l.text())).toEqual([
+        'Theme',
+        'Exercises', 'Gyms', 'Goals', 'Personal Records', 'Logging',
+        'Tabs & Feedback', 'Data & Privacy', 'Share & Support', 'Account',
+      ])
+    })
+
+    it('renders every settings group on the page that owns it', async () => {
+      const wrapper = mountSheet()
+      const headers: Record<string, string[]> = {}
+      for (const page of PAGES) {
+        await wrapper.find(`[data-settings-page="${page}"]`).trigger('click')
+        headers[page] = wrapper.findAll('.settingsHeader').map(h => h.text())
+        await wrapper.find('.settingsNavBack').trigger('click')
+      }
+      expect(headers).toEqual({
+        theme: ['Themes'],
+        goals: ['Weight Goal', 'XP & Themes'],
+        records: ['Your best'],
+        logging: ['While training', 'Warmup sets', 'Intensity Presets'],
+        tabs: ['Visible tabs', 'Feedback'],
+        data: ['Data', 'Training report', 'Privacy'],
+        support: ['Support'],
+        account: ['Danger Zone'],
+      })
+    })
+  })
+
+  describe('page navigation', () => {
+    it('titles the dialog with the open page and leads back to the root', async () => {
+      const wrapper = await mountPage('records')
+      expect(wrapper.find('.settingsSheet').attributes('aria-labelledby')).toBe('settings-title')
+      expect(wrapper.find('#settings-title').text()).toBe('Personal Records')
+      expect(wrapper.find('.settingsPageRoot').exists()).toBe(false)
+      expect(mockLogEvent).toHaveBeenCalledWith('settings_page_open', { page: 'records' })
+
+      await wrapper.find('.settingsNavBack').trigger('click')
+      expect(wrapper.find('#settings-title').text()).toBe('Settings')
+      expect(wrapper.find('.settingsPageRoot').exists()).toBe(true)
+    })
+
+    // The tapped control unmounts with its page, so focus would drop to <body>:
+    // outside the trap and silent to a screen reader.
+    it('moves focus to the page title, then back to the row that opened it', async () => {
+      const wrapper = mountSheet(true, { attachTo: document.body })
+      await wrapper.find('[data-settings-page="data"]').trigger('click')
+      await nextTick()
+      expect(document.activeElement?.id).toBe('settings-title')
+
+      await wrapper.find('.settingsNavBack').trigger('click')
+      await nextTick()
+      expect(document.activeElement?.getAttribute('data-settings-page')).toBe('data')
+    })
+
+    it('Escape goes back from a page and closes from the root, without reaching the global shortcut', async () => {
+      const globalEscape = vi.fn()
+      window.addEventListener('keydown', globalEscape)
+      const wrapper = mountSheet(true, { attachTo: document.body })
+      await wrapper.find('[data-settings-page="goals"]').trigger('click')
+
+      await wrapper.find('.settingsSheet').trigger('keydown', { key: 'Escape' })
+      expect(wrapper.find('.settingsPageRoot').exists()).toBe(true)
+      expect(wrapper.find('.settingsSheet').classes()).not.toContain('settingsSheetClosing')
+      // App.vue binds Escape on window to "close the sheet"; it must not also run.
+      expect(globalEscape).not.toHaveBeenCalled()
+
+      await wrapper.find('.settingsSheet').trigger('keydown', { key: 'Escape' })
+      expect(wrapper.find('.settingsSheet').element.classList.contains('settingsSheetClosing')).toBe(true)
+      window.removeEventListener('keydown', globalEscape)
+    })
+
+    it('reopens at the root', async () => {
+      const wrapper = await mountPage('data')
+      await wrapper.setProps({ modelValue: false })
+      await wrapper.setProps({ modelValue: true })
+      expect(wrapper.find('.settingsPageRoot').exists()).toBe(true)
+    })
+
+    it('shows current values on the root rows', async () => {
+      signIn()
+      mockProgression.progressionEnabled = true
+      const wrapper = mountSheet()
+      const value = (page: string) => wrapper.find(`[data-settings-page="${page}"] .settingsNavValue`).text()
+      expect(value('theme')).toBe('Eternal')
+      expect(value('goals')).toBe('3 days a week')
+      expect(value('records')).toBe('Lifetime')
+      expect(value('account')).toBe('a@b.co')
+
+      mockStrengthBaselineMode.value = 'recent'
+      await nextTick()
+      expect(value('records')).toBe('Last 8 weeks')
+      // A training block newer than the window is the baseline in force.
+      mockPrBaselineAnchor.value = '2026-08-20'
+      await nextTick()
+      expect(value('records')).toMatch(/^Since .*2026/)
+    })
+
+    it('does not call a guest\'s page an account (LIFT-1310)', async () => {
+      continueAsGuest()
+      const wrapper = await mountPage('account')
+      expect(wrapper.find('#settings-title').text()).toBe('Guest Mode')
+    })
+
+    it.each(PAGES)('has no axe violations on the %s page', async page => {
+      const wrapper = mountSheet(true, { attachTo: document.body })
+      await wrapper.find(`[data-settings-page="${page}"]`).trigger('click')
+      const results = await runComponentAxe(wrapper.find('.settingsSheet').element)
+      expect(results.violations).toEqual([])
+    })
+
+    it('has no axe violations on the root', async () => {
+      const wrapper = mountSheet(true, { attachTo: document.body })
+      const results = await runComponentAxe(wrapper.find('.settingsSheet').element)
+      expect(results.violations).toEqual([])
+    })
+  })
+
+  // #1334: the only revert was a 3s timer that outlived the sheet, so closing
+  // mid-preview left the whole app in a locked theme until it fired.
+  describe('locked-theme preview ends with the page (#1334)', () => {
+    it.each(['back', 'teardown'])('reverts on %s, and the timer never fires late', async exit => {
+      vi.useFakeTimers()
+      try {
+        mockLockedThemes.value = ['fire']
+        const wrapper = await mountPage('theme')
+        await wrapper.find('button[aria-label="Intensity theme — locked"]').trigger('click')
+        expect(mockPreviewTheme).toHaveBeenCalledWith('fire')
+        expect(mockRevertPreview).not.toHaveBeenCalled()
+
+        if (exit === 'back') await wrapper.find('.settingsNavBack').trigger('click')
+        else wrapper.unmount()
+        expect(mockRevertPreview).toHaveBeenCalledTimes(1)
+        vi.advanceTimersByTime(5000)
+        expect(mockRevertPreview).toHaveBeenCalledTimes(1)
+        expect(document.documentElement.classList.contains('theme-fading')).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
+  // #1302: nothing moved focus into this dialog, so Escape was handled by the
+  // sheet behind it and Tab walked the page underneath.
+  describe('delete dialog owns focus (#1302)', () => {
+    it('traps focus in the dialog, and Escape closes only the dialog', async () => {
+      const wrapper = mountSheet(true, { attachTo: document.body })
+      await wrapper.find('[data-settings-page="account"]').trigger('click')
+      await wrapper.find('.settingsDeleteAccount').trigger('click')
+      await flushPromises()
+      expect(mockTrapActivate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ className: expect.stringContaining('deleteConfirmSheet') }),
+        { focusContainer: true },
+      )
+
+      await wrapper.find('.deleteConfirmSheet').trigger('keydown', { key: 'Escape' })
+      expect(wrapper.find('.deleteConfirmSheet').exists()).toBe(false)
+      expect(wrapper.find('#settings-title').text()).toBe('Account')
     })
   })
 
@@ -426,8 +590,8 @@ describe('SettingsSheet', () => {
   })
 
   /**
-   * LIFT-1305 — both progression prompts in the Appearance group are controls:
-   * they scroll to and highlight the Progression toggle. Both shipped as a bare
+   * LIFT-1305 — both progression prompts on the Theme page are controls:
+   * they lead to and highlight the Progression toggle. Both shipped as a bare
    * `@click` on a `<div>`/`<p>` (one with an inline `cursor:pointer`), so they
    * presented as interactive to a sighted mouse user and were unreachable to
    * everyone driving the app from a keyboard or switch control — a Level A
@@ -446,8 +610,10 @@ describe('SettingsSheet', () => {
       Element.prototype.scrollIntoView = realScrollIntoView
     })
 
-    /** Both prompts scroll the Progression row into view and pulse it. */
-    function assertScrolledToToggle(wrapper: ReturnType<typeof mountSheet>) {
+    /** Both prompts open the page that owns the Progression row and pulse it. */
+    async function assertScrolledToToggle(wrapper: VueWrapper) {
+      await flushPromises()
+      expect(wrapper.find('#settings-title').text()).toBe('Goals')
       expect(scrollSpy).toHaveBeenCalled()
       expect(wrapper.find('.settingsRowHighlight').exists()).toBe(true)
     }
@@ -456,14 +622,14 @@ describe('SettingsSheet', () => {
     it.each(['enter', 'space'] as const)(
       'activates the "enable Progression" hint with %s',
       async key => {
-        const wrapper = mountSheet()
+        const wrapper = await mountPage('theme')
         const hint = wrapper.find('.badgeEnableHint')
         expect(hint.exists()).toBe(true)
         expect(hint.attributes('role')).toBe('button')
         expect(hint.attributes('tabindex')).toBe('0')
 
         await hint.trigger(`keydown.${key}`)
-        assertScrolledToToggle(wrapper)
+        await assertScrolledToToggle(wrapper)
       },
     )
 
@@ -471,7 +637,7 @@ describe('SettingsSheet', () => {
       'activates the locked-theme preview overlay with %s',
       async key => {
         mockLockedThemes.value = ['fire']
-        const wrapper = mountSheet()
+        const wrapper = await mountPage('theme')
         // Previewing a locked theme with progression off swaps the "XP to
         // unlock" read-out for the tappable "Enable Progression" prompt.
         await wrapper.find('button[aria-label="Intensity theme — locked"]').trigger('click')
@@ -485,7 +651,7 @@ describe('SettingsSheet', () => {
         expect(overlay.attributes('style')).toBeUndefined()
 
         await overlay.trigger(`keydown.${key}`)
-        assertScrolledToToggle(wrapper)
+        await assertScrolledToToggle(wrapper)
       },
     )
 
@@ -494,7 +660,7 @@ describe('SettingsSheet', () => {
     it('leaves the non-interactive XP read-out out of the tab order', async () => {
       mockLockedThemes.value = ['fire']
       mockProgression.progressionEnabled = true
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('theme')
       await wrapper.find('button[aria-label="Intensity theme — locked"]').trigger('click')
       await wrapper.vm.$nextTick()
 
@@ -508,7 +674,7 @@ describe('SettingsSheet', () => {
 
   describe('experience toggles', () => {
     it('flips a haptics toggle through the preferences store', async () => {
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('tabs')
       const toggle = wrapper.find('button[aria-labelledby="settings-haptics-label"]')
       expect(toggle.attributes('role')).toBe('switch')
       expect(toggle.attributes('aria-checked')).toBe('true')
@@ -518,7 +684,7 @@ describe('SettingsSheet', () => {
     })
 
     it('flips PR celebrations off through the store', async () => {
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('tabs')
       await wrapper.find('button[aria-labelledby="settings-celebrations-label"]').trigger('click')
       expect(mockSetExperienceFlag).toHaveBeenCalledWith('prCelebrations', false)
     })
@@ -532,15 +698,15 @@ describe('SettingsSheet', () => {
 
   describe('feature toggles', () => {
     it('toggles a feature tab through the preferences store', async () => {
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('tabs')
       await wrapper.find('button[aria-labelledby="settings-feature-calendar-label"]').trigger('click')
       expect(mockToggleFeature).toHaveBeenCalledWith('calendar')
     })
 
-    it('disables the last-enabled feature toggle to guarantee one tab stays on', () => {
+    it('disables the last-enabled feature toggle to guarantee one tab stays on', async () => {
       mockPrefs.features = { workouts: true, calendar: false, weight: false }
       mockPrefs.enabledCount = 1
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('tabs')
       const workoutsToggle = wrapper.find('button[aria-labelledby="settings-feature-workouts-label"]')
       expect(workoutsToggle.attributes('disabled')).toBeDefined()
     })
@@ -548,7 +714,7 @@ describe('SettingsSheet', () => {
 
   describe('filters', () => {
     it('writes the warmup threshold back to the store on range input', async () => {
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('logging')
       const range = wrapper.find('input.settingsRange')
       ;(range.element as HTMLInputElement).value = '60'
       await range.trigger('input')
@@ -557,19 +723,19 @@ describe('SettingsSheet', () => {
   })
 
   describe('intensity presets', () => {
-    it('renders a stepper row per configured preset', () => {
-      const wrapper = mountSheet()
+    it('renders a stepper row per configured preset', async () => {
+      const wrapper = await mountPage('logging')
       expect(wrapper.findAll('.settingsPresetRow')).toHaveLength(5)
     })
 
     it('adds a preset through the store when + Add preset is tapped', async () => {
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('logging')
       await wrapper.find('.settingsPresetAdd').trigger('click')
       expect(mockSetIntensityPresets).toHaveBeenCalled()
     })
 
     it('deletes a preset through the store', async () => {
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('logging')
       await wrapper.find('.settingsPresetDelete').trigger('click')
       expect(mockSetIntensityPresets).toHaveBeenCalled()
     })
@@ -584,22 +750,22 @@ describe('SettingsSheet', () => {
       return wrapper.findAll('.settingsSegmentBtn').find(b => b.text() === label)
     }
 
-    it('defaults to Lifetime and hides the recent-window stepper', () => {
-      const wrapper = mountSheet()
+    it('defaults to Lifetime and hides the recent-window stepper', async () => {
+      const wrapper = await mountPage('records')
       expect(segment(wrapper, 'Lifetime')!.attributes('aria-pressed')).toBe('true')
       expect(segment(wrapper, 'Recent')!.attributes('aria-pressed')).toBe('false')
       expect(wrapper.find('button[aria-label="Lengthen recent window"]').exists()).toBe(false)
     })
 
     it('switches the mode through the composable and logs the change', async () => {
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('records')
       await segment(wrapper, 'Recent')!.trigger('click')
       expect(mockSetStrengthBaselineMode).toHaveBeenCalledWith('recent')
       expect(mockLogEvent).toHaveBeenCalledWith('strength_baseline_mode', { mode: 'recent' })
     })
 
     it('reveals the window stepper only in recent mode', async () => {
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('records')
       await segment(wrapper, 'Recent')!.trigger('click')
       expect(wrapper.find('button[aria-label="Lengthen recent window"]').exists()).toBe(true)
       expect(wrapper.text()).toContain('8 weeks')
@@ -607,7 +773,7 @@ describe('SettingsSheet', () => {
 
     it('steps the window by whole increments through the composable', async () => {
       mockStrengthBaselineMode.value = 'recent'
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('records')
       await wrapper.find('button[aria-label="Lengthen recent window"]').trigger('click')
       expect(mockSetRecentBaselineWeeks).toHaveBeenCalledWith(10)
       await wrapper.find('button[aria-label="Shorten recent window"]').trigger('click')
@@ -617,7 +783,7 @@ describe('SettingsSheet', () => {
     it('disables the stepper at each end of the range', async () => {
       mockStrengthBaselineMode.value = 'recent'
       mockRecentBaselineWeeks.value = 2
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('records')
       expect(wrapper.find('button[aria-label="Shorten recent window"]').attributes('disabled')).toBeDefined()
       mockRecentBaselineWeeks.value = 26
       await nextTick()
@@ -625,7 +791,7 @@ describe('SettingsSheet', () => {
     })
 
     it('states the baseline actually in force, not just the mode', async () => {
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('records')
       expect(wrapper.text()).toContain('Your best ever')
 
       mockPrBaselineAnchor.value = '2025-01-01'
@@ -644,13 +810,13 @@ describe('SettingsSheet', () => {
       // effective window is shorter than the stepper says and the copy must not
       // claim "the last 8 weeks".
       mockPrBaselineAnchor.value = '2026-08-20'
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('records')
       expect(wrapper.text()).toContain('newer than the 8-week window')
       expect(wrapper.text()).not.toContain('Your best in the last 8 weeks')
     })
 
     it('does not label an unset anchor "All time" while a recent window is in force', async () => {
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('records')
       expect(wrapper.text()).toContain('All time')
 
       mockStrengthBaselineMode.value = 'recent'
@@ -661,7 +827,7 @@ describe('SettingsSheet', () => {
 
     it('binds the date input to the raw anchor, not the resolved baseline', async () => {
       mockStrengthBaselineMode.value = 'recent'
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('records')
       // Recent mode resolves to a rolling window; the input must keep showing
       // the user's own anchor (empty here) so editing it doesn't silently
       // overwrite it with a derived date.
@@ -677,7 +843,7 @@ describe('SettingsSheet', () => {
 
   describe('weight goal', () => {
     it('sets the goal direction through the store', async () => {
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('goals')
       const gainBtn = wrapper.findAll('.settingsSegmentBtn').find(b => b.text() === 'Gaining')
       await gainBtn!.trigger('click')
       expect(mockSetWeightGoalDirection).toHaveBeenCalledWith('gain')
@@ -685,16 +851,16 @@ describe('SettingsSheet', () => {
   })
 
   describe('data section', () => {
-    it('renders export, import, and report controls', () => {
-      const wrapper = mountSheet()
+    it('renders export, import, and report controls', async () => {
+      const wrapper = await mountPage('data')
       expect(wrapper.find('button[aria-label="Export data as CSV"]').exists()).toBe(true)
       expect(wrapper.find('button[aria-label="Export data as JSON"]').exists()).toBe(true)
       expect(wrapper.find('button[aria-label="Import workout data from CSV"]').exists()).toBe(true)
-      expect(wrapper.find('button[aria-label="Generate training report"]').exists()).toBe(true)
+      expect(wrapper.find('.exportBtnPrimary').text()).toBe('Generate training report')
     })
 
     it('switches the active report period on tap', async () => {
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('data')
       await wrapper.find('button[aria-label="year training report"]').trigger('click')
       // Re-query after the re-render — the held wrapper node goes stale.
       expect(wrapper.find('button[aria-label="year training report"]').attributes('aria-pressed')).toBe('true')
@@ -711,7 +877,7 @@ describe('SettingsSheet', () => {
         '2026-03-02,Push,Bench Press (Barbell),2,185,5,,,,,',
         '2026-03-04,Legs,Squat (Barbell),1,225,5,,,,,',
       ].join('\n')
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('data')
       const input = wrapper.find('input[type="file"]')
       Object.defineProperty(input.element, 'files', {
         value: [new File([csv], 'strong.csv', { type: 'text/csv' })],
@@ -730,10 +896,10 @@ describe('SettingsSheet', () => {
   })
 
   describe('gym manager modal', () => {
-    it('opens the gym manager when Manage Gyms is tapped', async () => {
+    it('opens the gym manager when Gyms is tapped', async () => {
       const wrapper = mountSheet()
       expect(wrapper.find('.gym-stub').attributes('data-open')).toBe('false')
-      const manageBtn = wrapper.findAll('.settingsRowBtn').find(b => b.text().includes('Manage Gyms'))
+      const manageBtn = wrapper.findAll('.settingsRowBtn').find(b => b.text().startsWith('Gyms'))
       expect(manageBtn).toBeTruthy()
       await manageBtn!.trigger('click')
       expect(wrapper.find('.gym-stub').attributes('data-open')).toBe('true')
@@ -741,10 +907,10 @@ describe('SettingsSheet', () => {
   })
 
   describe('exercise manager modal (#1252)', () => {
-    it('opens the exercise manager when Manage Exercises is tapped', async () => {
+    it('opens the exercise manager when Exercises is tapped', async () => {
       const wrapper = mountSheet()
       expect(wrapper.find('.exercise-stub').attributes('data-open')).toBe('false')
-      const manageBtn = wrapper.findAll('.settingsRowBtn').find(b => b.text().includes('Manage Exercises'))
+      const manageBtn = wrapper.findAll('.settingsRowBtn').find(b => b.text().startsWith('Exercises'))
       expect(manageBtn).toBeTruthy()
       await manageBtn!.trigger('click')
       expect(wrapper.find('.exercise-stub').attributes('data-open')).toBe('true')
@@ -772,21 +938,21 @@ describe('SettingsSheet', () => {
 
   describe('legal + danger surfaces', () => {
     it('opens the privacy policy view', async () => {
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('data')
       const privacyBtn = wrapper.findAll('.settingsRowBtn').find(b => b.text() === 'Privacy Policy')
       await privacyBtn!.trigger('click')
       expect(wrapper.find('.legal-stub').attributes('data-view')).toBe('privacy')
     })
 
     it('opens the terms of service view', async () => {
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('data')
       const termsBtn = wrapper.findAll('.settingsRowBtn').find(b => b.text() === 'Terms of Service')
       await termsBtn!.trigger('click')
       expect(wrapper.find('.legal-stub').attributes('data-view')).toBe('terms')
     })
 
     it('confirms sign out and emits sign-out + close', async () => {
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('account')
       await wrapper.find('.settingsSignOut').trigger('click')
       const confirmBtn = wrapper.find('.confirmBtnConfirm')
       expect(confirmBtn.exists()).toBe(true)
@@ -796,7 +962,7 @@ describe('SettingsSheet', () => {
     })
 
     it('opens the delete-account confirmation dialog', async () => {
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('account')
       await wrapper.find('.settingsDeleteAccount').trigger('click')
       expect(wrapper.find('.deleteConfirmSheet').exists()).toBe(true)
       expect(mockLogEvent).toHaveBeenCalledWith('delete_account_opened')
@@ -818,19 +984,19 @@ describe('SettingsSheet', () => {
   // block only ever called devSignIn(). Each assertion below is paired with its
   // signed-in twin, since a fork is only pinned from both sides.
   describe('guest mode copy (LIFT-1310)', () => {
-    it('offers to exit guest mode rather than sign out of a session', () => {
+    it('offers to exit guest mode rather than sign out of a session', async () => {
       continueAsGuest()
-      expect(mountSheet().find('.settingsSignOut').text()).toBe('Exit Guest Mode')
+      expect((await mountPage('account')).find('.settingsSignOut').text()).toBe('Exit Guest Mode')
     })
 
-    it('still says Sign Out for a real session', () => {
+    it('still says Sign Out for a real session', async () => {
       signIn()
-      expect(mountSheet().find('.settingsSignOut').text()).toBe('Sign Out')
+      expect((await mountPage('account')).find('.settingsSignOut').text()).toBe('Sign Out')
     })
 
     it('promises the guest their workouts survive leaving', async () => {
       continueAsGuest()
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('account')
       await wrapper.find('.settingsSignOut').trigger('click')
       expect(wrapper.find('#confirm-msg').text())
         .toBe('Exit guest mode? Your workouts stay on this device.')
@@ -838,35 +1004,35 @@ describe('SettingsSheet', () => {
 
     it('keeps the bare Sign out? confirm for a real session', async () => {
       signIn()
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('account')
       await wrapper.find('.settingsSignOut').trigger('click')
       expect(wrapper.find('#confirm-msg').text()).toBe('Sign out?')
     })
 
     it('leaves the sign-out emit untouched — App.vue owns the guest fork', async () => {
       continueAsGuest()
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('account')
       await wrapper.find('.settingsSignOut').trigger('click')
       await wrapper.find('.confirmBtnConfirm').trigger('click')
       expect(wrapper.emitted('sign-out')).toBeTruthy()
       expect(wrapper.emitted('update:modelValue')?.some(e => e[0] === false)).toBe(true)
     })
 
-    it('names the danger-zone row for what it deletes, not an account', () => {
+    it('names the danger-zone row for what it deletes, not an account', async () => {
       continueAsGuest()
-      expect(mountSheet().find('.settingsDeleteAccount .settingsLabel').text())
+      expect((await mountPage('account')).find('.settingsDeleteAccount .settingsLabel').text())
         .toBe('Delete All Data')
     })
 
-    it('still names it Delete Account for a real session', () => {
+    it('still names it Delete Account for a real session', async () => {
       signIn()
-      expect(mountSheet().find('.settingsDeleteAccount .settingsLabel').text())
+      expect((await mountPage('account')).find('.settingsDeleteAccount .settingsLabel').text())
         .toBe('Delete Account')
     })
 
     it('drops the account and sign-back-in clauses from the delete dialog', async () => {
       continueAsGuest()
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('account')
       await wrapper.find('.settingsDeleteAccount').trigger('click')
       expect(wrapper.find('.deleteConfirmTitle').text()).toBe('Delete All Data')
       const desc = wrapper.find('.deleteConfirmDesc').text()
@@ -882,14 +1048,14 @@ describe('SettingsSheet', () => {
     // tapped. Both now read from one computed — this pins that they agree.
     it('announces the dialog with the same label as the row that opened it', async () => {
       continueAsGuest()
-      const guest = mountSheet()
+      const guest = await mountPage('account')
       await guest.find('.settingsDeleteAccount').trigger('click')
       expect(guest.find('.deleteConfirmTitle').text())
         .toBe(guest.find('.settingsDeleteAccount .settingsLabel').text())
       guest.unmount()
 
       signIn()
-      const member = mountSheet()
+      const member = await mountPage('account')
       await member.find('.settingsDeleteAccount').trigger('click')
       expect(member.find('.deleteConfirmTitle').text())
         .toBe(member.find('.settingsDeleteAccount .settingsLabel').text())
@@ -897,7 +1063,7 @@ describe('SettingsSheet', () => {
 
     it('keeps the account wording in the delete dialog for a real session', async () => {
       signIn()
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('account')
       await wrapper.find('.settingsDeleteAccount').trigger('click')
       expect(wrapper.find('.deleteConfirmTitle').text()).toBe('Delete Account')
       expect(wrapper.find('.deleteConfirmDesc').text()).toMatch(/not be able to sign back in/i)
@@ -908,7 +1074,7 @@ describe('SettingsSheet', () => {
     // deletion. Softer copy must not become a softer confirmation.
     it('holds a guest to the same DELETE-to-confirm gate', async () => {
       continueAsGuest()
-      const wrapper = mountSheet()
+      const wrapper = await mountPage('account')
       await wrapper.find('.settingsDeleteAccount').trigger('click')
       const deleteBtn = wrapper.find('.deleteConfirmBtn')
       expect(deleteBtn.attributes('disabled')).toBeDefined()
@@ -922,16 +1088,16 @@ describe('SettingsSheet', () => {
       expect(mockDeleteAccount).toHaveBeenCalled()
     })
 
-    it('does not claim a guest is synced — the sentinel user is truthy', () => {
+    it('does not claim a guest is synced — the sentinel user is truthy', async () => {
       continueAsGuest()
-      const rows = mountSheet().findAll('.privacyText').map(r => r.text())
+      const rows = (await mountPage('data')).findAll('.privacyText').map(r => r.text())
       expect(rows).toContain('Sign in to sync across devices')
       expect(rows).not.toContain('Synced over encrypted HTTPS')
     })
 
-    it('does claim sync for a real session', () => {
+    it('does claim sync for a real session', async () => {
       signIn()
-      const rows = mountSheet().findAll('.privacyText').map(r => r.text())
+      const rows = (await mountPage('data')).findAll('.privacyText').map(r => r.text())
       expect(rows).toContain('Synced over encrypted HTTPS')
     })
   })
@@ -1041,10 +1207,9 @@ describe('SettingsSheet', () => {
 
   describe('supporter funnel (LIFT-906)', () => {
     it('does not log an impression until the Support group scrolls into view', async () => {
-      // App.vue mounts the sheet already-open (#955), but the Support group is
-      // 12th of 14 groups — firing on open counted a mostly-unseen CTA. The
-      // impression must wait for the group to actually enter the viewport.
-      mountSheet(true)
+      // Opening Settings is not seeing the CTAs, and neither is mounting their
+      // page: the impression waits for the group to enter the viewport.
+      await mountPage('support')
       await nextTick()
       expect(mockSupportFunnel).not.toHaveBeenCalled()
 
@@ -1055,7 +1220,7 @@ describe('SettingsSheet', () => {
     })
 
     it('logs the impression only once even if the group re-enters view', async () => {
-      mountSheet(true)
+      await mountPage('support')
       await nextTick()
       const observer = lastIntersectionObserver()
       observer.trigger(true)
@@ -1070,8 +1235,8 @@ describe('SettingsSheet', () => {
       expect(mockSupportFunnel).not.toHaveBeenCalled()
     })
 
-    it('taps still report the CTA regardless of the impression gate', () => {
-      const wrapper = mountSheet(true)
+    it('taps still report the CTA regardless of the impression gate', async () => {
+      const wrapper = await mountPage('support')
       wrapper.find('a[href="https://github.com/sponsors/aschung212"]').trigger('click')
       expect(mockSupportFunnel).toHaveBeenCalledWith('tap', { cta: 'github_sponsors' })
     })
@@ -1079,29 +1244,29 @@ describe('SettingsSheet', () => {
 
   describe('App Review: payment links and contact', () => {
     afterEach(() => { mockPlatform.native = false })
-    const outsideLinks = (w: ReturnType<typeof mountSheet>) =>
+    const outsideLinks = (w: VueWrapper) =>
       w.findAll('a[href^="http"]').map(a => a.attributes('href'))
 
-    it('native: no link leaves the app for a payment page (3.1.1)', () => {
+    it('native: no link leaves the app for a payment page (3.1.1)', async () => {
       mockPlatform.native = true
-      const wrapper = mountSheet(true)
+      const wrapper = await mountPage('support')
       expect(outsideLinks(wrapper)).toEqual([])
       expect(wrapper.text()).not.toMatch(/Sponsor|Buy Me a Coffee|Your support covers/)
     })
 
-    it('web: both support links stay', () => {
-      expect(outsideLinks(mountSheet(true))).toHaveLength(2)
+    it('web: both support links stay', async () => {
+      expect(outsideLinks(await mountPage('support'))).toHaveLength(2)
     })
 
-    it.each([true, false])('offers Contact Support (native: %s) (1.5)', (native) => {
+    it.each([true, false])('offers Contact Support (native: %s) (1.5)', async (native) => {
       mockPlatform.native = native
-      expect(mountSheet(true).find('a[href^="mailto:"]').text()).toContain('Contact Support')
+      expect((await mountPage('support')).find('a[href^="mailto:"]').text()).toContain('Contact Support')
     })
   })
 
   describe('support-funding transparency (LIFT-1203)', () => {
-    it('states what supporter dollars fund alongside the CTAs', () => {
-      const wrapper = mountSheet(true)
+    it('states what supporter dollars fund alongside the CTAs', async () => {
+      const wrapper = await mountPage('support')
       const note = wrapper.find('.settingsGroupNote')
       expect(note.exists()).toBe(true)
       const text = note.text()
@@ -1126,7 +1291,7 @@ describe('SettingsSheet', () => {
     })
 
     it('does not render the picker, or touch the bridge, while the AppIcon plugin is absent', async () => {
-      const w = mountSheet()
+      const w = await mountPage('theme')
       await nextTick()
       expect(w.text()).not.toContain('App Icon')
       expect(mockSetNativeAppIcon).not.toHaveBeenCalled()
@@ -1134,7 +1299,7 @@ describe('SettingsSheet', () => {
 
     it('renders the picker and applies the stored icon once the plugin is registered', async () => {
       mockAppIconPluginAvailable.value = true
-      const w = mountSheet()
+      const w = await mountPage('theme')
       await nextTick()
       expect(w.text()).toContain('App Icon')
       expect(mockSetNativeAppIcon).toHaveBeenCalled()
@@ -1161,15 +1326,15 @@ describe('SettingsSheet', () => {
       w.findAll('.settingsGroup').find(g => g.find('.settingsHeader').exists() && g.find('.settingsHeader').text() === 'Apple Health')
     const healthSwitch = (w: VueWrapper) => w.find('[role="switch"][aria-labelledby="health-sync-label"]')
 
-    it('is absent off the native iOS shell — the PWA path is the Weight-tab CSV export', () => {
+    it('is absent off the native iOS shell — the PWA path is the Weight-tab CSV export', async () => {
       mockHealthSync.isSupported = false
-      const w = mountSheet()
+      const w = await mountPage('data')
       expect(group(w)).toBeUndefined()
       expect(healthSwitch(w).exists()).toBe(false)
     })
 
-    it('renders a switch whose accessible name is its visible label (LIFT-1308)', () => {
-      const w = mountSheet()
+    it('renders a switch whose accessible name is its visible label (LIFT-1308)', async () => {
+      const w = await mountPage('data')
       expect(group(w)).toBeDefined()
       const sw = healthSwitch(w)
       expect(sw.exists()).toBe(true)
@@ -1180,7 +1345,7 @@ describe('SettingsSheet', () => {
     })
 
     it('turning it on asks the composable to enable; turning it off disables', async () => {
-      const w = mountSheet()
+      const w = await mountPage('data')
       await healthSwitch(w).trigger('click')
       expect(mockHealthSync.enable).toHaveBeenCalledTimes(1)
       expect(mockHealthSync.disable).not.toHaveBeenCalled()
@@ -1196,22 +1361,22 @@ describe('SettingsSheet', () => {
     it('ignores taps while a sync is running', async () => {
       mockHealthSync.enabled.value = true
       mockHealthSync.busy.value = true
-      const w = mountSheet()
+      const w = await mountPage('data')
       await healthSwitch(w).trigger('click')
       expect(mockHealthSync.disable).not.toHaveBeenCalled()
       expect(mockHealthSync.enable).not.toHaveBeenCalled()
     })
 
-    it('a denied prompt says where to turn access on, even with the switch still off', () => {
+    it('a denied prompt says where to turn access on, even with the switch still off', async () => {
       mockHealthSync.status.value = 'denied'
-      const w = mountSheet()
+      const w = await mountPage('data')
       expect(group(w)!.find('[role="status"]').text()).toContain('Health app')
     })
 
     it('shows how many weigh-ins are waiting and offers Sync now, which runs a sync', async () => {
       mockHealthSync.enabled.value = true
       mockHealthSync.pendingCount.value = 3
-      const w = mountSheet()
+      const w = await mountPage('data')
       expect(group(w)!.find('[role="status"]').text()).toBe('3 weigh-ins waiting')
       const btn = group(w)!.findAll('button').find(b => b.text() === 'Sync now')
       expect(btn).toBeDefined()
@@ -1226,15 +1391,15 @@ describe('SettingsSheet', () => {
     it('reads "Up to date" with no button once everything is written', async () => {
       mockHealthSync.enabled.value = true
       mockHealthSync.lastSyncedAt.value = '2026-09-15T12:00:00.000Z'
-      const w = mountSheet()
+      const w = await mountPage('data')
       expect(group(w)!.find('[role="status"]').text()).toMatch(/^Up to date · synced /)
       expect(group(w)!.findAll('button').some(b => b.text() === 'Sync now')).toBe(false)
     })
 
-    it('a failed run offers Sync now to retry', () => {
+    it('a failed run offers Sync now to retry', async () => {
       mockHealthSync.enabled.value = true
       mockHealthSync.status.value = 'error'
-      const w = mountSheet()
+      const w = await mountPage('data')
       expect(group(w)!.find('[role="status"]').text()).toContain('Sync now')
       expect(group(w)!.findAll('button').some(b => b.text() === 'Sync now')).toBe(true)
     })

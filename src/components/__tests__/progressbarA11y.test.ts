@@ -14,7 +14,7 @@ import { resolve } from 'path'
  */
 
 const appSrc = readFileSync(resolve(__dirname, '../../App.vue'), 'utf-8')
-const settingsSrc = readFileSync(resolve(__dirname, '../SettingsSheet.vue'), 'utf-8')
+const settingsSrc = readFileSync(resolve(__dirname, '../../views/settings/ThemeSettings.vue'), 'utf-8')
 const starterSrc = readFileSync(resolve(__dirname, '../StarterPickerFlow.vue'), 'utf-8')
 
 /** Extract the opening tag (`<div ... >`) of the element carrying `className`. */
@@ -54,7 +54,7 @@ describe('Progress bar accessibility (LIFT-855)', () => {
     })
   })
 
-  describe('Theme-unlock progress bar (SettingsSheet.vue)', () => {
+  describe('Theme-unlock progress bar (ThemeSettings.vue)', () => {
     const tag = openingTagFor(settingsSrc, 'badgeProgressBar')
 
     it('declares role="progressbar"', () => {

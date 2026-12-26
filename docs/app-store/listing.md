@@ -91,7 +91,7 @@ theme (dark):
 3. An exercise detail with the progress chart and PR history
 4. Calendar / week view
 5. Weight tab with the chart and goal line
-6. Settings → Apple Health switch on (shows the native integration)
+6. Settings → Data & Privacy → Apple Health switch on (shows the native integration)
 7. A theme that is not the default, to show the unlock system
 
 iPad screenshots are not needed: the target is iPhone-only.
@@ -106,9 +106,9 @@ iPad screenshots are not needed: the target is iPhone-only.
 ```
 Logbook is a workout tracker. No account is required (tap "Continue without an account");
 a demo account is provided above for the synced experience. Apple Health is used only to
-WRITE bodyweight entries the user logs, opt-in from Settings → Apple Health; the app reads
+WRITE bodyweight entries the user logs, opt-in from Settings → Data & Privacy → Apple Health; the app reads
 back only the samples it wrote. There is no third-party sign-in on this build; Sign in
 with Apple will ship together with Google sign-in in a later version. Account deletion is
-in Settings → Danger Zone → Delete Account. The AI coach sends nothing to an AI provider
+in Settings → Account → Delete Account. The AI coach sends nothing to an AI provider
 in this version: it builds a text summary that the user can copy or save themselves.
 ```

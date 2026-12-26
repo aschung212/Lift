@@ -7,7 +7,7 @@ take; "Open" names the issue.
 
 | Guideline | Requirement | Status |
 |-----------|-------------|--------|
-| 1.5 Developer Information | Support URL and app give an easy way to contact the developer | Done — `/legal/support.html`, Settings → Contact Support |
+| 1.5 Developer Information | Support URL and app give an easy way to contact the developer | Done — `/legal/support.html`, Settings → Share & Support → Contact Support |
 | 2.1 App Completeness | No placeholder content, no debug surfaces, no broken links | Done — dev tools removed from production builds (#1425, `check-no-dev-surface.js` in CI, and against the copied native bundle in `cap:build` since LIFT-1454); the bundle cannot be pointed at a dev server (LIFT-1435, `guard:native-config` in `cap:build`), and the same guard fails a bundle with no hosted Supabase URL; legal links live (#1432) |
 | 2.3 Accurate Metadata | Screenshots and description show the real app | Aaron — [listing.md](listing.md) |
 | 2.5.1 Software Requirements | Public APIs only | Done — Capacitor + `@capgo/capacitor-health` use public APIs; privacy manifests ship for required-reason APIs (#1429) |
@@ -15,9 +15,9 @@ take; "Open" names the issue.
 | 4.0 Design | Native feel: status bar, safe areas, keyboard, orientation | Done — #1423 (`contentInset: never`, native keyboard resize); status bar text follows light/dark; portrait only (#1443) |
 | 4.2 Minimum Functionality | Not a repackaged website | Done — HealthKit write, haptics, share sheet, offline local-first data; describe these in the review notes |
 | 4.8 Login Services | Sign in with Apple required if any third-party login is offered | **N/A on this build** — the native auth screen offers email/password + guest only (#1431). Google (#1426) and Apple (#542) must ship together |
-| 5.1.1(i) Privacy Policy | Policy URL in the record and in-app | Done — `/legal/privacy.html`, Settings → Legal |
+| 5.1.1(i) Privacy Policy | Policy URL in the record and in-app | Done — `/legal/privacy.html`, Settings → Data & Privacy |
 | 5.1.1(ii) Permission | Usage strings explain HealthKit access | Done — `NSHealthUpdateUsageDescription`, `NSHealthShareUsageDescription` (#1421) |
-| 5.1.1(v) Account Deletion | In-app deletion of the account and its data | Done — Settings → Danger Zone → Delete Account (#1299); guests: Delete All Data (LIFT-1310) |
+| 5.1.1(v) Account Deletion | In-app deletion of the account and its data | Done — Settings → Account → Delete Account (#1299); guests: Delete All Data (LIFT-1310) |
 | 5.1.2 Data Use and Sharing | App Privacy answers match the actual flows | Done in docs — [app-privacy.md](app-privacy.md) mirrors the manifest and the policy; Aaron enters them |
 | 5.1.2(i) Third-party AI | Disclose it and get permission before personal data goes to an AI provider | Done — the coach sends nothing in this build (`COACH_MODE = 'byo'`); switching it to the server coach needs the in-app consent step first |
 | 5.1.3 Health and Fitness | Health data not for advertising, not shared, not stored in iCloud by the app; policy covers it | Done — write-only weight, reads only own samples, policy section "Apple Health" (#1432) |

@@ -1501,7 +1501,7 @@ const intensityMaxReps = computed<number>(() => {
   return ex?.intensityMaxReps ?? DEFAULT_INTENSITY_MAX_REPS
 })
 
-// Global, user-configured intensity presets (Settings → Intensity Presets, #776).
+// Global, user-configured intensity presets (Settings → Logging, #776).
 // Rendered as tappable chips above the slider; tapping one sets intensityPct.
 const intensityPresets = computed<number[]>(() => _prefs.intensityPresets)
 
