@@ -150,13 +150,14 @@ Gate order is load-bearing — every cheap check runs **before any spend**:
 2. **Production-only** — `VERCEL_ENV !== 'production'` → 503, so preview deploys aren't live
    spending endpoints. `vercel dev` opts in via `COACH_DEV_ALLOW=1`.
 3. **Required config** — `COACH_MODEL`, `ANTHROPIC_API_KEY`, `SUPABASE_URL`,
-   `SUPABASE_ANON_KEY` present, and the model is priced; else 503 (never fabricate).
+   `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` present, and the model is priced; else 503 (never fabricate).
 4. **Auth** — verify the JWT via `supabase.auth.getUser(token)`, derive identity from the
    verified `sub`, require `email_confirmed_at` (canonical for email + Google OAuth) → 401/403.
 5. **Consent** — server-recorded, versioned (`coach_consent.version >= CURRENT_CONSENT_VERSION`)
    → 403 if absent/stale (a stale synced client blob must not re-enable egress).
 6. **Payload** — byte cap + input-token cap (413) then allowlist validation; reject < 8 logged sets (422).
-7. **Quota + global pre-charge** — one atomic `claim_coach_request` RPC: pre-charge the max
+7. **Quota + global pre-charge** — one atomic `claim_coach_request` RPC, called with the
+   service-role key and the user id from the verified token: pre-charge the max
    possible cost into the daily ledger, then the rolling per-user window reset + increment +
    cap check; refund the global pre-charge if the per-user gate rejects. 429 / 503.
 8. **Model call → true-up → sanitize** — single-shot Anthropic call with `output_config.format`
@@ -208,8 +209,13 @@ data, and treated as untrusted (prompt-injection vector). The spend guard requir
 - **Key** lives only in Vercel server env (Production scope, never `VITE_`-prefixed). The proxy
   keeps `api.anthropic.com` out of the bundle and CSP. (Recommended: a bundle-grep regression
   test asserting the bundle never references `api.anthropic.com`.)
-- **Quota** in `coach_usage` with **no client write policy**; written only by the
-  `SECURITY DEFINER` RPC that derives `user_id` from `auth.uid()` and `SET search_path = ''`.
+- **Quota** in `coach_usage` with **no client write policy**; written only by
+  `claim_coach_request` / `record_coach_usage`, which are executable by **`service_role` alone**.
+  They take the ceiling, the limit and the cost as arguments, so whoever can call them sets the
+  budget; `architecturalInvariants.test.ts` fails if either becomes client-executable. The
+  service-role key is used for those two calls and nothing else (consent is read as the caller,
+  under RLS). `record_coach_consent` / `delete_coach_data` stay callable by the user, because
+  they derive `user_id` from `auth.uid()` and only touch that user's rows.
 - **Global daily ceiling** (`coach_global_spend`) — two-phase pre-charge/true-up, the true bound
   against multi-account farming. On trip → 503 "coach paused for today."
 - **Provider-side monthly budget cap** ≈ ceiling × 31 as the dollar backstop.
@@ -255,6 +261,8 @@ disclosure work must ship in the **same PR as the UI** (CLAUDE.md Documentation 
 - `supabase/migrations/20260627000000_add_ai_coach_tables.sql` — `coach_usage`,
   `coach_global_spend`, `coach_usage_log`, `coach_consent`, and the `SECURITY DEFINER` RPCs
   (`claim_coach_request`, `record_coach_usage`, `record_coach_consent`, `delete_coach_data`).
+  `20261226000000_server_only_coach_spend.sql` replaced the first two with server-only versions
+  (and fixed `claim_coach_request`, which had never been able to run).
 - `vercel.json` `ignoreCommand` now includes `api/` and `vercel.json` (else a function-only
   change ships green in CI and 404s in prod). *(That list became a denylist in LIFT-1354 —
   it now names the paths that DON'T deploy. Both of these stay deployable, by not being
@@ -311,15 +319,9 @@ disclosure work must ship in the **same PR as the UI** (CLAUDE.md Documentation 
   non-retryable "accept the Coach privacy terms" message (the consent capture itself is #849).
 - Past-insights history (#851) — `useCoach` deliberately holds only transient state today.
 - Provision env (`COACH_ENABLED`, `COACH_MODEL`, `ANTHROPIC_API_KEY`, `SUPABASE_URL`,
-  `SUPABASE_ANON_KEY`, `COACH_DAILY_CEILING_CENTS`) in Vercel Production scope, plus the
+  `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `COACH_DAILY_CEILING_CENTS`) in Vercel Production scope, plus the
   provider-side monthly budget cap and a Slack spend alert from the function.
 - WAF rate rule + BotID on `/api/coach`; CSP `connect-src` + CORS for the native origin.
-
-## Known deploy gotcha
-
-`netlify.toml` is committed (publish=dist, `/*` → index.html, **zero functions**), so
-`/api/coach` 404s on any Netlify deploy. Confirm Netlify is dead/removed, or scope the feature
-to the Vercel origin and document the exclusion, before launch.
 
 ## Local dev / testing
 

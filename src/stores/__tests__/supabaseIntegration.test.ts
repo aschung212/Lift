@@ -32,8 +32,8 @@
  * ## Design decisions
  *
  * - Uses the **service_role** key so the suite bypasses RLS and can read and
- *   write any user's rows. This tests query shapes, not auth policies — RLS
- *   is a separate concern.
+ *   write any user's rows. The query-shape tests are not about auth policies;
+ *   the "tenant isolation" block at the end is, and signs in as real users.
  * - service_role bypasses RLS but NOT foreign keys. Every synced table
  *   declares `user_id uuid not null references auth.users(id) on delete
  *   cascade`, so each test mints a REAL auth user via the Admin API
@@ -109,6 +109,46 @@ describeIntegration('Supabase integration: PostgREST query shape validation', ()
     }
     testUserIds.push(data.user.id)
     return data.user.id
+  }
+
+  /**
+   * Mint an auth user WITH a password and return a client signed in AS them.
+   *
+   * Anything that depends on `auth.uid()` or on RLS must be exercised by a
+   * real session: service_role bypasses the policies and has no uid. The
+   * password is fixed (emails are unique) and satisfies config.toml's
+   * `lower_upper_letters_digits` requirement.
+   */
+  async function createSignedInUser(): Promise<{
+    userId: string
+    client: SupabaseClient<Database>
+  }> {
+    const email = `signed-in-${uuid()}@lift.test`
+    const password = 'LiftIntegration1'
+    const { data, error } = await supabase.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+    })
+    if (error || !data.user) {
+      throw new Error(
+        `could not create test auth user: ${error?.message ?? 'no user returned'}`
+      )
+    }
+    testUserIds.push(data.user.id)
+
+    // A SEPARATE client on purpose: signing in on the shared service_role
+    // client would swap its Authorization header to the user's JWT and
+    // downgrade every later test in this file from service_role to
+    // `authenticated`, silently subjecting them to RLS.
+    const client = createClient<Database>(SUPABASE_URL!, SUPABASE_KEY!, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+    const signIn = await client.auth.signInWithPassword({ email, password })
+    if (signIn.error) {
+      throw new Error(`could not sign in test user: ${signIn.error.message}`)
+    }
+    return { userId: data.user.id, client }
   }
 
   afterEach(async () => {
@@ -856,46 +896,6 @@ describeIntegration('Supabase integration: PostgREST query shape validation', ()
   // or a missing grant fails at CALL time in production, long after a clean
   // migration and a green unit suite. This is the only place that can catch it.
   describe('delete_user_account RPC', () => {
-    /**
-     * Mint an auth user WITH a password and return a client signed in AS them.
-     *
-     * The RPC derives its target from `auth.uid()`, so it must be invoked by a
-     * real session — a service_role call would only ever hit the
-     * `not_authenticated` guard. The password is fixed (emails are unique) and
-     * satisfies config.toml's `lower_upper_letters_digits` requirement.
-     */
-    async function createSignedInUser(): Promise<{
-      userId: string
-      client: SupabaseClient<Database>
-    }> {
-      const email = `delete-${uuid()}@lift.test`
-      const password = 'LiftIntegration1'
-      const { data, error } = await supabase.auth.admin.createUser({
-        email,
-        password,
-        email_confirm: true,
-      })
-      if (error || !data.user) {
-        throw new Error(
-          `could not create test auth user: ${error?.message ?? 'no user returned'}`
-        )
-      }
-      testUserIds.push(data.user.id)
-
-      // A SEPARATE client on purpose: signing in on the shared service_role
-      // client would swap its Authorization header to the user's JWT and
-      // downgrade every later test in this file from service_role to
-      // `authenticated`, silently subjecting them to RLS.
-      const client = createClient<Database>(SUPABASE_URL!, SUPABASE_KEY!, {
-        auth: { autoRefreshToken: false, persistSession: false },
-      })
-      const signIn = await client.auth.signInWithPassword({ email, password })
-      if (signIn.error) {
-        throw new Error(`could not sign in test user: ${signIn.error.message}`)
-      }
-      return { userId: data.user.id, client }
-    }
-
     it("deletes the caller's own auth.users row and cascades their data", async () => {
       const { userId, client } = await createSignedInUser()
       const exerciseId = uuid()
@@ -935,6 +935,76 @@ describeIntegration('Supabase integration: PostgREST query shape validation', ()
       // the call must fail rather than delete an arbitrary row.
       const { error } = await supabase.rpc('delete_user_account')
       expect(error).not.toBeNull()
+    })
+  })
+
+  // ── Tenant isolation ───────────────────────────────────────────
+
+  // Everything above runs as service_role, which row level security does not
+  // apply to. These are the only tests anywhere that run real policies: two
+  // signed-in users, and what one of them can do with the other's rows.
+  describe('tenant isolation', () => {
+    async function seedExercise(client: SupabaseClient<Database>, userId: string): Promise<string> {
+      const id = uuid()
+      const { error } = await client.from('exercises').upsert({ id, user_id: userId, name: 'Private', tags: [] })
+      expect(error).toBeNull()
+      return id
+    }
+
+    const setRow = (userId: string, exerciseId: string) => ({
+      id: uuid(), user_id: userId, exercise_id: exerciseId, date: now(), weight: 100, reps: 5, estimated_1rm: 116.7,
+    })
+
+    it("hides one user's rows from another and refuses writes to them", async () => {
+      const owner = await createSignedInUser()
+      const other = await createSignedInUser()
+      const exerciseId = await seedExercise(owner.client, owner.userId)
+
+      const read = await other.client.from('exercises').select('id')
+      expect(read.error).toBeNull()
+      expect(read.data).toEqual([])
+
+      // RLS hides the row from the update and the delete, so neither errors.
+      await other.client.from('exercises').update({ name: 'Changed' }).eq('id', exerciseId)
+      await other.client.from('exercises').delete().eq('id', exerciseId)
+      const after = await supabase.from('exercises').select('name').eq('id', exerciseId)
+      expect(after.data).toEqual([{ name: 'Private' }])
+
+      const forged = await other.client.from('exercises')
+        .insert({ id: uuid(), user_id: owner.userId, name: 'Forged', tags: [] })
+      expect(forged.error?.code).toBe('42501')
+    })
+
+    it("lets a set reference the user's own exercise, soft-deleted or not, and nobody else's", async () => {
+      const owner = await createSignedInUser()
+      const other = await createSignedInUser()
+      const exerciseId = await seedExercise(owner.client, owner.userId)
+
+      const row = setRow(owner.userId, exerciseId)
+      expect((await owner.client.from('sets').upsert(row)).error).toBeNull()
+      expect((await owner.client.from('exercises').update({ deleted_at: now() }).eq('id', exerciseId)).error).toBeNull()
+      expect((await owner.client.from('sets').upsert({ ...row, weight: 105 })).error).toBeNull()
+
+      const foreign = await other.client.from('sets').upsert(setRow(other.userId, exerciseId))
+      expect(foreign.error?.code).toBe('42501')
+    })
+
+    it('runs the coach quota and spend functions for the server only', async () => {
+      const { userId, client } = await createSignedInUser()
+      const claim = {
+        p_user_id: userId, p_max_cost_cents: 1, p_daily_ceiling_cents: 1_000_000, p_default_limit: 1,
+      }
+      // Server-only, so deliberately absent from the client's Database type.
+      const asUser = client as unknown as SupabaseClient
+      const asServer = supabase as unknown as SupabaseClient
+
+      expect((await asUser.rpc('claim_coach_request', claim)).error).not.toBeNull()
+
+      const first = await asServer.rpc('claim_coach_request', claim)
+      expect(first.error).toBeNull()
+      expect(first.data[0]).toMatchObject({ allowed: true, request_count: 1, remaining: 0 })
+      const second = await asServer.rpc('claim_coach_request', claim)
+      expect(second.data[0]).toMatchObject({ allowed: false, reason: 'quota' })
     })
   })
 })

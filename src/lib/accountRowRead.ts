@@ -151,6 +151,20 @@ export function markAccountRowRead(store: WholeRowStore, userId: string): void {
   writeRecord(store, { userId, read: true })
 }
 
+/**
+ * The account the data on this device belongs to, or null when no account has
+ * bound to it: a guest's data, a device that has only ever been signed out, or
+ * one a sign-out has wiped (#1573).
+ *
+ * Every bind and every restored session records its user here, and the only
+ * thing that removes the record is the wipe that removes the data with it. So
+ * a session that ends WITHOUT that wipe leaves its owner's name behind, which
+ * is what lets the next sign-in tell its own data from someone else's.
+ */
+export function localDataOwner(): string | null {
+  return (readRecord('preferences') ?? readRecord('progression'))?.userId ?? null
+}
+
 /** Forget the binding entirely — the sign-out wipe. */
 export function forgetAccountRow(store: WholeRowStore): void {
   try {

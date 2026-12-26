@@ -10,7 +10,9 @@ jobs:
   dependabot:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: github.actor == 'dependabot[bot]'
+    # The PR's author, not `github.actor`: the actor is whoever caused this run,
+    # which Dependabot can be made to be on a PR it did not open.
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
     steps:
       - name: Fetch Dependabot metadata
         id: metadata

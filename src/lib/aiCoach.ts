@@ -828,7 +828,11 @@ export const COACH_SYSTEM_PROMPT = [
   'Each section body must be at most ~280 characters. When you cite a number in a metric, it must be a number present in the data.',
 ].join(' ')
 
-/** Wrap the validated payload in a delimited, instruction-free data block. */
+/**
+ * Wrap the validated payload in a delimited, instruction-free data block. `<`
+ * is written as its JSON escape so no exercise name or tag can close the block;
+ * the JSON means the same thing either way.
+ */
 export function buildCoachUserMessage(payload: CoachPayload): string {
-  return `<data>\n${JSON.stringify(payload)}\n</data>`
+  return `<data>\n${JSON.stringify(payload).replace(/</g, '\\u003c')}\n</data>`
 }
