@@ -299,6 +299,7 @@ import { useTabRouting } from './composables/useTabRouting'
 import { useTabSwipe } from './composables/useTabSwipe'
 import { useRestTimer } from './composables/useRestTimer'
 import { takeRestTimerLaunchAction, useRestTimerIntent, REST_AGAIN_ACTION } from './composables/useRestTimerIntent'
+import { listenForRestAlertActions } from './lib/restTimerAlert'
 import { onCrossTabMessage, type StoreKey } from './lib/crossTabSync'
 import { GUEST_BACKUP_PROMPT_DISMISSED_KEY } from './composables/useAuth'
 import { decideWelcomeBack, readWelcomeBackState, markWelcomedBack, type WelcomeBackDecision } from './lib/welcomeBack'
@@ -803,9 +804,10 @@ onMounted(async () => {
   // reaches Health as it is logged.
   teardownHealthSync = setupHealthSync()
   // "Rest Again" on the rest-complete notification (LIFT-1355). The warm path is
-  // a service-worker message; the cold path is the launch param read in setup,
-  // which is parked here and satisfied once WorkoutTracker mounts.
+  // a service-worker message, or a plugin event in the iPhone app; the cold path
+  // is the launch param read in setup, which is parked here and satisfied once WorkoutTracker mounts.
   teardownRestTimerIntent = restTimerIntent.listen()
+  teardownRestAlertActions = listenForRestAlertActions(restTimerIntent.request)
   if (launchRestAction === REST_AGAIN_ACTION) restTimerIntent.request()
   // Clear any badge left over from a prior session: visibilitychange does not
   // fire on cold start (the document begins visible), so a badge set before a
@@ -871,6 +873,7 @@ let teardownSoftKeyboard: (() => void) | null = null
 let teardownDayRollover: (() => void) | null = null
 let teardownHealthSync: (() => void) | null = null
 let teardownRestTimerIntent: (() => void) | null = null
+let teardownRestAlertActions: (() => void) | null = null
 onUnmounted(() => {
   window.removeEventListener('beforeunload', onBeforeUnload)
   window.removeEventListener('online', updateOnlineStatus)
@@ -883,5 +886,6 @@ onUnmounted(() => {
   teardownDayRollover?.()
   teardownHealthSync?.()
   teardownRestTimerIntent?.()
+  teardownRestAlertActions?.()
 })
 </script>

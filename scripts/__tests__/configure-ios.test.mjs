@@ -186,10 +186,16 @@ describe('wiring', () => {
     expect(existsSync(join(ROOT, 'scripts', 'configure-ios.mjs'))).toBe(true)
   })
 
-  it('the native plugin is a runtime dependency so cap sync links it', () => {
+  it('the native plugins are runtime dependencies so cap sync links them', () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
     expect(pkg.dependencies['@capgo/capacitor-health']).toBeDefined()
+    expect(pkg.dependencies['@capacitor/local-notifications']).toBeDefined()
     expect(pkg.dependencies['@capacitor/ios']).toBeDefined()
+    // The committed package list is what Xcode builds.
+    const swift = readFileSync(join(ROOT, 'ios/App/CapApp-SPM/Package.swift'), 'utf8')
+    for (const name of Object.keys(pkg.dependencies)) {
+      if (/^@capacitor\/(?!core$|ios$|cli$)|^@capgo\//.test(name)) expect(swift).toContain(`node_modules/${name}"`)
+    }
   })
 })
 

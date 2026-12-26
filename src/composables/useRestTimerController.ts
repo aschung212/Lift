@@ -3,6 +3,7 @@ import { isTouchPrimary } from '../lib/textEntry'
 import { usePreferencesStore } from '../stores/preferences'
 import { useNotification, useBackgroundTracker, REST_TIMER_NOTIFICATION_ACTIONS } from './useNotification'
 import { useRestTimer } from './useRestTimer'
+import { cancelRestAlert, scheduleRestAlert } from '../lib/restTimerAlert'
 import { useRestTimerPresets } from './useRestTimerPresets'
 import { useRestTimerAlerts } from './useRestTimerAlerts'
 
@@ -123,6 +124,17 @@ export function useRestTimerController(
     if (v && !isTouchPrimary()) setTimeout(() => presets.presetInputEl.value?.focus(), 0)
   })
 
+  // Turning "Notify when done" off mid-rest withdraws the alert, and on adds it.
+  watch(() => prefs.experience.restTimerNotification, syncNativeAlert)
+
+  // The iPhone app hands the alert to iOS, since nothing here runs once the
+  // phone locks. Call this after every change to when the rest ends.
+  function syncNativeAlert() {
+    const running = timerIntervalId !== null && !timerPaused.value
+    if (running && prefs.experience.restTimerNotification) void scheduleRestAlert(timerEndTime)
+    else void cancelRestAlert()
+  }
+
   // ── Timer interval ────────────────────────────────────────────
   function startInterval() {
     if (timerIntervalId !== null) clearInterval(timerIntervalId)
@@ -153,12 +165,14 @@ export function useRestTimerController(
             })
           }
           stopBgTracking()
+          syncNativeAlert()
           if (!editingPresets.value) {
             onComplete()
           }
         }
       }
     }, 250)
+    syncNativeAlert()
   }
 
   // ── Timer controls ────────────────────────────────────────────
@@ -196,6 +210,7 @@ export function useRestTimerController(
       timerEndTime = Date.now() + pausedRemaining * 1000
       timerPaused.value = false
     }
+    syncNativeAlert()
   }
 
   function stopTimer() {
@@ -205,6 +220,7 @@ export function useRestTimerController(
     timerActive.value = false
     timerPaused.value = false
     timerSeconds.value = 0
+    syncNativeAlert()
     editingPresets.value = false
     presets.newPresetValue.value = null
     setTimeout(() => { timerStopping.value = false }, 0)

@@ -254,6 +254,7 @@ Details: [`docs/architecture/release.md`](docs/architecture/release.md)
 
 Details: [`docs/architecture/native-ios.md`](docs/architecture/native-ios.md)
 
+- **The rest-complete alert is scheduled with iOS (`restTimerAlert.ts`).** Page timers stop when the phone locks. Any new way to change when a rest ends must reach `syncNativeAlert()`.
 - **Apple Health weight sync (#1420).** Native only. The plugin can add a sample but not change or delete one, so each weigh-in is written once, and edits are not sent. The record of what was written is per device and per account. An end-of-day stamp is sent as local noon. Never resolve a promise with a Capacitor plugin itself: destructure it from the awaited module.
 
 ## Documentation Mandate
