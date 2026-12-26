@@ -78,7 +78,8 @@ import type { Exercise, WorkoutSet } from '../stores/workout'
 import { useWeightUnit } from '../composables/useWeightUnit'
 import { buildWarmupSetIds } from '../lib/classifyWarmupSets'
 import { formatSetLoad } from '../lib/bodyweightLoad'
-import { setDayKey, formatShortDate } from '../lib/dates'
+import { setDayKey, formatHistoryDate } from '../lib/dates'
+import { useToday } from '../lib/today'
 
 const props = defineProps<{
   exercises: Exercise[]
@@ -95,6 +96,7 @@ const emit = defineEmits<{
 }>()
 
 const { weightUnit, displayWeight } = useWeightUnit()
+const today = useToday()
 
 // ── Warmup set filtering (session-only toggle, not persisted) ───
 const hideWarmups = ref(false)
@@ -175,12 +177,19 @@ const timelinePRMap = computed((): Record<string, 'pr' | 'repPR'> => {
       }
     }
     // Rep PR: best reps at each weight within the baseline window
-    const bestRepsAtWeight: Record<number, number> = {}
+    const atWeight = new Map<number, { bestReps: number; count: number }>()
     for (const s of eligible) {
-      bestRepsAtWeight[s.weight] = Math.max(bestRepsAtWeight[s.weight] ?? 0, s.reps)
+      const seen = atWeight.get(s.weight)
+      if (seen) {
+        seen.bestReps = Math.max(seen.bestReps, s.reps)
+        seen.count++
+      } else {
+        atWeight.set(s.weight, { bestReps: s.reps, count: 1 })
+      }
     }
     for (const s of eligible) {
-      if (!map[s.id] && s.reps === bestRepsAtWeight[s.weight] && eligible.filter(o => o.weight === s.weight).length > 1) {
+      const seen = atWeight.get(s.weight)!
+      if (!map[s.id] && s.reps === seen.bestReps && seen.count > 1) {
         map[s.id] = 'repPR'
       }
     }
@@ -203,9 +212,9 @@ const visibleTimelineGroups = computed(() => {
     if (last && last.key === k) {
       last.sets.push(entry)
     } else {
-      // Label from the day key (anchored at noon) so an endOfDayISO set's
-      // header matches its group key instead of rolling +1 in UTC+ zones.
-      groups.push({ key: k, label: formatShortDate(k + 'T12:00:00'), sets: [entry] })
+      // Label from the day key so an endOfDayISO set's header matches its
+      // group key instead of rolling +1 in UTC+ zones.
+      groups.push({ key: k, label: formatHistoryDate(k, today.value), sets: [entry] })
     }
   }
   return groups

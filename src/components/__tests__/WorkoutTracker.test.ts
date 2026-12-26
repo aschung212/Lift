@@ -14,6 +14,7 @@ import type { Exercise, WorkoutSet } from '../../stores/workout'
 import { setDayKey } from '../../lib/dates'
 import { bodyweightFold } from '../../lib/bodyweightLoad'
 import { epley } from '../../lib/epley'
+import { refreshToday } from '../../lib/today'
 import { searchExerciseDatabase } from '../../lib/exerciseDatabase'
 import { runComponentAxe } from '../../__tests__/axeHelper'
 import { getLocalStorageMock, mockAnalytics, mockTheme, mockWeightUnit, mockRestTimer } from '../../__tests__/helpers'
@@ -5353,5 +5354,163 @@ describe('WorkoutTracker', () => {
       expect(toggle().attributes('aria-labelledby')).toBe(labelId)
       expect(toggle().attributes('aria-label')).toBeUndefined()
     })
+  })
+})
+
+/**
+ * The tracker sits under `<KeepAlive>` in an app that is resumed far more often
+ * than it is relaunched, so "today" at mount is not "today" at the next tap.
+ */
+describe('WorkoutTracker across midnight', () => {
+  const evening = new Date(2026, 5, 10, 20, 0, 0)
+
+  function resumeAt(when: Date) {
+    vi.setSystemTime(when)
+    refreshToday()
+    return nextTick()
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(evening)
+    refreshToday()
+    vi.clearAllMocks()
+    mockGetUsualLadder.mockReturnValue(null)
+    mockGetLastSession.mockReturnValue(null)
+    mockGetOverloadSuggestion.mockReturnValue(null)
+    mockProgressionState.progressionEnabled = false
+    mockState.exercises = [{
+      id: 'ex-1',
+      name: 'Bench Press',
+      tags: [],
+      sets: [{ id: 's-1', date: '2026-06-10T23:59:01.000Z', weight: 185, reps: 5, estimated1RM: 216 }],
+    }]
+    mockLogSet.mockReturnValue({ id: 'new', date: '', weight: 185, reps: 5, estimated1RM: 216 })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    refreshToday()
+  })
+
+  const openLog = (w: VueWrapper) => w.find('.wtExerciseItem .wtExerciseLogBtn').trigger('click')
+  const closeLog = (w: VueWrapper) => w.find('.repMaxBtnClose').trigger('click')
+  const sheetDate = (w: VueWrapper) => (w.find('.wtDateOverlayInput').element as HTMLInputElement).value
+
+  it('opens the log sheet on the new day the next morning', async () => {
+    const wrapper = mountTracker()
+    await openLog(wrapper)
+    expect(sheetDate(wrapper)).toBe('2026-06-10')
+    await closeLog(wrapper)
+
+    await resumeAt(new Date(2026, 5, 11, 7, 0, 0))
+    await openLog(wrapper)
+    expect(sheetDate(wrapper)).toBe('2026-06-11')
+  })
+
+  it('moves a sheet that was left open overnight', async () => {
+    const wrapper = mountTracker()
+    await openLog(wrapper)
+    await resumeAt(new Date(2026, 5, 11, 7, 0, 0))
+    expect(sheetDate(wrapper)).toBe('2026-06-11')
+  })
+
+  it('keeps a session that runs past midnight on the day it started', async () => {
+    vi.setSystemTime(new Date(2026, 5, 10, 23, 50, 0))
+    const wrapper = mountTracker()
+    await openLog(wrapper)
+    await resumeAt(new Date(2026, 5, 11, 0, 20, 0))
+    expect(sheetDate(wrapper)).toBe('2026-06-10')
+    await closeLog(wrapper)
+    await openLog(wrapper)
+    expect(sheetDate(wrapper)).toBe('2026-06-10')
+  })
+
+  it('stops offering to finish yesterday’s workout, and says "yesterday" on its rows', async () => {
+    const wrapper = mountTracker()
+    expect(wrapper.text()).toContain('Finish workout')
+    expect(wrapper.find('.wtExerciseStat').text()).toContain('today')
+
+    await resumeAt(new Date(2026, 5, 11, 7, 0, 0))
+    expect(wrapper.text()).not.toContain('Finish workout')
+    expect(wrapper.find('.wtExerciseStat').text()).toContain('yesterday')
+  })
+
+  it('shows the latest day’s set on the row, not a backfilled one', async () => {
+    const wrapper = mountTracker()
+    mockState.exercises[0].sets.push({ id: 's-2', date: '2026-06-03T23:59:01.000Z', weight: 95, reps: 12, estimated1RM: 133 })
+    triggerRef(mockExercises)
+    await nextTick()
+    expect(wrapper.find('.wtExerciseStat').text()).toMatch(/^185 lbs\s+× 5\s+· today$/)
+  })
+
+  it('re-renders the memoised row when its set is edited', async () => {
+    const wrapper = mountTracker()
+    mockState.exercises[0].sets[0].reps = 6
+    triggerRef(mockExercises)
+    await nextTick()
+    expect(wrapper.find('.wtExerciseStat').text()).toContain('× 6')
+  })
+
+  it('names a UI-logged set’s own day east of UTC', () => {
+    const original = process.env.TZ
+    process.env.TZ = 'Asia/Tokyo'
+    try {
+      // The 10th's 23:59Z stamp is 08:59 on the 11th in Tokyo.
+      vi.setSystemTime(new Date(2026, 5, 11, 9, 0, 0))
+      refreshToday()
+      expect(mountTracker().find('.wtExerciseStat').text()).toContain('yesterday')
+    } finally {
+      process.env.TZ = original
+    }
+  })
+
+  it('reads a session-plan row’s top set to a screen reader (#1488)', async () => {
+    await resumeAt(new Date(2026, 5, 11, 7, 0, 0))
+    const wrapper = mountTracker()
+    await wrapper.find('.wtSessionPlan button').trigger('click')
+    expect(wrapper.find('.wtSessionPlanRow').attributes('aria-label'))
+      .toBe('Bench Press, 0 of 1 sets done, top set 185 lbs × 5. Log a set.')
+  })
+})
+
+describe('WorkoutTracker kg to-beat weight (#1570)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockGetUsualLadder.mockReturnValue(null)
+    mockGetLastSession.mockReturnValue(null)
+    mockGetOverloadSuggestion.mockReturnValue(null)
+    setMockUnit('kg')
+  })
+  afterEach(() => setMockUnit('lbs'))
+
+  async function toBeat(pr: number, reps: number): Promise<number> {
+    mockState.exercises = [{
+      id: 'ex-1',
+      name: 'Bench Press',
+      tags: [],
+      sets: [{ id: 's-1', date: '2026-01-15T12:00:00', weight: pr, reps: 1, estimated1RM: pr }],
+    }]
+    const wrapper = mountTracker()
+    await wrapper.find('.wtExerciseItem .wtExerciseLogBtn').trigger('click')
+    const vm = wrapper.vm as unknown as { reps: number | null; prTargetWeight: number | null }
+    vm.reps = reps
+    await nextTick()
+    const target = vm.prTargetWeight!
+    wrapper.unmount()
+    return target
+  }
+
+  it('does not overshoot by a plate step', async () => {
+    expect(await toBeat(134, 5)).toBe(52.5)
+  })
+
+  it('always beats the PR as stored, and is the lightest step that does', async () => {
+    const stored = (kg: number) => +(kg / 0.453592).toFixed(1)
+    for (let pr = 60; pr <= 400; pr += 7) {
+      const kg = await toBeat(pr, 5)
+      expect(epley(stored(kg), 5)).toBeGreaterThan(pr)
+      expect(epley(stored(kg - 2.5), 5)).toBeLessThanOrEqual(pr)
+    }
   })
 })

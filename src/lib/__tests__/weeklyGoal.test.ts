@@ -107,6 +107,16 @@ describe('computeWeeklyGoal', () => {
     expect(result.atRisk).toBe(true)
   })
 
+  it('does not count today as a day left once it has been trained (#1295)', () => {
+    // Sunday, trained Sat + Sun, target 3: one more is needed and no day is left.
+    const sunday = new Date(2026, 4, 3, 20, 0, 0)
+    const ex = makeExercise(['2026-05-02T09:00:00', '2026-05-03T09:00:00'])
+    expect(computeWeeklyGoal([ex], 3, sunday).atRisk).toBe(true)
+    // Same count before today's session: today can still supply it.
+    const before = makeExercise(['2026-05-01T09:00:00', '2026-05-02T09:00:00'])
+    expect(computeWeeklyGoal([before], 3, sunday).atRisk).toBe(false)
+  })
+
   it('not at risk when exactly enough days remain', () => {
     // Thursday, 0 trained, target=4 → 4 days left (Thu/Fri/Sat/Sun) → not at risk
     const thursday = new Date(2026, 3, 30, 10, 0, 0)

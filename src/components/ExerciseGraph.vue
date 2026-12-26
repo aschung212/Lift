@@ -114,14 +114,13 @@
 
       <!-- X-axis date labels -->
       <text
-        v-for="(p, i) in points"
-        v-show="shouldShowLabel(i)"
+        v-for="p in labelledPoints"
         :key="'lbl-' + p.date"
         :x="p.x"
         :y="H - 3"
         class="wtGDateLabel"
         text-anchor="middle"
-      >{{ formatDate(p.date) }}</text>
+      >{{ formatAxisDate(p.date) }}</text>
 
       <!-- Touch-scrub readout: crosshair + value bubble at the inspected point -->
       <g v-if="readout" class="wtGScrub" aria-hidden="true">
@@ -162,6 +161,7 @@ import { useChartScrubber } from '../composables/useChartScrubber'
 import { detectPlateau } from '../lib/plateau'
 import type { Exercise } from '../stores/workout'
 import { effectiveSetWeight } from '../lib/bodyweightLoad'
+import { localDateKey } from '../lib/dates'
 
 const { weightUnit, displayWeight } = useWeightUnit()
 const { prBaselineDate } = usePRBaseline()
@@ -313,7 +313,9 @@ const cutoffDate = computed((): string | null => {
   if (period.value === null) return null
   const cutoff = new Date()
   cutoff.setDate(cutoff.getDate() - period.value)
-  return cutoff.toISOString().slice(0, 10)
+  // Local day key, matching the points being filtered (`setDayKey`): a UTC one is
+  // already tomorrow on an Americas evening and clipped the window's oldest day.
+  return localDateKey(cutoff)
 })
 
 const graphData = computed((): TimeSeriesEntry[] => {
@@ -335,8 +337,8 @@ const periodTimeRange = computed(() => {
   const start = new Date()
   start.setDate(now.getDate() - period.value)
   return {
-    t0: new Date(start.toISOString().slice(0, 10) + 'T12:00:00').getTime(),
-    t1: new Date(now.toISOString().slice(0, 10) + 'T12:00:00').getTime(),
+    t0: new Date(localDateKey(start) + 'T12:00:00').getTime(),
+    t1: new Date(localDateKey(now) + 'T12:00:00').getTime(),
   }
 })
 
@@ -344,7 +346,7 @@ const {
   W, H, PAD_L, PAD_R, PAD_T, chartH,
   minVal, maxVal, midVal, points: basePoints,
   linePoints, areaPoints, gridYs,
-  shouldShowLabel, formatDate, readoutBox,
+  shouldShowLabel, formatDate, formatAxisDate, readoutBox,
 } = useSVGTimeSeries(graphData, { timeRange: periodTimeRange })
 
 // Earliest date that hit the all-time best value, derived from full history
@@ -374,6 +376,10 @@ const points = computed(() => {
     isPR: p.date === prDate,
   }))
 })
+
+// Only the ticks that show are rendered: one hidden <text> per session, each
+// with its date formatted, was most of the cost of opening a long history.
+const labelledPoints = computed(() => points.value.filter((_, i) => shouldShowLabel(i)))
 
 // Touch-scrub to inspect the exact value/date at any data point.
 const svgEl = ref<SVGSVGElement | null>(null)

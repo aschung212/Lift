@@ -163,7 +163,7 @@
           <button
             :class="['wtSessionPlanRow', { wtSessionPlanRowDone: item.doneSets >= item.plannedSets }]"
             @click="logFromSessionPlan(item.exerciseId)"
-            :aria-label="`${item.name}, ${Math.min(item.doneSets, item.plannedSets)} of ${item.plannedSets} sets done. Log a set.`"
+            :aria-label="sessionPlanRowLabel(item)"
           >
             <span class="wtSessionPlanNameBlock">
               <span class="wtSessionPlanName">{{ item.name }}</span>
@@ -193,7 +193,7 @@
       <li
         v-for="exercise in filteredExercises"
         :key="exercise.id"
-        v-memo="[exercise.name, exercise.sets.length, exercise.sets[exercise.sets.length - 1]?.weight, exercise.sets[exercise.sets.length - 1]?.reps, exercise.tags, prBaselineDate, weightUnit]"
+        v-memo="[exercise.name, exercise.tags, rowMetaByExercise[exercise.id]?.key]"
         class="wtExerciseItem"
       >
         <div class="wtExerciseHeader">
@@ -216,11 +216,11 @@
                   class="wtExerciseTag"
                 >{{ tag }}</span>
                 <span v-if="rowMetaByExercise[exercise.id]?.lastSet" class="wtExerciseStat">
-                  · {{ rowMetaByExercise[exercise.id]!.lastSet!.load }}
+                  {{ rowMetaByExercise[exercise.id]!.lastSet!.load }}
                   × {{ rowMetaByExercise[exercise.id]!.lastSet!.reps }}
                   · {{ rowMetaByExercise[exercise.id]!.timeAgo }}
                 </span>
-                <span v-else class="wtExerciseStat wtExerciseStatEmpty">· No sets yet</span>
+                <span v-else class="wtExerciseStat wtExerciseStatEmpty">No sets yet</span>
               </div>
             </div>
           </button>
@@ -513,12 +513,13 @@
                 v-model="date"
                 type="date"
                 autocomplete="off"
-                :max="todayISO()"
+                :max="today"
                 ref="dateInputEl"
                 tabindex="-1"
                 class="wtDateOverlayInput"
                 :aria-label="'Log date, currently ' + dateDisplay"
                 @click="tryShowDatePicker"
+                @change="touchRememberedDate"
               />
             </span>
           </p>
@@ -1050,7 +1051,8 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted, defineAsyncComp
 import { useWorkoutStore } from '../stores/workout'
 import { buildSessionSummary } from '../lib/sessionSummary'
 import { buildSessionPlan, type SessionPlanItem } from '../lib/sessionPlan'
-import { todayISO, localDateKey, setDayKey, formatShortDate, daysBetweenISO } from '../lib/dates'
+import { todayISO, setDayKey, formatShortDate, formatHistoryDate, daysBetweenISO } from '../lib/dates'
+import { useToday } from '../lib/today'
 
 const WorkoutCompleteView = defineAsyncComponent(() => import('./WorkoutCompleteView.vue'))
 import type { Exercise, WorkoutSet, PlateCountMode, UsualLadder, UsualLadderRung } from '../stores/workout'
@@ -1097,6 +1099,7 @@ import { sanitizeGymName, MAX_GYMS, GYM_NAME_MAX_LENGTH } from '../lib/gyms'
 import { useExerciseFilters } from '../composables/useExerciseFilters'
 
 const store = useWorkoutStore()
+const today = useToday()
 const progressionStore = useProgressionStore()
 const { logEvent } = useAnalytics()
 const { show: showUndo } = useUndoToast()
@@ -1220,7 +1223,7 @@ function announceSet(message: string) {
 }
 
 // ── Guided session plan (#1256) ─────────────────────────────────
-const sessionPlan = computed(() => buildSessionPlan(planScopeExercises.value, todayISO()))
+const sessionPlan = computed(() => buildSessionPlan(planScopeExercises.value, today.value))
 
 const sessionPlanExpanded = ref(false)
 const sessionPlanListId = 'wt-session-plan-list'
@@ -1260,7 +1263,7 @@ const totalExercises = computed(() => store.activeExercises.length)
  * Reads the store's sets-per-day index rather than rescanning every set on each
  * `triggerRef(exercises)`, i.e. on every logged set (LIFT-1237).
  */
-const setsLoggedToday = computed(() => store.setsLoggedOn(todayISO()))
+const setsLoggedToday = computed(() => store.setsLoggedOn(today.value))
 
 /** When non-null, renders the WorkoutCompleteView overlay for that date. */
 const workoutCompleteDate = ref<string | null>(null)
@@ -1282,10 +1285,15 @@ function openWorkoutComplete() {
   logEvent('workout_complete_view_opened', { sets: setsLoggedToday.value })
 }
 
+/** Seven days ago. Re-read when the day rolls over, not just when a set lands. */
+const freshPRCutoff = computed(() => {
+  void today.value
+  return Date.now() - 7 * 86400000
+})
+
 /** Exercises whose baseline-relative PR was achieved in the last 7 days. */
 const prsThisWeek = computed(() => {
-  const now = Date.now()
-  const weekAgo = now - 7 * 86400000
+  const weekAgo = freshPRCutoff.value
   let count = 0
   for (const e of store.exercises) {
     const pr = store.getExercisePRSet(e.id, prBaselineDate.value)
@@ -1301,7 +1309,7 @@ const prsThisWeek = computed(() => {
  */
 const weeklyGoalInfo = computed(() => {
   if (!progressionStore.progressionEnabled) return null
-  return computeWeeklyGoal(store.exercises, progressionStore.weeklyTarget)
+  return computeWeeklyGoal(store.exercises, progressionStore.weeklyTarget, new Date(today.value + 'T12:00:00'))
 })
 
 /**
@@ -1349,22 +1357,42 @@ function planTopSetLoad(item: SessionPlanItem): string {
   )
 }
 
+/** Replaces the row's visible text for a screen reader, so it restates the top set (#1488). */
+function sessionPlanRowLabel(item: SessionPlanItem): string {
+  const top = item.topSet ? `, top set ${planTopSetLoad(item)} × ${item.topSet.reps}` : ''
+  return `${item.name}, ${Math.min(item.doneSets, item.plannedSets)} of ${item.plannedSets} sets done${top}. Log a set.`
+}
+
 interface ExerciseRowMeta {
   /** Pre-formatted load (LIFT-1373) — "Bodyweight", "+25 lbs", "135 lbs". */
   lastSet: { load: string; reps: number; date: string } | null
   timeAgo: string | null
   isNewPRBadge: boolean
+  /** Everything above as one string: the row's `v-memo` dependency, so a field
+   *  added here can't be rendered stale by a memo that doesn't list it. */
+  key: string
 }
 
 function computeRowMeta(ex: Exercise): ExerciseRowMeta {
-  if (ex.sets.length === 0) return { lastSet: null, timeAgo: null, isNewPRBadge: false }
-  const last = ex.sets[ex.sets.length - 1]
+  if (ex.sets.length === 0) return { lastSet: null, timeAgo: null, isNewPRBadge: false, key: '' }
+  // The latest DAY, not the last array element: a set backfilled for last week
+  // is appended after today's, and the row must agree with the recency sort
+  // that placed it (#936). Within a day the array order is the logging order.
+  let last = ex.sets[0]
+  let lastDay = setDayKey(last.date)
+  for (const s of ex.sets) {
+    const day = setDayKey(s.date)
+    if (day >= lastDay) { last = s; lastDay = day }
+  }
   const prSet = store.getExercisePRSet(ex.id, prBaselineDate.value)
-  const isFreshPR = !!prSet && (Date.now() - new Date(prSet.date).getTime()) < 7 * 86400000
+  const isFreshPR = !!prSet && new Date(prSet.date).getTime() >= freshPRCutoff.value
+  const load = setLoadLabel(last, ex)
+  const timeAgo = formatTimeAgo(lastDay)
   return {
-    lastSet: { load: setLoadLabel(last, ex), reps: last.reps, date: last.date },
-    timeAgo: formatTimeAgo(last.date),
+    lastSet: { load, reps: last.reps, date: last.date },
+    timeAgo,
     isNewPRBadge: isFreshPR,
+    key: [load, last.reps, timeAgo, isFreshPR].join('|'),
   }
 }
 
@@ -1417,17 +1445,13 @@ function openHistoryFromLog() {
 }
 
 /** Relative time string used on the main exercise list ("today", "yesterday", "4 days ago"). */
-function formatTimeAgo(iso: string): string {
-  const now = new Date()
-  const then = new Date(iso)
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  const startOfThen = new Date(then.getFullYear(), then.getMonth(), then.getDate()).getTime()
-  const days = Math.round((startOfToday - startOfThen) / 86400000)
+function formatTimeAgo(dayKey: string): string {
+  const days = daysBetweenISO(dayKey, today.value)
   if (days <= 0) return 'today'
   if (days === 1) return 'yesterday'
   if (days < 7) return `${days} days ago`
   if (days < 30) return `${Math.floor(days / 7)}w ago`
-  return formatShortDate(iso)
+  return formatHistoryDate(dayKey, today.value)
 }
 
 // ── Log / Edit modal state ────────────────────────────────────────
@@ -1550,7 +1574,7 @@ const ladderActive = computed(() =>
   usualLadder.value !== null &&
   !isEditMode.value &&
   isLogForExercise.value &&
-  date.value === todayISO()
+  date.value === today.value
 )
 
 type RungState = 'done' | 'next' | 'skipped' | 'upcoming'
@@ -1561,8 +1585,7 @@ const rungStates = computed<RungState[]>(() => {
   if (!ladderActive.value) return []
   const rungs = usualLadder.value!.rungs
   const ex = store.exercises.find(e => e.id === selectedExerciseId.value)
-  const today = todayISO()
-  const todaySets = ex ? ex.sets.filter(s => setDayKey(s.date) === today) : []
+  const todaySets = ex ? ex.sets.filter(s => setDayKey(s.date) === today.value) : []
 
   // Each today-set consumes the first pending rung within tolerance.
   const done = rungs.map(() => false)
@@ -2475,6 +2498,45 @@ const nextRepToggleLabel = computed(() =>
 // re-opens to that date rather than always resetting to today.
 const lastLogDate = ref(todayISO())
 
+// How long a remembered date outlives the day it was chosen on. Long enough
+// that a session running past midnight stays on the day it started, short
+// enough that it is gone by the next morning.
+const REMEMBERED_DATE_MS = 3 * 60 * 60 * 1000
+let rememberedOn = todayISO()
+let rememberedAt = Date.now()
+
+/** Stamp the remembered date as in use: a set was just saved, or a date picked. */
+function touchRememberedDate() {
+  rememberedOn = todayISO()
+  rememberedAt = Date.now()
+}
+
+/** True once the remembered date belongs to a session from an earlier day. */
+function isRememberedDateStale(): boolean {
+  return rememberedOn !== todayISO() && Date.now() - rememberedAt > REMEMBERED_DATE_MS
+}
+
+/**
+ * The date a log sheet opens on. This component stays mounted for as long as
+ * the app does, so without the staleness check a phone resumed the next morning
+ * opened every sheet on yesterday and filed the whole session there.
+ */
+function resumeLogDate(): string {
+  if (isRememberedDateStale()) {
+    lastLogDate.value = todayISO()
+    touchRememberedDate()
+  }
+  return lastLogDate.value
+}
+
+// The same for a sheet that was left open: move it on to today with the day.
+watch(today, (now) => {
+  if (!showModal.value || isEditMode.value || !isRememberedDateStale()) return
+  date.value = now
+  lastLogDate.value = now
+  touchRememberedDate()
+})
+
 // Trigger the native date picker from a real user-gesture click. Needed
 // because desktop Chrome doesn't open the picker on input-body clicks —
 // only on the built-in calendar icon — and our input is opacity:0. On iOS,
@@ -2488,13 +2550,8 @@ function tryShowDatePicker(e: MouseEvent) {
 
 
 const dateDisplay = computed(() => {
-  if (!date.value) return 'Today'
-  const today = todayISO()
-  if (date.value === today) return 'Today'
-  const prev = new Date()
-  prev.setDate(prev.getDate() - 1)
-  const yest = localDateKey(prev)
-  if (date.value === yest) return 'Yesterday'
+  if (!date.value || date.value === today.value) return 'Today'
+  if (daysBetweenISO(date.value, today.value) === 1) return 'Yesterday'
   return new Date(date.value + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 })
 
@@ -2537,7 +2594,7 @@ function openNewExerciseModal() {
   newExercisePlateMode.value = false
   newExercisePlateCountMode.value = 'per-side'
   newExerciseBarWeight.value = defaultBarWeight(weightUnit.value)
-  date.value = lastLogDate.value
+  date.value = resumeLogDate()
   showModal.value = true
 }
 
@@ -2659,7 +2716,7 @@ function openLogForExercise(exerciseId: string) {
   lastSessionUsed.value = {}
   intensityUsed.value = {}
   intensityPct.value = INTENSITY_DEFAULT_PCT
-  date.value = lastLogDate.value
+  date.value = resumeLogDate()
   usualLadder.value = store.getUsualLadder(exerciseId, todayISO())
   // Default the Suggestions drawer to the first available lens, opened only
   // when that lens is a quick-fill (routine/last) so the one-tap ghost-arm flow
@@ -2754,7 +2811,7 @@ useWakeLock(wakeLockNeeded, wakeLockEnabled)
 
 function skipToNextSet() {
   timerCtrl.stopTimer()
-  date.value = lastLogDate.value
+  date.value = resumeLogDate()
 }
 
 function onOverlayClick() {
@@ -2836,16 +2893,14 @@ const prTargetAddedLbs = computed<number | null>(() => {
 const prTargetWeight = computed<number | null>(() => {
   const addedLbs = prTargetAddedLbs.value
   if (addedLbs === null || addedLbs <= 0) return null
-  const rawLbs = Math.ceil(addedLbs)
-  // Round up to nearest achievable weight increment (5 lbs or 2.5 kg)
-  // Round in display-unit space to avoid fractional conversion errors
+  // Round up once, in display units, to the nearest loadable step (2.5 kg or
+  // 5 lbs). Rounding to a whole pound first cost a full 2.5 kg step (#1570).
   if (weightUnit.value === 'kg') {
-    const rawKg = rawLbs * 0.453592
-    const roundedKg = Math.ceil(rawKg / 2.5) * 2.5
-    return roundedKg
+    const kg = Math.ceil((addedLbs * 0.453592) / 2.5) * 2.5
+    // The weight is stored to a tenth of a pound, which can land just under.
+    return toLbs(kg) < addedLbs ? kg + 2.5 : kg
   }
-  const targetLbs = Math.ceil(rawLbs / 5) * 5
-  return targetLbs
+  return Math.ceil(addedLbs / 5) * 5
 })
 
 // A bodyweight-loaded lifter whose own bodyweight at this rep count already
@@ -3120,6 +3175,7 @@ function saveSet() {
         rpe: selectedRPE.value ?? undefined,
         attemptedNextRep: attemptedNextRep.value,
       })
+      touchRememberedDate()
       recordNudgeAcceptIfAny(exerciseId, effWeightLbs)
       logEvent('set_log', { exercise: selectedExerciseName.value, isPR: wasPR })
       const loggedLoad = setLoadLabel(

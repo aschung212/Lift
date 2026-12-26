@@ -44,7 +44,7 @@
         :days="heatmapDays"
         :current-streak="currentWeekStreak"
         :longest-streak="longestWeekStreak"
-        :is-current-year="heatmapYear === new Date().getFullYear()"
+        :is-current-year="heatmapYear === Number(today.slice(0, 4))"
         @prev-year="heatmapYear--"
         @next-year="heatmapYear++"
       />
@@ -63,7 +63,7 @@
     </template>
 
     <!-- Monthly view -->
-    <template v-if="view === 'month'">
+    <template v-else-if="view === 'month'">
       <div class="calGrid">
         <div v-for="d in DAY_HEADERS" :key="d" class="calDayHeader">{{ d }}</div>
         <div
@@ -98,15 +98,16 @@
       </div>
 
       <!-- First-use empty state (no workout data at all) -->
-      <p v-if="!hasAnyData && !selectedDay" class="wtEmpty calEmptyState">
-        Log your first workout on the Workouts tab to see it here.
-      </p>
+      <div v-if="!hasAnyData && !selectedDay" class="wtEmpty calEmptyState">
+        <p>Your training days will show up here.</p>
+        <button class="calEmptyLogBtn" @click="logFirstWorkout">Log your first workout</button>
+      </div>
 
       <!-- Selected day detail -->
       <div v-if="selectedDay" class="calDetail">
         <div class="calDetailHeader">
           <p class="calDetailDate">{{ formatSelectedDay(selectedDay) }}</p>
-          <button class="calLogBtn" @click="openLogModal(selectedDay)">+ Log</button>
+          <button v-if="canLogOn(selectedDay)" class="calLogBtn" @click="openLogModal(selectedDay)">+ Log</button>
         </div>
         <div v-if="trainingMap[selectedDay]" class="calDetailTags">
           <!-- Daily workout summary -->
@@ -181,7 +182,7 @@
         <div class="calWeekDayCol">
           <span class="calWeekDayName">{{ day.shortName }}</span>
           <span class="calWeekDayNum" :class="{ calWeekDayNumToday: day.isToday }">{{ day.dayNum }}</span>
-          <button class="calWeekDayLogBtn" :aria-label="`Log workout for ${day.shortName} ${day.dayNum}`" @click="openLogModal(day.dateStr)">+</button>
+          <button v-if="canLogOn(day.dateStr)" class="calWeekDayLogBtn" :aria-label="`Log workout for ${day.shortName} ${day.dayNum}`" @click="openLogModal(day.dateStr)">+</button>
         </div>
         <div class="calWeekContent">
           <span v-if="day.exercises.length === 0" class="calWeekRest">Rest</span>
@@ -222,9 +223,10 @@
       </div>
 
       <!-- First-use empty state (no workout data at all) -->
-      <p v-if="!hasAnyData" class="wtEmpty calEmptyState">
-        Log your first workout on the Workouts tab to see it here.
-      </p>
+      <div v-if="!hasAnyData" class="wtEmpty calEmptyState">
+        <p>Your training days will show up here.</p>
+        <button class="calEmptyLogBtn" @click="logFirstWorkout">Log your first workout</button>
+      </div>
 
       <MuscleGroupRecovery
         v-if="hasRecoveryData"
@@ -349,7 +351,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, defineAsyncComponent } from 'vue'
 import { useWorkoutStore } from '../stores/workout'
-import { localDateKey, todayISO } from '../lib/dates'
+import { localDateKey } from '../lib/dates'
+import { useToday } from '../lib/today'
 import { useAnalytics } from '../composables/useAnalytics'
 import { useWeightUnit } from '../composables/useWeightUnit'
 import { usePRBaseline } from '../composables/usePRBaseline'
@@ -435,7 +438,21 @@ function setView(v: string) {
   logEvent('calendar_view_switch', { view: v })
 }
 
-const todayStr = todayISO()
+const today = useToday()
+
+/** Nothing has been lifted on a day that hasn't happened: the same cap the log
+ *  sheet's date field has, without which a future set outranks every real one
+ *  in the "most recent" derivations (#1382). */
+function canLogOn(dateStr: string): boolean {
+  return dateStr <= today.value
+}
+
+// A calendar still parked on the current day follows it over midnight. One the
+// user has navigated stays where they left it.
+watch(today, (now, was) => {
+  if (localDateKey(cursor.value) === was) cursor.value = new Date()
+  if (heatmapYear.value === Number(was.slice(0, 4))) heatmapYear.value = Number(now.slice(0, 4))
+})
 
 // True when the user has zero sets across all exercises (brand-new account)
 const hasAnyData = computed(() =>
@@ -484,7 +501,7 @@ const navLabel = computed(() => {
 })
 
 const isCurrentPeriod = computed(() => {
-  const now = new Date()
+  const now = new Date(today.value + 'T12:00:00')
   if (view.value === 'year') {
     return heatmapYear.value === now.getFullYear()
   }
@@ -557,13 +574,13 @@ const monthCells = computed(() => {
     const day = prevMonthDays - i
     const d = new Date(year, month - 1, day)
     const dateStr = localDateKey(d)
-    cells.push({ key: `p${day}`, day, dateStr, inMonth: false, isToday: dateStr === todayStr, exercises: trainingMap.value[dateStr] || [] })
+    cells.push({ key: `p${day}`, day, dateStr, inMonth: false, isToday: dateStr === today.value, exercises: trainingMap.value[dateStr] || [] })
   }
 
   for (let day = 1; day <= daysInMonth; day++) {
     const d = new Date(year, month, day)
     const dateStr = localDateKey(d)
-    cells.push({ key: `c${day}`, day, dateStr, inMonth: true, isToday: dateStr === todayStr, exercises: trainingMap.value[dateStr] || [] })
+    cells.push({ key: `c${day}`, day, dateStr, inMonth: true, isToday: dateStr === today.value, exercises: trainingMap.value[dateStr] || [] })
   }
 
   const rem = cells.length % 7
@@ -571,7 +588,7 @@ const monthCells = computed(() => {
     for (let day = 1; day <= 7 - rem; day++) {
       const d = new Date(year, month + 1, day)
       const dateStr = localDateKey(d)
-      cells.push({ key: `n${day}`, day, dateStr, inMonth: false, isToday: dateStr === todayStr, exercises: trainingMap.value[dateStr] || [] })
+      cells.push({ key: `n${day}`, day, dateStr, inMonth: false, isToday: dateStr === today.value, exercises: trainingMap.value[dateStr] || [] })
     }
   }
 
@@ -591,7 +608,7 @@ const weekDays = computed(() => {
       dateStr,
       shortName: SHORT_NAMES[i],
       dayNum: curr.getDate(),
-      isToday: dateStr === todayStr,
+      isToday: dateStr === today.value,
       exercises: trainingMap.value[dateStr] || []
     }
   })
@@ -692,9 +709,7 @@ const currentWeekStreak = computed(() => {
   if (weeks.length === 0) return 0
 
   // Get the current week's Monday
-  const now = new Date()
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-  const currentWeek = getISOWeekStart(todayStr)
+  const currentWeek = getISOWeekStart(today.value)
 
   // Also get previous week in case current week hasn't started yet
   const prevWeekDate = new Date(currentWeek + 'T12:00:00')
@@ -808,6 +823,12 @@ const exercisePickerDate = ref<string | null>(null)
 function openLogModal(dateStr: string) {
   exercisePickerDate.value = dateStr
   openPicker()
+}
+
+/** The empty state's way in: pick an exercise, or go create the first one. */
+function logFirstWorkout() {
+  if (store.activeExercises.length > 0) openLogModal(today.value)
+  else emit('create-exercise')
 }
 
 function pickExercise(exerciseId: string) {

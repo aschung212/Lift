@@ -894,4 +894,29 @@ describe('BodyweightTracker', () => {
       expect(sentiment.exists()).toBe(false)
     })
   })
+
+  describe('long histories', () => {
+    it('mounts a page of weigh-ins at a time', async () => {
+      entries = Array.from({ length: 120 }, (_, i) => makeEntry(`e-${i}`, 180 - i * 0.5, daysAgo(i)))
+      const wrapper = mountTracker()
+      expect(wrapper.findAll('.bwEntryList .wtSetRow')).toHaveLength(50)
+      // The 50th row's change is measured against the 51st, which is not mounted.
+      expect(wrapper.findAll('.bwEntryList .wtSetRow')[49].find('.bwDelta').text()).toContain('+')
+
+      const more = wrapper.find('.wtTimelineShowMore')
+      expect(more.text()).toBe('Show more (70 remaining)')
+      await more.trigger('click')
+      expect(wrapper.findAll('.bwEntryList .wtSetRow')).toHaveLength(100)
+      await wrapper.find('.wtTimelineShowMore').trigger('click')
+      expect(wrapper.findAll('.bwEntryList .wtSetRow')).toHaveLength(120)
+      expect(wrapper.find('.wtTimelineShowMore').exists()).toBe(false)
+      expect(wrapper.findAll('.bwEntryList .wtSetRow')[119].find('.bwDelta').exists()).toBe(false)
+    })
+
+    it('names the year on a weigh-in from an earlier one', () => {
+      const year = new Date().getFullYear() - 1
+      entries = [makeEntry('old', 180, `${year}-01-05`)]
+      expect(mountTracker().find('.wtSetDate').text()).toBe(`Jan 5, ${year}`)
+    })
+  })
 })

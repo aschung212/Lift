@@ -3108,6 +3108,10 @@ html.theme-fading .settingsSheet {
 
 .wtTagFilterBar::-webkit-scrollbar { display: none; }
 
+/* The calendar card has no padding of its own (its rows run edge to edge), so
+   the chips carry it, or the first one sits against the card's border. */
+.calCard .wtTagFilterBar { padding: 12px 16px; }
+
 .wtTagChip {
   font-size: 0.8125rem;  /* 13px */
   font-weight: 600;
@@ -7238,7 +7242,8 @@ html.theme-fading .settingsSheet {
   color: var(--text-muted);
 }
 
-.calLogBtn {
+.calLogBtn,
+.calEmptyLogBtn {
   font-size: var(--font-footnote);
   font-weight: 700;
   font-family: inherit;
@@ -7252,9 +7257,12 @@ html.theme-fading .settingsSheet {
   transition: background 0.12s;
 }
 
-.calLogBtn:hover {
+.calLogBtn:hover,
+.calEmptyLogBtn:hover {
   background: var(--accent-subtle);
 }
+
+.calEmptyLogBtn { margin-top: 12px; }
 
 /* ── Daily workout summary bar ────────────────────────────────── */
 .calSummaryBar {
@@ -7616,6 +7624,7 @@ html.theme-fading .settingsSheet {
 }
 
 .heatmapStatLabel {
+  text-align: center;
   font-size: var(--font-caption2);
   font-weight: 500;
   color: var(--text-muted);

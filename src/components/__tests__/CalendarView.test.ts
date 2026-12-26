@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { getLocalStorageMock, mockAnalytics, mockWeightUnit } from '../../__tests__/helpers'
 import { bodyweightFold } from '../../lib/bodyweightLoad'
 import { epley } from '../../lib/epley'
+import { refreshToday } from '../../lib/today'
 
 const localStorageMock = getLocalStorageMock()
 
@@ -310,7 +311,21 @@ describe('CalendarView', () => {
       const emptyState = wrapper.find('.calEmptyState')
       expect(emptyState.exists()).toBe(true)
       expect(emptyState.text()).toContain('Log your first workout')
-      expect(emptyState.text()).toContain('Workouts tab')
+    })
+
+    it('goes straight to creating an exercise from the empty state (#766)', async () => {
+      exercises = []
+      const wrapper = mountCalendar()
+      await wrapper.find('.calEmptyLogBtn').trigger('click')
+      expect(wrapper.emitted('create-exercise')).toHaveLength(1)
+    })
+
+    it('opens the exercise picker from the empty state when exercises exist (#766)', async () => {
+      exercises = makeExercises([])
+      const wrapper = mountCalendar()
+      await wrapper.find('.calEmptyLogBtn').trigger('click')
+      expect(wrapper.emitted('create-exercise')).toBeUndefined()
+      expect(wrapper.find('.wtExPickerRow').exists()).toBe(true)
     })
 
     it('hides first-use empty state when exercises have sets', () => {
@@ -448,11 +463,58 @@ describe('CalendarView', () => {
       expect(wrapper.find('.calWeekRowToday').exists()).toBe(true)
     })
 
-    it('shows "+ Log" button on each day row', async () => {
-      const wrapper = mountCalendar()
-      await wrapper.findAll('.calToggleBtn')[2].trigger('click')
+    it('offers "+ Log" on every day up to today and none after it (#1382)', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date(2026, 5, 10, 12, 0, 0)) // a Wednesday
+      try {
+        refreshToday()
+        const wrapper = mountCalendar()
+        await wrapper.findAll('.calToggleBtn')[2].trigger('click')
+        const offered = wrapper.findAll('.calWeekRow').map(r => r.find('.calWeekDayLogBtn').exists())
+        // Weeks start on Sunday or Monday; either way the offer stops at today.
+        const todayIdx = wrapper.findAll('.calWeekRow').findIndex(r => r.classes().includes('calWeekRowToday'))
+        expect(offered).toEqual(offered.map((_, i) => i <= todayIdx))
+        expect(todayIdx).toBeLessThan(6)
+      } finally {
+        vi.useRealTimers()
+        refreshToday()
+      }
+    })
 
-      expect(wrapper.findAll('.calWeekDayLogBtn').length).toBe(7)
+    it('has no "+ Log" on a selected future day in the month view (#1382)', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date(2026, 5, 10, 12, 0, 0))
+      try {
+        refreshToday()
+        const wrapper = mountCalendar()
+        const cell = (n: string) => wrapper.findAll('.calCell').find(c => c.text().trim().startsWith(n) && !c.classes().includes('calCellOther'))!
+        await wrapper.find('.calCellToday').trigger('click')
+        expect(wrapper.find('.calLogBtn').exists()).toBe(true)
+        await cell('20').trigger('click')
+        expect(wrapper.find('.calDetail').exists()).toBe(true)
+        expect(wrapper.find('.calLogBtn').exists()).toBe(false)
+      } finally {
+        vi.useRealTimers()
+        refreshToday()
+      }
+    })
+
+    it('follows the day when the app is resumed after midnight', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date(2026, 11, 31, 21, 0, 0))
+      try {
+        refreshToday()
+        const wrapper = mountCalendar()
+        expect(wrapper.find('.calCellToday').text()).toContain('31')
+        vi.setSystemTime(new Date(2027, 0, 1, 7, 0, 0))
+        refreshToday()
+        await nextTick()
+        expect(wrapper.find('.calCellToday').text().trim()).toMatch(/^1\b/)
+        expect(wrapper.find('.calNav').text()).toContain('January 2027')
+      } finally {
+        vi.useRealTimers()
+        refreshToday()
+      }
     })
 
     it('navigates weeks with arrows', async () => {
@@ -749,6 +811,13 @@ describe('CalendarView', () => {
       expect(wrapper.find('.calGrid').exists()).toBe(false)
       // Year toggle button should be active
       expect(wrapper.findAll('.calToggleBtn')[0].classes()).toContain('active')
+    })
+
+    it('shows the year alone, without the week view under it', async () => {
+      const wrapper = mountCalendar()
+      await wrapper.findAll('.calToggleBtn')[0].trigger('click')
+      expect(wrapper.find('.calWeek').exists()).toBe(false)
+      expect(wrapper.find('.calWeekRow').exists()).toBe(false)
     })
 
     it('hides month/week navigation in year view', async () => {

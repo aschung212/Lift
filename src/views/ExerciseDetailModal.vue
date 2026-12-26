@@ -47,7 +47,7 @@
             <div class="wtSetList">
               <p v-if="exercise.sets.length === 0" class="wtSetEmpty">No sets logged yet.</p>
               <template v-for="group in groupedSets" :key="group.key">
-                <p class="wtSetDateHeader">{{ formatShortDate(group.key + 'T12:00:00') }}</p>
+                <p class="wtSetDateHeader">{{ formatHistoryDate(group.key, today) }}</p>
                 <div class="wtSetCard">
                   <div
                     v-for="set in group.sets"
@@ -116,7 +116,7 @@
                     <span v-if="i === 0" class="wtPRCardBadge">Current</span>
                   </div>
                   <div class="wtPRCardBottom">
-                    <span>{{ formatShortDate(setDayKey(pr.date) + 'T12:00:00') }}</span>
+                    <span>{{ formatHistoryDate(setDayKey(pr.date), today) }}</span>
                     <span class="wtPRCardSep">·</span>
                     <span>e1RM<InfoPopover
                       v-if="i === 0"
@@ -154,7 +154,8 @@ import { usePRBaseline } from '../composables/usePRBaseline'
 import { useSwipeToDismiss } from '../composables/useSwipeToDismiss'
 import { useFocusTrap } from '../composables/useFocusTrap'
 import { usePreferencesStore } from '../stores/preferences'
-import { setDayKey, formatShortDate } from '../lib/dates'
+import { setDayKey, formatHistoryDate } from '../lib/dates'
+import { useToday } from '../lib/today'
 import { buildWarmupSetIds } from '../lib/classifyWarmupSets'
 import { formatSetLoad, setLoadParts, type SetLoadParts } from '../lib/bodyweightLoad'
 import ExerciseGraph from '../components/ExerciseGraph.vue'
@@ -182,6 +183,7 @@ const emit = defineEmits<{
 
 const store = useWorkoutStore()
 const prefs = usePreferencesStore()
+const today = useToday()
 const { weightUnit, displayWeight } = useWeightUnit()
 const { prBaselineDate } = usePRBaseline()
 
@@ -302,7 +304,7 @@ function toggleSetActions(setId: string) {
  */
 function setRowLabel(set: WorkoutSet, dayKey: string): string {
   const parts = [
-    `${formatShortDate(dayKey + 'T12:00:00')}: ${setLoad(set)} × ${set.reps}`,
+    `${formatHistoryDate(dayKey, today.value)}: ${setLoad(set)} × ${set.reps}`,
   ]
   // The badge spans carry their own aria-labels, but a child's label does not
   // reach a parent that has one of its own — so restate them here or they are

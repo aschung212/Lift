@@ -91,11 +91,13 @@ describe('computeWeeklyGoal day bucketing (#1293)', () => {
   it('does not raise a false "streak at risk" alarm on a week that is on track', () => {
     withTZ('Asia/Tokyo', () => {
       const ex = makeExercise([
+        { date: endOfDay('2026-04-24') },
         { date: endOfDay('2026-04-25') },
-        { date: endOfDay('2026-04-26') },
       ])
-      // target 3, trained 2, 1 day left (Sunday) → needed 1 is coverable.
-      const result = computeWeeklyGoal([ex], 3, new Date(sundayEvening))
+      // Saturday evening, target 3, trained Fri + Sat: Sunday covers the one
+      // still needed. A raw derivation drops Saturday's sets as "tomorrow" and
+      // counts Friday's as today's, so it needs two days and finds one.
+      const result = computeWeeklyGoal([ex], 3, new Date('2026-04-25T20:00:00'))
       expect(result.atRisk).toBe(false)
     })
   })

@@ -24,7 +24,7 @@
             <button class="previewToggle" @click="isPreviewMode = true">Go read-only</button>
           </template>
         </div>
-        <div v-if="authNeedsReauth" class="previewBanner" role="status">
+        <div v-if="authNeedsReauth && !isGuest" class="previewBanner" role="status">
           Session expired — sign in again to resume syncing
           <button class="previewToggle" @click="handleSignOut">Sign in</button>
         </div>
@@ -355,6 +355,7 @@ import { setupSyncRecovery } from './composables/useSyncRecovery'
 import { setupHealthSync } from './composables/useHealthSync'
 import { useAppBadge } from './composables/useAppBadge'
 import { todayISO } from './lib/dates'
+import { setupDayRollover } from './lib/today'
 import { useOnboarding } from './composables/useOnboarding'
 import { useTabRouting } from './composables/useTabRouting'
 import { useRestTimer } from './composables/useRestTimer'
@@ -847,6 +848,7 @@ onMounted(async () => {
   // reconciliation pushes inside each store's fetch stayed parked — until the
   // user fully relaunched the app.
   teardownSyncRecovery = setupSyncRecovery()
+  teardownDayRollover = setupDayRollover()
   // Apple Health bodyweight write-sync (#1420): a no-op everywhere but the
   // native iOS shell, where it subscribes to the bodyweight store so a weigh-in
   // reaches Health as it is logged.
@@ -915,6 +917,7 @@ onMounted(async () => {
 })
 let unsubCrossTab: (() => void) | null = null
 let teardownSyncRecovery: (() => void) | null = null
+let teardownDayRollover: (() => void) | null = null
 let teardownHealthSync: (() => void) | null = null
 let teardownRestTimerIntent: (() => void) | null = null
 onUnmounted(() => {
@@ -925,6 +928,7 @@ onUnmounted(() => {
   clearAppBadge()
   unsubCrossTab?.()
   teardownSyncRecovery?.()
+  teardownDayRollover?.()
   teardownHealthSync?.()
   teardownRestTimerIntent?.()
 })

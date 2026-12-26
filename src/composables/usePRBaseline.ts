@@ -33,7 +33,7 @@
 
 import { computed, type ComputedRef } from 'vue'
 import { usePreferencesStore } from '../stores/preferences'
-import { todayISO } from '../lib/dates'
+import { useToday } from '../lib/today'
 import {
   resolveStrengthBaseline,
   type StrengthBaselineMode,
@@ -58,21 +58,19 @@ export interface UsePRBaselineReturn {
 
 export function usePRBaseline(): UsePRBaselineReturn {
   const prefs = usePreferencesStore()
+  const today = useToday()
 
   const prBaselineAnchor = computed(() => prefs.prBaselineDate)
   const strengthBaselineMode = computed(() => prefs.strengthBaselineMode)
   const recentBaselineWeeks = computed(() => prefs.recentBaselineWeeks)
 
-  // Recomputes when any stored input changes. `todayISO()` is read inside, so a
-  // session left open across midnight keeps yesterday's window start until the
-  // next preference change — an off-by-one-day boundary on a multi-week window,
-  // which is the same staleness every other `todayISO()` call site accepts.
+  // Recomputes when any stored input changes, and when the day rolls over.
   const prBaselineDate = computed(() =>
     resolveStrengthBaseline({
       mode: prefs.strengthBaselineMode,
       anchor: prefs.prBaselineDate,
       weeks: prefs.recentBaselineWeeks,
-      todayKey: todayISO(),
+      todayKey: today.value,
     }),
   )
 
