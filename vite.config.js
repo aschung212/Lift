@@ -14,6 +14,9 @@ const pkg = JSON.parse(readFileSync('./package.json', 'utf-8'))
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    // Every component is `<script setup>`, so Vue's Options API runtime is dead
+    // weight in the bundle. `bundleFlagsRegression.test.ts` keeps both true.
+    __VUE_OPTIONS_API__: 'false',
   },
   optimizeDeps: {
     esbuildOptions: {
