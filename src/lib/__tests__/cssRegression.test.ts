@@ -265,6 +265,10 @@ describe('CSS regression tests', () => {
   })
 
   describe('settings navigation touch targets', () => {
+    it('.wtTagChip.wtSuggestChip has min-height: 44px', () => {
+      expect(getRuleLines('.wtTagChip.wtSuggestChip').some(l => l.includes('min-height') && l.includes('44px'))).toBe(true)
+    })
+
     it.each(['.settingsNavBtn', '.settingsRowBtn'])('%s has min-height: 44px', sel => {
       expect(getRuleLines(sel).some(l => l.includes('min-height') && l.includes('44px'))).toBe(true)
     })

@@ -2994,6 +2994,25 @@ html.modal-open .tabContent {
 
 .wtTagFilterBar::-webkit-scrollbar { display: none; }
 
+/* Suggested sessions: full 44pt chips, since this is the row meant to be tapped
+   first and the filter rows below stay compact. */
+.wtSuggestBar { align-items: center; }
+
+.wtSuggestLabel {
+  flex-shrink: 0;
+  font-size: var(--font-caption1);
+  color: var(--text-secondary);
+}
+
+.wtTagChip.wtSuggestChip {
+  min-height: 44px;
+  padding: 8px 16px;
+}
+
+.wtSuggestGym {
+  font-weight: 400;
+}
+
 /* The calendar card has no padding of its own (its rows run edge to edge), so
    the chips carry it, or the first one sits against the card's border. */
 .calCard .wtTagFilterBar { margin: 0; padding: 12px 16px; }

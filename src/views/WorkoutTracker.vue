@@ -69,6 +69,14 @@
       <span class="srOnly" role="status" aria-live="polite" aria-atomic="true">{{ searchResultAnnouncement }}</span>
     </div>
 
+    <!-- Predicted gym + muscle groups for today, applied to both rows below in one tap -->
+    <SessionSuggestions
+      v-if="listView === 'exercises' && suggestions.length > 0"
+      :suggestions="suggestions"
+      :is-active="isActiveSuggestion"
+      @toggle="applySuggestion"
+    />
+
     <!-- Gym filter chips (#961) — exclusive select, above the additive tag row.
          Hidden until a gym exists: most lifters train in one place, and the
          first gym can be added from the exercise form, the exercise editor or
@@ -1018,12 +1026,15 @@ import TagManagerModal from '../components/TagManagerModal.vue'
 import GymManagerModal from '../components/GymManagerModal.vue'
 import ExercisePickerModal from '../components/ExercisePickerModal.vue'
 import SessionPlanCard from '../components/SessionPlanCard.vue'
+import SessionSuggestions from '../components/SessionSuggestions.vue'
 import { useGymActions } from '../composables/useGymActions'
 import { isTextEntry, isTouchPrimary } from '../lib/textEntry'
 import { ladderChipScrollLeft } from '../lib/ladderScroll'
 import { MAX_WEIGHT, MAX_REPS } from '../lib/inputLimits'
 import { MAX_GYMS, GYM_NAME_MAX_LENGTH } from '../lib/gyms'
 import { useExerciseFilters } from '../composables/useExerciseFilters'
+import { useSessionSuggestions } from '../composables/useSessionSuggestions'
+import type { SessionCombo } from '../lib/sessionSuggestion'
 import { useSetDraft } from '../composables/useSetDraft'
 import { usePlateStack } from '../composables/usePlateStack'
 import { useAddedLoad } from '../composables/useAddedLoad'
@@ -1139,6 +1150,22 @@ const {
   allTags: () => store.allTags,
   allGyms: () => allGyms.value,
 })
+
+const { suggestions, isActive: isActiveSuggestion, toggleSuggestion, noteSetLogged } = useSessionSuggestions({
+  activeExercises: () => store.activeExercises,
+  allGyms: () => allGyms.value,
+  today,
+  activeGymFilter,
+  effectiveGymFilter,
+  activeTagFilters,
+  searchQuery,
+})
+
+function applySuggestion(combo: SessionCombo) {
+  // The rank only: gym and tag names are the user's own words.
+  logEvent('session_suggestion_tapped', { rank: suggestions.value.indexOf(combo) + 1 })
+  toggleSuggestion(combo)
+}
 
 /**
  * Screen-reader confirmation for the set-save path (#1148, WCAG 2.2 SC 4.1.3
@@ -2039,6 +2066,7 @@ function saveSet() {
       store.logSet(exerciseId, effWeightLbs, effReps, date.value, {
         attemptedNextRep: attemptedNextRep.value,
       })
+      noteSetLogged(date.value)
       touchRememberedDate()
       recordNudgeAcceptIfAny(exerciseId, effWeightLbs)
       logEvent('set_log', { exercise: selectedExerciseName.value, isPR: wasPR })
