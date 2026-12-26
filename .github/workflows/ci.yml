@@ -738,8 +738,21 @@ jobs:
       # true, renumber the offending file past the remote's last applied
       # migration instead of widening this flag.
       - name: Push migrations
-        run: supabase db push --linked --include-all
+        # CLI v3 will not change a hosted database without a confirmation, and a
+        # CI run cannot answer a prompt, so the push needs `--yes`. That answers
+        # every prompt, so it is only given for migrations confirmed by name: a
+        # pull request that adds one sets CONFIRMED_THROUGH to its timestamp.
+        # supabaseCli.test.ts fails that pull request until it does (#1660).
+        run: |
+          MIGRATIONS=(supabase/migrations/*.sql) # a glob expands in sorted order
+          NEWEST=$(basename "${MIGRATIONS[-1]}" | cut -d_ -f1)
+          if [ "$NEWEST" -gt "$CONFIRMED_THROUGH" ]; then
+            echo "::error::Migration $NEWEST is not confirmed for production. Set CONFIRMED_THROUGH in ci.yml in the pull request that adds it."
+            exit 1
+          fi
+          supabase db push --linked --include-all --yes
         env:
+          CONFIRMED_THROUGH: '20261226010000'
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
 
