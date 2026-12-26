@@ -11,6 +11,10 @@
               type="text"
               class="repMaxInput"
               autocomplete="off"
+              autocapitalize="words"
+              autocorrect="off"
+              spellcheck="false"
+              enterkeyhint="done"
               maxlength="50"
             />
           </div>
@@ -32,6 +36,9 @@
                 v-model.trim="newTagInput"
                 type="text"
                 autocomplete="off"
+                autocapitalize="words"
+                autocorrect="off"
+                spellcheck="false"
                 placeholder="Tag name"
                 maxlength="30"
                 class="wtTagInlineInput"
@@ -111,7 +118,7 @@
                     autocomplete="off"
                     class="iosStepperInput"
                     aria-label="Starting weight"
-                    @focus="($event.target as HTMLInputElement)?.select(); scrollInputAboveKeyboard($event.target as HTMLElement)"
+                    @focus="($event.target as HTMLInputElement)?.select()"
                     @blur="editBarWeight = Math.max(0, Math.min(MAX_WEIGHT, Math.round(Number(($event.target as HTMLInputElement).value) || 0))); editBarWeightEditing = false"
                   />
                   <button v-else class="iosStepperValue iosStepperValueTappable" @click="editBarWeightEditing = true; nextTick(() => editBarWeightInputEl?.focus())">{{ editBarWeight }} {{ weightUnit }}</button>
@@ -207,6 +214,9 @@
                 v-model.trim="newGymInput"
                 type="text"
                 autocomplete="off"
+                autocapitalize="words"
+                autocorrect="off"
+                spellcheck="false"
                 placeholder="Gym name"
                 :maxlength="GYM_NAME_MAX_LENGTH"
                 class="wtTagInlineInput"
@@ -282,7 +292,6 @@ import { ref, computed, watch, nextTick } from 'vue'
 import type { Exercise } from '../stores/workout'
 import { useWeightUnit } from '../composables/useWeightUnit'
 import { useFocusTrap } from '../composables/useFocusTrap'
-import { scrollInputAboveKeyboard } from '../lib/keyboardViewport'
 import { MAX_WEIGHT, MAX_EXERCISE_NOTES_LENGTH } from '../lib/inputLimits'
 import {
   DEFAULT_INTENSITY_MAX_REPS,

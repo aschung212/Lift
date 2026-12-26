@@ -1,5 +1,8 @@
 import { ref, onUnmounted, type Ref } from 'vue'
 
+/** Duration of the slide-out below. */
+const SLIDE_OUT_MS = 150
+
 interface SwipeToDismissOptions {
   /** Minimum distance (px) to trigger dismiss. Default: 80 */
   threshold?: number
@@ -38,6 +41,7 @@ export function useSwipeToDismiss(options: SwipeToDismissOptions): UseSwipeToDis
   let startTime = 0
   let currentY = 0
   let tracking = false
+  let settleTimer: ReturnType<typeof setTimeout> | undefined
 
   function onTouchStart(e: TouchEvent) {
     const container = el.value
@@ -93,10 +97,22 @@ export function useSwipeToDismiss(options: SwipeToDismissOptions): UseSwipeToDis
       // Animate out
       container.style.transition = 'transform 0.15s ease-in'
       offsetY.value = container.offsetHeight
-      container.addEventListener('transitionend', () => {
+      // `transitionend` never arrives if iOS freezes the page mid-animation, or
+      // if the sheet was already dragged its full height. Without the timer the
+      // sheet stayed off-screen with the app locked behind it.
+      let settled = false
+      const settle = () => {
+        if (settled) return
+        settled = true
+        clearTimeout(settleTimer)
+        container.removeEventListener('transitionend', onSlideOut)
         onDismiss()
         offsetY.value = 0
-      }, { once: true })
+      }
+      // It also bubbles, so a button fading inside the sheet must not count.
+      const onSlideOut = (e: Event) => { if (e.target === container) settle() }
+      container.addEventListener('transitionend', onSlideOut)
+      settleTimer = setTimeout(settle, SLIDE_OUT_MS + 100)
     } else {
       // Snap back
       container.style.transition = 'transform 0.2s ease-out'
@@ -104,16 +120,28 @@ export function useSwipeToDismiss(options: SwipeToDismissOptions): UseSwipeToDis
     }
   }
 
+  // iOS takes the touch away for a system gesture, a call or an alert. There is
+  // no touchend then, so the sheet has to be put back here.
+  function onTouchCancel() {
+    tracking = false
+    if (!isDragging.value) return
+    isDragging.value = false
+    if (el.value) el.value.style.transition = 'transform 0.2s ease-out'
+    offsetY.value = 0
+  }
+
   function bindEvents(element: HTMLElement) {
     element.addEventListener('touchstart', onTouchStart, { passive: true })
     element.addEventListener('touchmove', onTouchMove, { passive: false })
     element.addEventListener('touchend', onTouchEnd, { passive: true })
+    element.addEventListener('touchcancel', onTouchCancel, { passive: true })
   }
 
   function unbindEvents(element: HTMLElement) {
     element.removeEventListener('touchstart', onTouchStart)
     element.removeEventListener('touchmove', onTouchMove)
     element.removeEventListener('touchend', onTouchEnd)
+    element.removeEventListener('touchcancel', onTouchCancel)
   }
 
   let boundEl: HTMLElement | null = null
@@ -137,6 +165,7 @@ export function useSwipeToDismiss(options: SwipeToDismissOptions): UseSwipeToDis
   }
 
   onUnmounted(() => {
+    clearTimeout(settleTimer)
     detach()
   })
 

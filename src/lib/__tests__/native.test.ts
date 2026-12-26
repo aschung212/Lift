@@ -23,6 +23,7 @@ describe('initNativePlugins', () => {
     const mockSetStyle = vi.fn()
     const mockSetOverlays = vi.fn()
     const mockAddListener = vi.fn()
+    const mockAccessoryBar = vi.fn()
 
     vi.doMock('../platform', () => ({
       isNative: true,
@@ -38,6 +39,7 @@ describe('initNativePlugins', () => {
     vi.doMock('@capacitor/keyboard', () => ({
       Keyboard: {
         addListener: mockAddListener,
+        setAccessoryBarVisible: mockAccessoryBar,
       },
     }))
 
@@ -46,6 +48,8 @@ describe('initNativePlugins', () => {
 
     expect(mockSetStyle).toHaveBeenCalledWith({ style: 'DARK' })
     expect(mockSetOverlays).toHaveBeenCalledWith({ overlay: true })
+    // The plugin hides this bar on load, and the numeric pads have no other "Done".
+    expect(mockAccessoryBar).toHaveBeenCalledWith({ isVisible: true })
     expect(mockAddListener).toHaveBeenCalledTimes(2)
     expect(mockAddListener).toHaveBeenCalledWith('keyboardWillShow', expect.any(Function))
     expect(mockAddListener).toHaveBeenCalledWith('keyboardWillHide', expect.any(Function))
@@ -75,5 +79,6 @@ describe('initNativePlugins', () => {
     expect(showCallback).not.toBeNull()
     showCallback!({ keyboardHeight: 300 })
     expect(document.documentElement.style.getPropertyValue('--keyboard-height')).toBe('300px')
+    expect(document.documentElement.classList.contains('native-keyboard-open')).toBe(true)
   })
 })

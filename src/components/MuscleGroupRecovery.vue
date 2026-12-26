@@ -221,7 +221,7 @@ function onShow(tag: string) {
      48px at the default root); a px width clips two digits once text is
      raised, which is how LIFT-1376's font-size fix left this half-done. */
   width: 3rem;
-  min-height: 36px;
+  min-height: 44px;
   padding: 8px;
   /* Token, not a raw px: the scale is rem-anchored so text honors Dynamic
      Type, and callout is the 16px iOS focus-zoom floor (LIFT-1376). */
