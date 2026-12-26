@@ -276,7 +276,7 @@
   <Teleport to="body"><Transition name="overlay">
     <div v-if="logModalOpen" class="repMaxOverlay" @click.self="closeLogModal" @keydown.escape="closeLogModal">
       <div class="repMaxModal" role="dialog" aria-modal="true" aria-labelledby="cal-modal-title">
-        <h2 id="cal-modal-title">{{ store.exercises.find(e => e.id === logModal.exerciseId)?.name || 'Log a Set' }}</h2>
+        <h2 id="cal-modal-title">{{ logModalExercise?.name || 'Log a Set' }}</h2>
         <p class="wtModalSubtitle">{{ formatSelectedDay(logModal.date) }}</p>
 
         <div class="wtInputRow">
@@ -329,8 +329,8 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, defineAsyncComponent } from 'vue'
-import { useWorkoutStore } from '../stores/workout'
-import { localDateKey } from '../lib/dates'
+import { currentExerciseId, useWorkoutStore } from '../stores/workout'
+import { localDateKey, setDayKey } from '../lib/dates'
 import { useToday } from '../lib/today'
 import { useAnalytics } from '../composables/useAnalytics'
 import { useWeightUnit } from '../composables/useWeightUnit'
@@ -633,7 +633,7 @@ const allDaySets = computed(() => {
   const map = new Map<string, number>()
   for (const exercise of store.exercises) {
     for (const set of exercise.sets) {
-      const day = set.date.slice(0, 10)
+      const day = setDayKey(set.date)
       map.set(day, (map.get(day) || 0) + 1)
     }
   }
@@ -837,6 +837,15 @@ function createExerciseFromPicker() {
 const logModalExercise = computed(() =>
   store.exercises.find(e => e.id === logModal.value.exerciseId),
 )
+
+// As on the log sheet: follow a merged exercise, and close on a deleted one
+// rather than save to nothing.
+watch(() => store.exercises, (exercises) => {
+  if (!logModalOpen.value) return
+  const id = currentExerciseId(exercises, logModal.value.exerciseId)
+  if (id) logModal.value.exerciseId = id
+  else closeLogModal()
+})
 
 // Same copy rule as the log sheet: the field means ADDED weight on a
 // bodyweight-loaded exercise, and "135" is a barbell's placeholder.

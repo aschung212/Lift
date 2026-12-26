@@ -53,6 +53,26 @@ describe('useTabRouting', () => {
       expect(activeTab.value).toBe('workouts')
     })
 
+    it.each([['', 'weight'], ['?tab=weight', null]])(
+      'never opens on a tab the user switched off (search %j, persisted %s) (#1381)',
+      (search, persisted) => {
+        if (persisted) localStorage.setItem('active-tab', persisted)
+        const { activeTab } = useTabRouting({ scrollContainer: ref(null), search, isEnabled: id => id !== 'weight' })
+        expect(activeTab.value).toBe('workouts')
+      },
+    )
+
+    it('falls back to the first tab still switched on (#1381)', () => {
+      const { activeTab } = useTabRouting({ scrollContainer: ref(null), search: '', isEnabled: id => id === 'weight' })
+      expect(activeTab.value).toBe('weight')
+    })
+
+    it('ignores a persisted id that is not a tab', () => {
+      localStorage.setItem('active-tab', 'history')
+      const { activeTab } = useTabRouting({ scrollContainer: ref(null), search: '' })
+      expect(activeTab.value).toBe('workouts')
+    })
+
     it('exposes the three valid tabs', () => {
       expect([...VALID_TABS]).toEqual(['workouts', 'calendar', 'weight'])
     })

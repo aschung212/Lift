@@ -110,9 +110,8 @@ export function markBarWeightRepairDone(): void {
 /**
  * Drop every materialized bar weight, in place, and return how many were cleared.
  *
- * Mutates rather than copying because the workout store holds `exercises` in a
- * `shallowRef` and mutates entries in place everywhere else (the array identity
- * is load-bearing for `triggerRef`). `updated_at` is left untouched — see above.
+ * Mutates rather than copying: it runs on the freshly parsed payload, before the
+ * store hands `exercises` to any reader. `updated_at` is left untouched — see above.
  */
 export function repairMaterializedBarWeights(exercises: Exercise[]): number {
   let repaired = 0

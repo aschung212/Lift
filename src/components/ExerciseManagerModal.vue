@@ -122,11 +122,7 @@ const props = defineProps<{
   open: boolean
   /**
    * All exercises (including archived) — the rows, and the source of each
-   * row's live gym/tag membership. Hosts must bind a FRESH-IDENTITY array
-   * (e.g. `computed(() => [...store.exercises])`): the workout store mutates
-   * exercises in place behind a shallowRef, so a stable array identity lets
-   * Vue skip this modal's re-render and the chips would freeze while the
-   * modal stays open (#963).
+   * row's live gym/tag membership.
    */
   exercises: Exercise[]
   /** The synced gym list (preferences store) — chips in each row's Gym section. */

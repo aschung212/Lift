@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
   decideWelcomeBack,
+  isStillAway,
   readWelcomeBackState,
   markWelcomedBack,
   INACTIVITY_GAP_DAYS,
@@ -80,5 +81,19 @@ describe('welcome-back storage', () => {
   it('falls back to default on corrupt storage', () => {
     localStorage.setItem(WELCOME_BACK_KEY, '{not json')
     expect(readWelcomeBackState()).toEqual({ acknowledgedWorkoutDate: '' })
+  })
+})
+
+describe('isStillAway', () => {
+  const decision = { lastWorkoutDate: '2026-11-01', daysAway: 30 }
+
+  it('holds until a newer workout exists, logged here or synced in', () => {
+    expect(isStillAway(decision, ['2026-10-30', '2026-11-01'])).toBe(true)
+    expect(isStillAway(decision, ['2026-10-30', '2026-11-01', '2026-12-01'])).toBe(false)
+  })
+
+  it('is false with no decision, or no history left', () => {
+    expect(isStillAway(null, ['2026-11-01'])).toBe(false)
+    expect(isStillAway(decision, [])).toBe(false)
   })
 })

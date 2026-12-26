@@ -176,7 +176,7 @@
   <!-- Exercise Manager (#1252) — the inverse view: one row per exercise -->
   <ExerciseManagerModal
     :open="exerciseManagerOpen"
-    :exercises="liveExercises"
+    :exercises="workoutStore.exercises"
     :gyms="prefs.gyms"
     :all-tags="workoutStore.allTags"
     @close="exerciseManagerOpen = false"
@@ -188,7 +188,7 @@
   <GymManagerModal
     :open="gymManagerOpen"
     :gyms="prefs.gyms"
-    :exercises="liveExercises"
+    :exercises="workoutStore.exercises"
     @close="gymManagerOpen = false"
     @create-gym="gymActions.createGym"
     @rename-gym="gymActions.renameGym"
@@ -265,14 +265,9 @@ const workoutStore = useWorkoutStore()
 // ── Gym manager (#961) ──────────────────────────────────────────
 const gymManagerOpen = ref(false)
 const gymActions = useGymActions()
-// Fresh-identity exercises for the manager checklist (#963): the workout
-// store mutates in place behind a shallowRef, so binding the raw array would
-// freeze the modal's checkmarks/counts while open (see WorkoutTracker's
-// liveExercises for the full story).
-const liveExercises = computed(() => [...workoutStore.exercises])
 
 // ── Exercise manager (#1252) ────────────────────────────────────
-// Shares gymActions + liveExercises with the gym manager above; tag toggles go
+// Shares gymActions with the gym manager above; tag toggles go
 // straight to the store, which owns that primitive (see toggleExerciseTag).
 const exerciseManagerOpen = ref(false)
 

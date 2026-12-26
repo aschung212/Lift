@@ -384,7 +384,10 @@ const isArchived = computed(() => !!props.exercise?.archived_at)
 
 const focusTrap = useFocusTrap()
 
-watch(() => props.exercise, async (exercise) => {
+// Keyed on the id, not the object: every store change hands out a new object for
+// the same exercise, and re-seeding on one would wipe a half-finished edit.
+watch(() => props.exercise?.id, async () => {
+  const exercise = props.exercise
   if (exercise) {
     editName.value = exercise.name
     editTags.value = [...(exercise.tags || [])]

@@ -4068,3 +4068,36 @@ describe('Invariant: every auth sign-out names its scope (LIFT-1541)', () => {
     expect(violations).toEqual([])
   })
 })
+
+/**
+ * The workout store edits exercises in place and then publishes new array and
+ * exercise objects. `triggerRef` re-runs direct readers only, so a computed that
+ * passes the same object along never wakes what is built on it: the Calendar tab
+ * froze after its first render that way.
+ */
+describe('Invariant: the workout store publishes exercises, never triggerRef', () => {
+  const TRIGGER = /\btriggerRef\(\s*exercises\s*\)/
+
+  it('has one publisher, and no bare trigger', () => {
+    const store = getSourceFiles().find(f => f.path === join('stores', 'workout.ts'))
+    expect(store).toBeDefined()
+    const code = stripComments(store!.content)
+    expect(code.match(/_publishExercises\(\)/g)!.length).toBeGreaterThan(10)
+    expect(code).not.toMatch(TRIGGER)
+  })
+
+  it('flags the bare trigger (self-test)', () => {
+    expect('    triggerRef(exercises)').toMatch(TRIGGER)
+  })
+})
+
+/** Screens bucket by `setDayKey`; the raw prefix is another day on some evenings (#746, #1242). */
+describe('Invariant: no screen buckets a stored date by its raw prefix', () => {
+  const RAW_PREFIX = /\.date\.slice\(0, 10\)/
+
+  it('in any view, component or composable', () => {
+    const files = getSourceFiles().filter(f => /^(views|components|composables)\b/.test(f.path))
+    expect(files.length).toBeGreaterThan(50)
+    expect(files.filter(f => RAW_PREFIX.test(stripComments(f.content))).map(f => f.path)).toEqual([])
+  })
+})

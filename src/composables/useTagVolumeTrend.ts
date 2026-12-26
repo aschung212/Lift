@@ -1,7 +1,7 @@
 import { computed, type ComputedRef, type Ref } from 'vue'
 import type { Exercise } from '../stores/workout'
 import type { TimeSeriesEntry } from './useSVGTimeSeries'
-import { localDateKey } from '../lib/dates'
+import { localDateKey, setDayKey } from '../lib/dates'
 import { effectiveSetWeight } from '../lib/bodyweightLoad'
 
 export interface UseTagVolumeTrendReturn {
@@ -48,7 +48,7 @@ export function useTagVolumeTrend(exercises: Ref<Exercise[]>): UseTagVolumeTrend
     for (const exercise of exercises.value) {
       if (!exercise.tags || exercise.tags.length === 0) continue
       for (const set of exercise.sets) {
-        const wk = mondayOfWeek(set.date.slice(0, 10))
+        const wk = mondayOfWeek(setDayKey(set.date))
         if (globalLast === null || wk > globalLast) globalLast = wk
         const vol = effectiveSetWeight(set, exercise) * set.reps
         for (const tag of exercise.tags) {

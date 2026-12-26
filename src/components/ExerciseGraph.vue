@@ -162,10 +162,12 @@ import { detectPlateau } from '../lib/plateau'
 import ChartAreaFill from './ChartAreaFill.vue'
 import type { Exercise } from '../stores/workout'
 import { effectiveSetWeight } from '../lib/bodyweightLoad'
-import { localDateKey } from '../lib/dates'
+import { localDateKey, setDayKey } from '../lib/dates'
+import { useToday } from '../lib/today'
 
 const { weightUnit, displayWeight } = useWeightUnit()
 const { prBaselineDate } = usePRBaseline()
+const today = useToday()
 
 const props = defineProps<{
   exercise: Exercise
@@ -253,7 +255,7 @@ const dailyBest = computed((): [string, number][] => {
   const m = metric.value
   const ex = props.exercise
   for (const s of ex.sets) {
-    const day = s.date.slice(0, 10) // YYYY-MM-DD
+    const day = setDayKey(s.date)
     if (baseline && day < baseline) continue
     if (m === 'volume') {
       byDate[day] = (byDate[day] ?? 0) + effectiveSetWeight(s, ex) * s.reps
@@ -276,7 +278,7 @@ const dailyBestE1RM = computed((): { date: string; value: number }[] => {
   const byDate: Record<string, number> = {}
   const baseline = prBaselineDate.value
   for (const s of props.exercise.sets) {
-    const day = s.date.slice(0, 10) // YYYY-MM-DD
+    const day = setDayKey(s.date)
     if (baseline && day < baseline) continue
     if (byDate[day] === undefined || s.estimated1RM > byDate[day]) byDate[day] = s.estimated1RM
   }
@@ -312,7 +314,7 @@ const graphDataAll = computed((): TimeSeriesEntry[] => {
 // Cutoff date (YYYY-MM-DD) for the selected window, or null for all-time.
 const cutoffDate = computed((): string | null => {
   if (period.value === null) return null
-  const cutoff = new Date()
+  const cutoff = new Date(today.value + 'T12:00:00')
   cutoff.setDate(cutoff.getDate() - period.value)
   // Local day key, matching the points being filtered (`setDayKey`): a UTC one is
   // already tomorrow on an Americas evening and clipped the window's oldest day.
@@ -322,7 +324,7 @@ const cutoffDate = computed((): string | null => {
 const graphData = computed((): TimeSeriesEntry[] => {
   const cutoff = cutoffDate.value
   if (!cutoff) return graphDataAll.value
-  return graphDataAll.value.filter(d => d.date.slice(0, 10) >= cutoff)
+  return graphDataAll.value.filter(d => d.date >= cutoff)
 })
 
 // Whether there is enough history to render a chart at all (independent of the
@@ -334,8 +336,8 @@ const hasGraph = computed(() => graphDataAll.value.length >= 2)
 // still spans the chart rather than bunching at one edge. Null = data-derived.
 const periodTimeRange = computed(() => {
   if (period.value === null) return null
-  const now = new Date()
-  const start = new Date()
+  const now = new Date(today.value + 'T12:00:00')
+  const start = new Date(now)
   start.setDate(now.getDate() - period.value)
   return {
     t0: new Date(localDateKey(start) + 'T12:00:00').getTime(),
