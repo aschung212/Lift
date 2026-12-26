@@ -37,6 +37,7 @@ const QUERY_SOURCE_FILES = [
   resolve(storesDir, 'bodyweight.ts'),
   resolve(storesDir, 'progression.ts'),
   resolve(storesDir, 'preferences.ts'),
+  resolve(libDir, 'serverMirror.ts'),
   resolve(libDir, 'supabasePagination.ts'),
   resolve(libDir, 'migrate.ts'),
 ]
@@ -102,7 +103,7 @@ describe('createFakeSupabase contract (LIFT-1009)', () => {
     // that silently matches nothing and makes this test pass vacuously).
     // `range` is here because a fake that can't window is a fake that certifies
     // an unpaged read as correct — the #1152 failure mode exactly.
-    for (const core of ['select', 'upsert', 'update', 'eq', 'is', 'order', 'range']) {
+    for (const core of ['select', 'upsert', 'update', 'eq', 'gte', 'order', 'range']) {
       expect(used, `query-source scan should detect .${core}(`).toContain(core)
     }
 

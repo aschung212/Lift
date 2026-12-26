@@ -639,11 +639,14 @@ describe('Invariant: Supabase collection reads are paged (#1152)', () => {
     // between two page requests, repeating some rows and skipping others.
     const violations: string[] = []
 
-    for (const { name, content } of getStoreFiles()) {
-      const pattern = /fetchAllRows\s*\(/g
+    const mirror = readFileSync(resolve(STORES_DIR, '../lib/serverMirror.ts'), 'utf-8')
+    // The stores' collection reads live in the mirror; without it this scans nothing.
+    expect(mirror).toMatch(/fetchAllRows</)
+    for (const { name, content } of [...getStoreFiles(), { name: 'serverMirror.ts', content: mirror }]) {
+      const pattern = /fetchAllRows(?:<[^>]*>)?\s*\(/g
       let match: RegExpExecArray | null
       while ((match = pattern.exec(content)) !== null) {
-        const chain = content.slice(match.index, match.index + 500)
+        const chain = content.slice(match.index, match.index + 700)
         const orderCount = (chain.match(/\.order\(/g) || []).length
         if (orderCount < 2) {
           const line = content.slice(0, match.index).split('\n').length
@@ -3439,7 +3442,7 @@ describe('Invariant: every merge timestamp has an authority that moves it (LIFT-
   const PRODUCERS: Record<string, { file: string; marker: string; at: string }> = {
     exercises: { file: 'workout.ts', marker: 'function _buildExerciseUpsert', at: 'return {' },
     sets: { file: 'workout.ts', marker: 'function _buildSetUpsert', at: 'return {' },
-    bodyweight_entries: { file: 'bodyweight.ts', marker: '_enqueueEntryUpsert(', at: 'const row = {' },
+    bodyweight_entries: { file: 'bodyweight.ts', marker: '_entryRow(', at: 'return {' },
     user_preferences: { file: 'preferences.ts', marker: '_persist() {', at: 'const row = {' },
   }
 

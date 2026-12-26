@@ -1,6 +1,6 @@
+import { markRaw } from 'vue'
 import { defineStore } from 'pinia'
 import { supabase, isPreviewMode } from '../lib/supabase'
-import type { Tables } from '../lib/database.types'
 import { syncQueue } from '../lib/syncQueue'
 import { isAuthError, ensureFreshSession } from '../lib/sessionHealth'
 import { classifySyncError, type SyncErrorKind } from '../lib/syncStatus'
@@ -11,7 +11,8 @@ import { addTombstone, removeTombstone, isTombstoned, cleanupTombstones } from '
 import { persistStoreData, loadStoreData } from '../lib/storePersistence'
 import { parseBodyweightEntries } from '../lib/parseGuards'
 import { mapRemoteBodyweightEntry } from '../lib/remoteRows'
-import { fetchAllRows } from '../lib/supabasePagination'
+import { createServerMirror } from '../lib/serverMirror'
+import { sameRow } from '../lib/sameRow'
 import { setDayKey } from '../lib/dates'
 import { logWarn } from '../lib/logger'
 
@@ -37,6 +38,7 @@ export const useBodyweightStore = defineStore('bodyweight', {
   state: () => ({
     entries: load() as BodyweightEntry[],
     _userId: null as string | null,
+    _mirror: markRaw(createServerMirror('bodyweight_entries')),
     // Uniform sync-status contract (LIFT-820): observable by the UI.
     syncing: false,
     lastSyncError: null as SyncErrorKind | null,
@@ -52,6 +54,10 @@ export const useBodyweightStore = defineStore('bodyweight', {
       this.entries = load()
     },
 
+    _entryRow(entry: BodyweightEntry, userId: string) {
+      return { id: entry.id, user_id: userId, date: entry.date, weight: entry.weight }
+    },
+
     /**
      * Durable upsert of a single entry (LIFT-1239).
      *
@@ -64,12 +70,7 @@ export const useBodyweightStore = defineStore('bodyweight', {
      * write is superseded by a fresher same-key one rather than racing it.
      */
     _enqueueEntryUpsert(entry: BodyweightEntry, userId: string) {
-      const row = {
-        id: entry.id,
-        user_id: userId,
-        date: entry.date,
-        weight: entry.weight,
-      }
+      const row = this._entryRow(entry, userId)
       syncQueue.enqueue(
         `bodyweight:${entry.id}`,
         () => supabase!.from('bodyweight_entries').upsert(row),
@@ -116,6 +117,7 @@ export const useBodyweightStore = defineStore('bodyweight', {
      */
     $reset() {
       this._userId = null
+      this._mirror.clear()
       this.entries = []
       this.syncing = false
       this.lastSyncError = null
@@ -139,27 +141,12 @@ export const useBodyweightStore = defineStore('bodyweight', {
 
     async _fetchFromSupabase() {
       if (!supabase || !this._userId) return
-      // Pin the narrowed client and user id: both bindings are mutable, so TS
-      // re-widens them inside the per-page query factory below.
-      const client = supabase
       const userId = this._userId
 
       this.syncing = true
-      let data: Tables<'bodyweight_entries'>[] | null
+      let view: Awaited<ReturnType<typeof this._mirror.read>>['view']
       try {
-        // Paged like every other collection read (#1152). This table sits well
-        // under PostgREST's 1000-row max_rows today (one entry per day), which
-        // is precisely why the workout truncation looked like selective data
-        // loss — bodyweight survived while sets did not. Daily logging reaches
-        // the cap in under three years, so it pages too rather than waiting to
-        // become the next silent truncation.
-        const result = await fetchAllRows(() => client
-          .from('bodyweight_entries')
-          .select('*')
-          .eq('user_id', userId)
-          .is('deleted_at', null)
-          .order('created_at')
-          .order('id'))
+        const result = await this._mirror.read(userId)
         if (result.error) {
           reportFetchError('bodyweight', result.error)
           this.lastSyncError = classifySyncError(result.error)
@@ -168,7 +155,7 @@ export const useBodyweightStore = defineStore('bodyweight', {
           if (isAuthError(result.error)) void ensureFreshSession()
           return
         }
-        data = result.data
+        view = result.view
       } catch (err) {
         reportFetchError('bodyweight', err)
         this.lastSyncError = classifySyncError(err)
@@ -180,7 +167,9 @@ export const useBodyweightStore = defineStore('bodyweight', {
         this.syncing = false
       }
 
-      if (!data) return
+      if (!view) return
+      const server = view
+      const data = server.rows
       this.lastSyncError = null
 
       // Filter out tombstoned entries (deleted offline, not yet synced)
@@ -203,7 +192,10 @@ export const useBodyweightStore = defineStore('bodyweight', {
 
       // Merge local + remote using last-write-wins
       // (#1 fix: local entries now carry updated_at from mutations)
-      const localWithTimestamps: BWWithTimestamp[] = this.entries.map((e) => ({
+      // An entry deleted on another device goes here too, before the merge can
+      // mistake it for one the server is missing.
+      const localEntries = this.entries.filter(e => !server.shouldRemove(e.id))
+      const localWithTimestamps: BWWithTimestamp[] = localEntries.map((e) => ({
         ...e,
         updated_at: e.updated_at || new Date(0).toISOString(),
       }))
@@ -245,6 +237,17 @@ export const useBodyweightStore = defineStore('bodyweight', {
         }
       }
 
+      // A tie counts as a local win, so entries nobody edited are in `localWins`
+      // too. They take the server's stamp and are not pushed.
+      const serverRowById = new Map(data.map(row => [row.id, row]))
+      const unchanged = new Set<string>()
+      for (const entry of localWins) {
+        const row = serverRowById.get(entry.id)
+        if (!row || !sameRow(this._entryRow(entry, userId), row)) continue
+        unchanged.add(entry.id)
+        if (row.updated_at) entry.updated_at = row.updated_at
+      }
+
       // Keep updated_at in persisted state so future merges have accurate timestamps
       this.entries = [...byDate.values()]
       this._persist()
@@ -252,9 +255,8 @@ export const useBodyweightStore = defineStore('bodyweight', {
       // Push local-only entries to remote
       // (#3 fix: filter localOnly to exclude entries removed by date dedup)
       const survivingIds = new Set([...byDate.values()].map(e => e.id))
-      const filteredLocalOnly = localOnly.filter(e => survivingIds.has(e.id) && !e.sample)
+      const filteredLocalOnly = localOnly.filter(e => survivingIds.has(e.id) && !e.sample && !server.isDeleted(e.id))
       if (filteredLocalOnly.length > 0) {
-        const userId = this._userId
         for (const entry of filteredLocalOnly) {
           this._enqueueEntryUpsert(entry, userId)
         }
@@ -262,9 +264,8 @@ export const useBodyweightStore = defineStore('bodyweight', {
 
       // Push local-wins back to Supabase (offline edits that beat remote timestamps)
       // Filter against surviving IDs to avoid racing with dedup deletes
-      const filteredLocalWins = localWins.filter(e => survivingIds.has(e.id) && !e.sample)
+      const filteredLocalWins = localWins.filter(e => survivingIds.has(e.id) && !e.sample && !unchanged.has(e.id))
       if (filteredLocalWins.length > 0) {
-        const userId = this._userId
         for (const entry of filteredLocalWins) {
           this._enqueueEntryUpsert(entry, userId)
         }
@@ -275,7 +276,6 @@ export const useBodyweightStore = defineStore('bodyweight', {
         e => isTombstoned(TOMBSTONE_STORE, e.id),
       )
       if (tombstoneEntries.length > 0) {
-        const userId = this._userId
         for (const e of tombstoneEntries) {
           this._enqueueEntrySoftDelete(e.id, userId)
         }
@@ -325,6 +325,7 @@ export const useBodyweightStore = defineStore('bodyweight', {
 
     restoreEntry(entry: BodyweightEntry) {
       removeTombstone(TOMBSTONE_STORE, entry.id)
+      this._mirror.markRestored([entry.id])
       this.entries.push(entry)
       this._persist()
 
