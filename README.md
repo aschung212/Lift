@@ -142,7 +142,7 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 - Settings bottom sheet — iOS-style grouped sections for Appearance, Features, and Account
 - Swipe-to-dismiss on bottom sheets and modals with velocity-based flick detection
 - Undo toast for destructive actions (delete exercise, delete set, clear data)
-- Service worker update prompt — "New version available" banner with one-tap update
+- Updates download in the background and apply the next time the app is opened, never during a workout
 - Keyboard shortcuts for power users — press `?` to view the shortcut help dialog
 - CSV and JSON data export from settings
 - CSV import of Strong, Hevy and Logbook exports — the imported history syncs to every device like anything logged in the app, uploaded in a few bulk requests

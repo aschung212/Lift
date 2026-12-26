@@ -515,10 +515,10 @@ const showCoachBtn = computed(
 // ── Focus traps for modals ─────────────────────────────────────
 const shortcutsFocus = useFocusTrap()
 
-// ── Service worker auto-update ──────────────────────────────────
+// ── Service worker ──────────────────────────────────
 // Registration is skipped entirely on the native Capacitor build (#532);
 // see useServiceWorker for the rationale.
-const { checkForSWUpdate } = useServiceWorker()
+useServiceWorker()
 
 // ── Onboarding ──────────────────────────────────────────────────
 const {
@@ -644,7 +644,6 @@ const { activeTab, switchTab } = useTabRouting({
     const label = TAB_DEFS.find(t => t.id === to)?.label ?? to
     viewAnnouncement.value = `${label} view`
     tabSwitch(from, to)
-    checkForSWUpdate()
   },
 })
 
