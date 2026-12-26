@@ -39,7 +39,7 @@ that is not on the Supabase team and wait for the email. Google sign-in on the w
 - Terms URL: `https://spa-rho-sandy.vercel.app/legal/terms.html`.
 - Support URL: `https://spa-rho-sandy.vercel.app/legal/support.html` (source: `SUPPORT_PAGE` in `src/lib/legalCopy.ts`).
   GitHub Issues needs an account, and guideline 1.5 asks for an easy way to make contact.
-- Contact email: `aaronschung@gmail.com` (the address the privacy policy names).
+- Contact email: `aschung212@gmail.com` (the address the privacy policy names).
 - Version: `MARKETING_VERSION` comes from `package.json` (`1.0.0`); the build number is the
   commit count and is stamped by `npm run cap:build`. Bump `package.json` for a new store
   version; archive from `master`.

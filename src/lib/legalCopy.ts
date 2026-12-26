@@ -39,9 +39,9 @@ export interface LegalDocument {
 }
 
 /** ISO date of the latest change to either document. Bump when the words change. */
-export const LEGAL_UPDATED = '2026-09-21'
+export const LEGAL_UPDATED = '2026-12-25'
 
-export const LEGAL_CONTACT_EMAIL = 'aaronschung@gmail.com'
+export const LEGAL_CONTACT_EMAIL = 'aschung212@gmail.com'
 
 export const PRIVACY_POLICY: LegalSection[] = [
   {
