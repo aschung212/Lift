@@ -50,6 +50,9 @@ export default defineConfig({
       disable: process.env.CAPACITOR_BUILD === 'true',
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
+      // Off, or the plugin adds icon-512.png back past `globIgnores` below. The
+      // glob already covers icon-192.png.
+      includeManifestIcons: false,
       manifest: {
         // Explicit manifest id pins the PWA's install identity. Without it, Chromium
         // derives identity from start_url ('/'), so any future start_url change would
@@ -158,6 +161,9 @@ export default defineConfig({
           'og-image.png',
           'icon-source.png',
           'og-preview.html',
+          // 242 KB that only the OS reads, from the manifest, at install time.
+          // Precached, every update downloads it again. Pages show icon-192.
+          'icon-512.png',
           // iOS launch screens are loaded by Safari at cold launch via <link>
           // tags, not fetched by the app — precaching them only bloats the SW.
           'launch/*.png',
