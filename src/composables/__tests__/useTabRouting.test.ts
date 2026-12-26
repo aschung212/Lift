@@ -15,6 +15,14 @@ describe('useTabRouting', () => {
     vi.restoreAllMocks()
   })
 
+  it.each([[false, 1], [true, 0]])('a tap on the active tab scrolls to top unless it closed something (%s)', (dismissed, calls) => {
+    const scrollTo = vi.fn()
+    const el = { scrollTop: 300, scrollTo } as unknown as HTMLElement
+    const { switchTab } = useTabRouting({ scrollContainer: ref(el), search: '', onBeforeSwitch: () => dismissed })
+    switchTab('workouts')
+    expect(scrollTo).toHaveBeenCalledTimes(calls)
+  })
+
   describe('initial tab resolution', () => {
     it('uses a valid ?tab= deep-link param over everything else', () => {
       localStorage.setItem('active-tab', 'weight')

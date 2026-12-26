@@ -885,11 +885,11 @@ jobs:
 
       # Pinned (#1372): this tool holds VERCEL_TOKEN and builds what users
       # receive, so a new release must not run here before anyone has seen it.
-      # 65.5.0 is the version the last successful production deploy used. Bump it
+      # 69.10.0 is the version the last successful production deploy used. Bump it
       # by hand, in a PR; Dependabot does not see a global install.
       - name: Install Vercel CLI
         if: steps.deploy_gate.outputs.deploy == 'true'
-        run: npm install -g vercel@65.5.0
+        run: npm install -g vercel@69.10.0
 
       - name: Pull production environment
         if: steps.deploy_gate.outputs.deploy == 'true'
