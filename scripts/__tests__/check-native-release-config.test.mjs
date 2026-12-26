@@ -37,7 +37,7 @@ const IOS = NATIVE_PLATFORMS.find((p) => p.name === 'ios')
 let workdir
 
 /** Write a resolved `capacitor.config.json` into a fake synced iOS project. */
-function syncIos(config, { withAssets = true } = {}) {
+function syncIos(config, { withAssets = true, supabaseUrl = 'https://abcdefghijklmnopqrst.supabase.co' } = {}) {
   const target = join(workdir, IOS.config)
   mkdirSync(dirname(target), { recursive: true })
   writeFileSync(target, JSON.stringify(config, null, '\t'))
@@ -45,6 +45,9 @@ function syncIos(config, { withAssets = true } = {}) {
     const assets = join(workdir, IOS.assets)
     mkdirSync(dirname(assets), { recursive: true })
     writeFileSync(assets, '<!doctype html><div id="app"></div>')
+    const chunk = join(dirname(assets), 'assets', 'index-abc123.js')
+    mkdirSync(dirname(chunk), { recursive: true })
+    writeFileSync(chunk, `const url=${JSON.stringify(supabaseUrl)};`)
   }
   return target
 }
@@ -213,6 +216,15 @@ describe('runCheck — the exit code cap:build acts on', () => {
     syncIos({ server: {} }, { withAssets: false })
     expect(runCheck({ rootDir: workdir })).toBe(1)
     expect(errored.join('\n')).toContain('never copied into the native project')
+  })
+
+  it.each([
+    ['no Supabase URL at all', undefined],
+    ['the local stack, which no phone can reach', 'http://127.0.0.1:54321'],
+  ])('fails a bundle built with %s', (_, supabaseUrl) => {
+    syncIos({ server: {} }, { supabaseUrl: supabaseUrl ?? '' })
+    expect(runCheck({ rootDir: workdir })).toBe(1)
+    expect(errored.join('\n')).toContain('VITE_SUPABASE_URL')
   })
 
   it('is a no-op when no native platform has been added', () => {
