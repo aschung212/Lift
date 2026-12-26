@@ -743,7 +743,8 @@ jobs:
         # pull request that adds one sets CONFIRMED_THROUGH to its timestamp.
         # supabaseCli.test.ts fails that pull request until it does (#1660).
         run: |
-          NEWEST=$(basename "$(ls supabase/migrations/*.sql | sort | tail -n 1)" | cut -d_ -f1)
+          MIGRATIONS=(supabase/migrations/*.sql) # a glob expands in sorted order
+          NEWEST=$(basename "${MIGRATIONS[-1]}" | cut -d_ -f1)
           if [ "$NEWEST" -gt "$CONFIRMED_THROUGH" ]; then
             echo "::error::Migration $NEWEST is not confirmed for production. Set CONFIRMED_THROUGH in ci.yml in the pull request that adds it."
             exit 1
