@@ -1,5 +1,6 @@
 import { computed, type ComputedRef, type Ref } from 'vue'
-import { daysBetweenISO, formatAxisMonth, formatHistoryDate, formatShortDate, todayISO } from '../lib/dates'
+import { daysBetweenISO, formatAxisMonth, formatHistoryDate, formatShortDate } from '../lib/dates'
+import { useToday } from '../lib/today'
 
 /** Input data point: a date string (YYYY-MM-DD) and a numeric value. */
 export interface TimeSeriesEntry {
@@ -82,6 +83,7 @@ export function useSVGTimeSeries(
   const { W, H, PAD_L, PAD_R, PAD_T, PAD_B, MIN_GAP } = GRAPH_DEFAULTS
   const chartW = W - PAD_L - PAD_R
   const chartH = H - PAD_T - PAD_B
+  const today = useToday()
   const expansionFactor = options.extraYExpansionFactor ?? 1
 
   const minVal = computed(() => {
@@ -195,7 +197,7 @@ export function useSVGTimeSeries(
   /** Format a YYYY-MM-DD key for the readout and description, with the year
    *  when it isn't this one. */
   function formatDate(iso: string): string {
-    return formatHistoryDate(iso, todayISO())
+    return formatHistoryDate(iso, today.value)
   }
 
   /** Whether the axis covers more than a year, so "Jan 5" would be ambiguous. */

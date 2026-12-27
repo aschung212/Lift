@@ -1,6 +1,7 @@
 import { computed, type ComputedRef, type Ref } from 'vue'
 import type { Exercise } from '../stores/workout'
-import { localDateKey } from '../lib/dates'
+import { localDateKey, setDayKey } from '../lib/dates'
+import { useToday } from '../lib/today'
 
 export interface TagRecovery {
   tag: string
@@ -31,15 +32,16 @@ export function useTagRecovery(
   excludedTags: Ref<string[]>,
   now?: Ref<Date>
 ): UseTagRecoveryReturn {
+  const today = useToday()
+
   const recovery = computed((): TagRecovery[] => {
-    const currentTime = now?.value ?? new Date()
     const excluded = new Set(excludedTags.value)
     const latestByTag: Record<string, string> = {}
 
     for (const exercise of exercises.value) {
       if (!exercise.tags || exercise.tags.length === 0) continue
       for (const set of exercise.sets) {
-        const dateStr = set.date.slice(0, 10)
+        const dateStr = setDayKey(set.date)
         for (const tag of exercise.tags) {
           if (excluded.has(tag)) continue
           if (!latestByTag[tag] || dateStr > latestByTag[tag]) {
@@ -51,8 +53,9 @@ export function useTagRecovery(
 
     // Compare calendar days, not timestamps. Sets are stored with end-of-day
     // UTC times (T23:59:xxZ) so timestamp math drifts depending on timezone
-    // and time of day. Calendar day diff is always correct.
-    const todayStr = localDateKey(currentTime)
+    // and time of day. Calendar day diff is always correct, as long as the day
+    // is `useToday()`: a clock read here is cached past midnight.
+    const todayStr = now ? localDateKey(now.value) : today.value
     const todayMs = new Date(todayStr + 'T00:00:00').getTime()
 
     const results: TagRecovery[] = []

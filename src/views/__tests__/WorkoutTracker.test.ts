@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { shallowRef, triggerRef, reactive, defineComponent, nextTick } from 'vue'
+import { shallowRef, reactive, defineComponent, nextTick } from 'vue'
 import { mount, flushPromises, VueWrapper, enableAutoUnmount } from '@vue/test-utils'
 import { useModal } from '../../composables/useModal'
 
@@ -132,13 +132,16 @@ function createPRExercises(): Exercise[] {
   ]
 }
 
-// Mock store state — a shallowRef mutated in place + triggerRef, mirroring the
-// real store's reactivity contract (workout.ts trades deep reactivity for
-// explicit triggers). Faithfulness matters here: children only observe
-// in-place mutations when a fresh-identity prop reaches them (#963), and the
-// live-update regression tests must be able to reproduce exactly that. The
-// `mockState` getter/setter facade keeps the original container API.
+// Mock store state — a shallowRef mutated in place, then published with new
+// array and exercise identities, mirroring the real store's `_publishExercises`
+// contract. Faithfulness matters here: a computed or child holding the old
+// identity never updates (#963), and the live-update regression tests must be
+// able to reproduce exactly that. The `mockState` getter/setter facade keeps the
+// original container API.
 const mockExercises = shallowRef<Exercise[]>([])
+function publishExercises() {
+  mockExercises.value = mockExercises.value.map(e => ({ ...e, sets: [...e.sets] }))
+}
 const mockState = {
   get exercises() { return mockExercises.value },
   set exercises(v: Exercise[]) { mockExercises.value = v },
@@ -172,7 +175,7 @@ function bodyweightFoldFor(id: string, setId?: string): number {
 }
 
 // Mirrors the real store's sets-per-day index (LIFT-1237): same `setDayKey`
-// bucketing, and it reads `mockExercises` so it re-answers after a triggerRef.
+// bucketing, and it reads `mockExercises` so it re-answers after a publish.
 function setsLoggedOn(dayKey: string): number {
   let count = 0
   for (const ex of mockState.exercises) {
@@ -200,16 +203,16 @@ const mockRestoreExercise = vi.fn()
 const mockSyncDeleteExercise = vi.fn()
 const mockRenameExercise = vi.fn()
 
-// Faithful to the real actions: mutate the exercise IN PLACE, then triggerRef —
+// Faithful to the real actions: mutate the exercise IN PLACE, then publish —
 // the exact store contract the fresh-identity bindings (#963) exist to handle.
 const mockUpdateExerciseTags = vi.fn((exerciseId: string, tags: string[]) => {
   const ex = mockExercises.value.find(e => e.id === exerciseId)
   if (!ex) return
   ex.tags = [...tags]
-  triggerRef(mockExercises)
+  publishExercises()
 })
 // Delegates to mockUpdateExerciseTags exactly as the real store action does,
-// so the in-place-mutate + triggerRef contract still holds through the toggle.
+// so the in-place-mutate + publish contract still holds through the toggle.
 const mockToggleExerciseTag = vi.fn((exerciseId: string, tag: string) => {
   const ex = mockExercises.value.find(e => e.id === exerciseId)
   if (!ex) return
@@ -224,7 +227,7 @@ const mockSetExerciseGyms = vi.fn((exerciseId: string, gyms: string[]) => {
   if (!ex) return
   if (gyms.length > 0) ex.gyms = [...gyms]
   else delete ex.gyms
-  triggerRef(mockExercises)
+  publishExercises()
 })
 
 const mockArchiveExercise = vi.fn()
@@ -236,7 +239,8 @@ const mockGetOverloadSuggestion = vi.fn()
 const mockGetLastSession = vi.fn()
 const mockGetUsualLadder = vi.fn()
 
-vi.mock('../../stores/workout', () => ({
+vi.mock('../../stores/workout', async (importOriginal) => ({
+  currentExerciseId: (await importOriginal<typeof import('../../stores/workout')>()).currentExerciseId,
   useWorkoutStore: () => ({
     get exercises() { return mockState.exercises },
     set exercises(v: Exercise[]) { mockState.exercises = v },
@@ -1643,7 +1647,7 @@ describe('WorkoutTracker', () => {
       expect(saveButton(wrapper).text()).toBe('Save 135 × 10')
 
       seedTodaySets([135])
-      triggerRef(mockExercises)
+      publishExercises()
       await wrapper.vm.$nextTick()
       const chips = wrapper.findAll('.wtPrevSessionChip')
       expect(chips[0].classes()).toContain('wtPrevSessionChipUsed')
@@ -4475,11 +4479,9 @@ describe('WorkoutTracker', () => {
   })
 
   describe('fresh-identity child bindings (#963)', () => {
-    // The store mutates exercises in place behind a shallowRef; children bound
-    // to the raw array froze because their prop identity never changed. These
-    // tests drive the REAL host wiring (liveExercises) against the mock's
-    // faithful in-place-mutation contract — they fail if anyone reverts a
-    // binding to `store.exercises`.
+    // The store publishes new identities after each in-place mutation. These
+    // tests drive the REAL host wiring against the mock's faithful copy of that
+    // contract — they fail if a host holds on to an old identity.
 
     it('gym manager checklist shows a toggled checkmark live, without reopening', async () => {
       mockPrefsState.gyms = ['Gym A']
@@ -4525,11 +4527,11 @@ describe('WorkoutTracker', () => {
       expect(wrapper.text()).not.toContain('205')
 
       // The real store contract for logSet/updateSet/deleteSet: mutate the
-      // exercise in place, then triggerRef.
+      // exercise in place, then publish.
       mockState.exercises[0].sets.push({
         id: 's-new', date: '2026-01-21T12:00:00', weight: 205, reps: 5, estimated1RM: 239,
       })
-      triggerRef(mockExercises)
+      publishExercises()
       await wrapper.vm.$nextTick()
 
       expect(wrapper.text()).toContain('205')
@@ -5077,11 +5079,11 @@ describe('WorkoutTracker', () => {
       await wrapper.find('.wtSessionPlanToggle').trigger('click')
 
       // Log OHP's single planned set today (end-of-day storage convention),
-      // mutating in place + triggerRef per the store's reactivity contract.
+      // mutating in place + publish per the store's reactivity contract.
       mockState.exercises[1].sets.push({
         id: 'o-today', date: `${localDay()}T23:59:00.000Z`, weight: 95, reps: 8, estimated1RM: 120,
       })
-      triggerRef(mockExercises)
+      publishExercises()
       await wrapper.vm.$nextTick()
 
       expect(wrapper.find('.wtSessionPlanMeta').text()).toContain('1/3 sets')
@@ -5463,7 +5465,7 @@ describe('WorkoutTracker across midnight', () => {
   it('shows the latest day’s set on the row, not a backfilled one', async () => {
     const wrapper = mountTracker()
     mockState.exercises[0].sets.push({ id: 's-2', date: '2026-06-03T23:59:01.000Z', weight: 95, reps: 12, estimated1RM: 133 })
-    triggerRef(mockExercises)
+    publishExercises()
     await nextTick()
     expect(wrapper.find('.wtExerciseStat').text()).toMatch(/^185 lbs\s+× 5\s+· today$/)
   })
@@ -5471,7 +5473,7 @@ describe('WorkoutTracker across midnight', () => {
   it('re-renders the memoised row when its set is edited', async () => {
     const wrapper = mountTracker()
     mockState.exercises[0].sets[0].reps = 6
-    triggerRef(mockExercises)
+    publishExercises()
     await nextTick()
     expect(wrapper.find('.wtExerciseStat').text()).toContain('× 6')
   })

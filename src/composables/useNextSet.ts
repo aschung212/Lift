@@ -17,7 +17,7 @@ import type { UsualLadderState } from './useUsualLadder'
  * so Save always agrees with the chip that is highlighted.
  */
 export function useNextSet(
-  { selectedExerciseId, date, weight, weightStr, repsStr, isLogForExercise }: SetDraft,
+  { selectedExerciseId, selectedExercise, date, weight, weightStr, repsStr, isLogForExercise }: SetDraft,
   { plateMode, currentPlates, platesForWeight, syncPlateWeight }: PlateStack,
   { usualLadder, ladderActive, nextRung, overloadNudge }: UsualLadderState,
   followLastSession: ComputedRef<boolean>,
@@ -41,13 +41,9 @@ export function useNextSet(
     return plan.length !== rungs.length || plan.some((s, i) => !isSameSet(s, rungs[i]))
   })
 
-  /**
-   * Sets already logged on the sheet's date, in logging order. Looks the
-   * exercise up in the store itself: the store changes it in place, so going
-   * through the `selectedExercise` computed would never see a new set (#963).
-   */
+  /** Sets already logged on the sheet's date, in logging order. */
   const daySets = computed<PlannedSet[]>(() =>
-    (store.exercises.find(e => e.id === selectedExerciseId.value)?.sets ?? [])
+    (selectedExercise.value?.sets ?? [])
       .filter(s => setDayKey(s.date) === date.value)
       .map(s => ({ weightLbs: s.weight, reps: s.reps })),
   )

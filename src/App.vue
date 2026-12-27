@@ -293,7 +293,7 @@ import { setupSoftKeyboard } from './lib/softKeyboard'
 import { setupHealthSync } from './composables/useHealthSync'
 import { useAppBadge } from './composables/useAppBadge'
 import { todayISO } from './lib/dates'
-import { setupDayRollover } from './lib/today'
+import { setupDayRollover, useToday } from './lib/today'
 import { useOnboarding } from './composables/useOnboarding'
 import { useTabRouting } from './composables/useTabRouting'
 import { useTabSwipe } from './composables/useTabSwipe'
@@ -302,7 +302,7 @@ import { takeRestTimerLaunchAction, useRestTimerIntent, REST_AGAIN_ACTION } from
 import { listenForRestAlertActions } from './lib/restTimerAlert'
 import { onCrossTabMessage, type StoreKey } from './lib/crossTabSync'
 import { GUEST_BACKUP_PROMPT_DISMISSED_KEY } from './composables/useAuth'
-import { decideWelcomeBack, readWelcomeBackState, markWelcomedBack, type WelcomeBackDecision } from './lib/welcomeBack'
+import { decideWelcomeBack, isStillAway, readWelcomeBackState, markWelcomedBack, type WelcomeBackDecision } from './lib/welcomeBack'
 
 // The preferences store is the single source of truth for theme/colorMode
 // (LIFT-1177); drive DOM application from it so cross-tab and Supabase updates
@@ -446,8 +446,9 @@ const settingsSheetRef = ref<{ closeSettings: () => void } | null>(null)
 // set floor) and not a preview deploy. The export is 100% local, so it needs
 // no account.
 const coachOpen = ref(false)
+const today = useToday()
 const coachEligible = computed(
-  () => coachReviewEligibility(workoutStore.exercises, new Date()).eligible,
+  () => coachReviewEligibility(workoutStore.exercises, new Date(today.value + 'T12:00:00')).eligible,
 )
 const showCoachBtn = computed(() => coachEligible.value && !isPreviewMode.value)
 
@@ -520,7 +521,11 @@ function dismissGuestBackupPrompt() {
 // absence and re-arms only after a fresh workout is logged. Suppressed while
 // sample/onboarding data is present so a first-run user is never "welcomed back".
 const welcomeBack = ref<WelcomeBackDecision | null>(null)
-const showWelcomeBack = computed(() => welcomeBack.value !== null && !hasSampleData.value)
+// Hidden as soon as a newer workout exists, whether logged here or synced in
+// from another device: "it's been 3 weeks" is no longer true.
+const showWelcomeBack = computed(() =>
+  !hasSampleData.value && isStillAway(welcomeBack.value, workoutStore.workoutDates),
+)
 const welcomeBackMessage = computed(() => {
   const d = welcomeBack.value
   if (!d) return ''
@@ -570,6 +575,7 @@ const tabContentEl = ref<HTMLElement | null>(null)
 const tabEnterClass = ref('')
 const { activeTab, switchTab } = useTabRouting({
   scrollContainer: tabContentEl,
+  isEnabled: (tabId) => prefs.features[tabId],
   // Runs on every tap (including the active tab) — dismiss the settings sheet.
   onBeforeSwitch: () => {
     const wasOpen = settingsOpen.value
