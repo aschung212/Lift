@@ -265,6 +265,13 @@ describe('CSS regression tests', () => {
   })
 
   describe('settings navigation touch targets', () => {
+    it('.wtFilterBar chips reach 44px: a 32px chip plus 6px of hit area each side, inside the row', () => {
+      expect(getRuleLines('.wtTagChip').some(l => l.includes('min-height: 32px'))).toBe(true)
+      expect(getRuleLines('.wtFilterBar .wtTagChip::before').some(l => l.includes('inset: -6px 0'))).toBe(true)
+      // The row scrolls, so it clips: its own padding has to hold that 6px.
+      expect(getRuleLines('.wtFilterBar').some(l => l.includes('padding: 8px 16px'))).toBe(true)
+    })
+
     it.each(['.settingsNavBtn', '.settingsRowBtn'])('%s has min-height: 44px', sel => {
       expect(getRuleLines(sel).some(l => l.includes('min-height') && l.includes('44px'))).toBe(true)
     })

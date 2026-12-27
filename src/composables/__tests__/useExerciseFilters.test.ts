@@ -88,7 +88,7 @@ describe('useExerciseFilters', () => {
     ]
     const f = mount()
     f.toggleTagFilter('Push')
-    f.toggleGymFilter('Gym B')
+    f.activeGymFilter.value = 'Gym B'
     expect(f.filteredExercises.value).toEqual([])
     expect(f.filteredTags.value).toEqual(['Push', 'Pull'])
     f.toggleTagFilter('Push')
@@ -232,15 +232,6 @@ describe('useExerciseFilters', () => {
       expect(f.activeTagFilters.value).toEqual([])
     })
 
-    it('clearSearchAndTags resets both', () => {
-      const f = mount()
-      f.searchQuery.value = 'bench'
-      f.activeTagFilters.value = ['Push']
-      f.clearSearchAndTags()
-      expect(f.searchQuery.value).toBe('')
-      expect(f.activeTagFilters.value).toEqual([])
-    })
-
     it('prunes an active tag filter once the tag leaves the store', async () => {
       const f = mount()
       f.activeTagFilters.value = ['Push', 'Pull']
@@ -256,19 +247,11 @@ describe('useExerciseFilters', () => {
       gyms.value = ['Gym A', 'Gym B']
       const f = mount()
       expect(f.activeGymFilter.value).toBe('Gym B')
-      f.toggleGymFilter('Gym A')
+      f.activeGymFilter.value = 'Gym A'
       await nextTick()
       expect(loadActiveGymFilter()).toBe('Gym A')
-    })
-
-    it('toggleGymFilter is an exclusive select — re-tapping deselects to All Gyms', async () => {
-      gyms.value = ['Gym A']
-      const f = mount()
-      f.toggleGymFilter('Gym A')
-      expect(f.activeGymFilter.value).toBe('Gym A')
-      f.toggleGymFilter('Gym A')
+      f.activeGymFilter.value = null
       await nextTick()
-      expect(f.activeGymFilter.value).toBeNull()
       expect(loadActiveGymFilter()).toBeNull()
     })
 

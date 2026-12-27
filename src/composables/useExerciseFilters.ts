@@ -48,7 +48,7 @@ export interface UseExerciseFiltersReturn {
   effectiveGymFilter: ComputedRef<string | null>
   /** Active exercises narrowed to the effective gym — the base for every list surface. */
   gymFilteredExercises: ComputedRef<Exercise[]>
-  /** Exercise count per tag within the active gym — the "Push 23" chip suffix. */
+  /** Exercise count per tag within the active gym; a tag at 0 gets no chip. */
   tagCounts: ComputedRef<Record<string, number>>
   /** Tag chips to render, narrowed by the search query. */
   filteredTags: ComputedRef<string[]>
@@ -62,12 +62,8 @@ export interface UseExerciseFiltersReturn {
   searchResultAnnouncement: ComputedRef<string>
   /** True when any of the three filters is narrowing the list. */
   isFilteringActive: ComputedRef<boolean>
-  /** Exclusive select: tapping the active gym deselects back to "All Gyms". */
-  toggleGymFilter: (gym: string) => void
   /** Apply/remove a tag filter, clearing any search query. */
   toggleTagFilter: (tag: string) => void
-  /** The "All" chip — clear both the search and any active tags. */
-  clearSearchAndTags: () => void
 }
 
 export function useExerciseFilters(
@@ -102,11 +98,6 @@ export function useExerciseFilters(
     return base.filter(e => matchesGymFilter(e.gyms, gym, gyms))
   })
 
-  function toggleGymFilter(gym: string) {
-    // Exclusive select: tapping the active gym deselects back to "All Gyms".
-    activeGymFilter.value = activeGymFilter.value === gym ? null : gym
-  }
-
   watch(activeGymFilter, saveActiveGymFilter)
 
   // Reset a stale selection when its gym is renamed/deleted. Only prune against
@@ -129,11 +120,9 @@ export function useExerciseFilters(
   })
 
   /**
-   * Count of exercises carrying each tag — powers the "Push 23" suffix on tag
-   * chips. Counts only active (non-archived) exercises — narrowed to the active
-   * gym (#961) — so that the chip count matches what tapping the tag will
-   * actually show. Tags that exist solely on archived exercises are filtered
-   * out by `filteredTags` below.
+   * Count of exercises carrying each tag. Counts only active (non-archived)
+   * exercises, narrowed to the active gym (#961), so `filteredTags` never offers
+   * a chip that would filter to an empty list.
    */
   const tagCounts = computed<Record<string, number>>(() => {
     const map: Record<string, number> = {}
@@ -177,12 +166,6 @@ export function useExerciseFilters(
     } else {
       activeTagFilters.value = [...activeTagFilters.value, tag]
     }
-  }
-
-  /** "All" chip — clear both the search and any active tags. */
-  function clearSearchAndTags() {
-    searchQuery.value = ''
-    activeTagFilters.value = []
   }
 
   /**
@@ -316,8 +299,6 @@ export function useExerciseFilters(
     planScopeExercises,
     searchResultAnnouncement,
     isFilteringActive,
-    toggleGymFilter,
     toggleTagFilter,
-    clearSearchAndTags,
   }
 }

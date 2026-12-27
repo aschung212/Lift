@@ -56,12 +56,18 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 
 ### Gym Filtering
 - Assign exercises to the gyms you train at (multi-gym membership; leave empty to show an exercise everywhere)
-- Exclusive gym filter row above the tag chips — pick where you're training today and other gyms' equipment disappears
-- The row appears once you have a gym; add the first one from Settings or while editing an exercise
+- One gym chip at the start of the filter row opens your gyms — pick where you're training today and other gyms' equipment disappears
+- The chip appears once you have a gym; add the first one from Settings or while editing an exercise
 - Composes with tags: gym narrows the list, tags filter within it (quick-log picker follows too)
 - Gym manager for create/rename/delete plus bulk per-gym exercise assignment; gyms can also be created inline while editing an exercise, or from Settings
 - Active gym selection remembered per device (not synced — your phone can be at Gym A while your iPad stays on All)
 - Exercise-first manager (Settings › Exercises) for the inverse sweep: every exercise in one searchable list, each showing which gyms it's at and expanding to edit its gyms and muscle-group tags together
+
+### Suggested Sessions
+- The muscle groups you are most likely to train today come first in the filter row
+- When that also means changing gym or picking several groups, one chip such as "Push · Downtown" sets it all in a tap
+- Learns from the last 12 weeks: what usually follows your last session, what you train on this weekday, how recent it is, and whether it is due again
+- Follows the session you actually started once a set is logged, and starts after three training days
 
 ### Guided Session Plan (Repeat Last Session)
 - A "Repeat last session" card above the exercise list turns your history into today's plan — no templates to author

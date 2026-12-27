@@ -2615,13 +2615,13 @@ describe('Invariant: every filter chip exposes its state (LIFT-1469)', () => {
   const vueFiles = () => getSourceFiles().filter(f => f.path.endsWith('.vue'))
 
   it('reads the real components and finds every chip and row (non-vacuity)', () => {
-    const tracker = vueFiles().find(f => f.path.endsWith('WorkoutTracker.vue'))!
+    const bar = vueFiles().find(f => f.path.endsWith('ExerciseFilterBar.vue'))!
     const calendar = vueFiles().find(f => f.path.endsWith('CalendarView.vue'))!
-    // Two reset chips + the gym and tag `v-for` chips; if any drops out of the
+    // The All Gyms reset chip + the gym and tag `v-for` chips; if any drops out of the
     // scan the check below passes vacuously over the exact gap it exists for.
-    expect(activeChips(stripComments(tracker.content))).toHaveLength(4)
+    expect(activeChips(stripComments(bar.content))).toHaveLength(3)
     expect(activeChips(stripComments(calendar.content))).toHaveLength(1)
-    expect(filterBars(stripComments(tracker.content))).toHaveLength(2)
+    expect(filterBars(stripComments(bar.content))).toHaveLength(2)
     expect(filterBars(stripComments(calendar.content))).toHaveLength(1)
   })
 

@@ -560,18 +560,6 @@ describe('WorkoutTracker', () => {
       expect(wrapper.text()).toContain('Squat')
     })
 
-    it('deactivates filter by clicking the All chip', async () => {
-      // The dedicated "× Clear" button was retired in favor of the "All" chip
-      // that sits at the head of the tag-filter row.
-      const wrapper = mountTracker()
-      const chips = tagChips(wrapper)
-      await chips[0].trigger('click')
-      const allChip = wrapper.findAll('.wtTagChip').find(c => c.text().trim() === 'All')!
-      await allChip.trigger('click')
-
-      expect(wrapper.findAll('.wtExerciseItem').length).toBe(3)
-    })
-
     it('shows exercises matching ANY active tag (OR logic)', async () => {
       const wrapper = mountTracker()
       const chips = tagChips(wrapper)
@@ -3541,59 +3529,14 @@ describe('WorkoutTracker', () => {
       })
     })
 
-    // LIFT-1469. The reset chips are the DEFAULT state of their rows — no gym
-    // selected, no tag selected — so in the state every user launches into,
-    // they were the one chip drawn as active and the only one announcing
-    // nothing. Every chip in the row read as a plain or not-pressed button and
-    // nothing said which filter was in force: WCAG 1.4.1 for the state, 4.1.2
-    // for the missing value. The pre-existing assertions all read `classes()`,
-    // i.e. exactly the colour cue that was the problem, which is why these
-    // assert the rendered attribute instead.
-    describe('reset chips expose their state, not just their colour (LIFT-1469)', () => {
-      it('"All" is pressed by default and releases when a tag is selected', async () => {
-        mockState.exercises = createExercises()
-        const wrapper = mountTracker()
-        const allChip = () =>
-          wrapper.findAll('.wtTagChip').find(c => c.text() === 'All')!
-
-        expect(allChip().attributes('aria-pressed')).toBe('true')
-
-        const tagChip = wrapper.findAll('.wtTagChip').find(c => c.find('.wtTagChipLabel').exists())!
-        await tagChip.trigger('click')
-
-        // Re-find: Vue replaces the nodes, so the held wrapper goes stale.
-        expect(allChip().attributes('aria-pressed')).toBe('false')
-      })
-
-      it('"All" also releases on a search with no tag selected', async () => {
-        // The search bar needs 5+ exercises to render at all.
-        mockState.exercises = [
-          { id: 'ex-1', name: 'Bench Press', tags: ['Chest'], sets: [] },
-          { id: 'ex-2', name: 'Squat', tags: ['Legs'], sets: [] },
-          { id: 'ex-3', name: 'Deadlift', tags: ['Back'], sets: [] },
-          { id: 'ex-4', name: 'Overhead Press', tags: ['Shoulders'], sets: [] },
-          { id: 'ex-5', name: 'Barbell Row', tags: ['Back'], sets: [] },
-        ]
-        const wrapper = mountTracker()
-
-        await wrapper.find('.wtSearchInput').setValue('bench')
-
-        // The chip is drawn inactive while searching; the announced state has
-        // to follow the same expression, or the two drift apart.
-        const allChip = wrapper.findAll('.wtTagChip').find(c => c.text() === 'All')!
-        expect(allChip.classes()).not.toContain('wtTagChipActive')
-        expect(allChip.attributes('aria-pressed')).toBe('false')
-      })
-
-      it('the tag row is an introduced group, like its gym sibling', () => {
-        mockPrefsState.gyms = ['Gym A']
-        mockState.exercises = createExercises()
-        const wrapper = mountTracker()
-        const bars = wrapper.findAll('.wtTagFilterBar')
-        expect(bars.map(b => b.attributes('aria-label')))
-          .toEqual(['Filter by gym', 'Filter by tag'])
-        bars.forEach(b => expect(b.attributes('role')).toBe('group'))
-      })
+    it('both filter rows are introduced groups (LIFT-1469)', async () => {
+      mockPrefsState.gyms = ['Gym A']
+      mockState.exercises = createExercises()
+      const wrapper = mountTracker()
+      await wrapper.find('.wtGymTrigger').trigger('click')
+      const bars = wrapper.findAll('.wtTagFilterBar')
+      expect(bars.map(b => b.attributes('aria-label'))).toEqual(['Filter exercises', 'Filter by gym'])
+      bars.forEach(b => expect(b.attributes('role')).toBe('group'))
     })
 
     it('tag add buttons have aria-label', async () => {
@@ -4108,6 +4051,19 @@ describe('WorkoutTracker', () => {
       return wrapper.find('[aria-label="Filter by gym"]')
     }
 
+    /** The gym options sit behind the row's gym chip. */
+    async function openGyms(wrapper: VueWrapper) {
+      const trigger = wrapper.find('.wtGymTrigger')
+      if (trigger.attributes('aria-expanded') === 'false') await trigger.trigger('click')
+    }
+
+    /** Picks a gym, then reopens the options so a test can read their state. */
+    async function tapGym(wrapper: VueWrapper, label: string) {
+      await openGyms(wrapper)
+      await gymChip(wrapper, label).trigger('click')
+      await openGyms(wrapper)
+    }
+
     function gymChip(wrapper: VueWrapper, label: string) {
       return gymChipRow(wrapper).findAll('.wtTagChip').find(c => c.text() === label)!
     }
@@ -4116,14 +4072,19 @@ describe('WorkoutTracker', () => {
       return wrapper.findAll('.wtExerciseName').map(n => n.text())
     }
 
-    it('shows no gym row until a gym exists', async () => {
+    it('shows no gym chip until a gym exists, and keeps the options behind it', async () => {
       mockState.exercises = createGymExercises()
       const wrapper = mountTracker()
-      expect(gymChipRow(wrapper).exists()).toBe(false)
+      expect(wrapper.find('.wtGymTrigger').exists()).toBe(false)
 
       mockPrefsState.gyms = ['Gym A']
       await wrapper.vm.$nextTick()
+      expect(gymChipRow(wrapper).exists()).toBe(false)
+      await wrapper.find('.wtGymTrigger').trigger('click')
       expect(gymChipRow(wrapper).exists()).toBe(true)
+      await gymChip(wrapper, 'Gym A').trigger('click')
+      expect(gymChipRow(wrapper).exists()).toBe(false)
+      expect(wrapper.find('.wtGymTrigger').text()).toBe('Gym A')
     })
 
     it('routes EditExerciseModal create-gym to the preferences store (#963)', () => {
@@ -4134,10 +4095,11 @@ describe('WorkoutTracker', () => {
       expect(mockPrefsState.gyms).toContain('Iron Temple')
     })
 
-    it('renders the chip row (All Gyms + one chip per gym + manage) once gyms exist', () => {
+    it('renders the chip row (All Gyms + one chip per gym + manage) once gyms exist', async () => {
       mockPrefsState.gyms = ['Gym A', 'Gym B']
       mockState.exercises = createGymExercises()
       const wrapper = mountTracker()
+      await openGyms(wrapper)
       const chips = gymChipRow(wrapper).findAll('.wtTagChip')
       expect(chips.map(c => c.text())).toEqual(['All Gyms', 'Gym A', 'Gym B', ''])
       // Exclusive default: All Gyms is the active chip — announced as well as
@@ -4158,16 +4120,40 @@ describe('WorkoutTracker', () => {
       mockState.exercises = createGymExercises()
       const wrapper = mountTracker()
 
-      await gymChip(wrapper, 'Gym A').trigger('click')
+      await tapGym(wrapper, 'Gym A')
 
       // Re-find after each state change: Vue replaces the nodes.
       expect(gymChip(wrapper, 'All Gyms').attributes('aria-pressed')).toBe('false')
       expect(gymChip(wrapper, 'Gym A').attributes('aria-pressed')).toBe('true')
 
-      await gymChip(wrapper, 'All Gyms').trigger('click')
+      await tapGym(wrapper, 'All Gyms')
 
       expect(gymChip(wrapper, 'All Gyms').attributes('aria-pressed')).toBe('true')
       expect(gymChip(wrapper, 'Gym A').attributes('aria-pressed')).toBe('false')
+    })
+
+    it('applies a suggested gym + muscle group in one tap, then steps aside for the plain chips', async () => {
+      mockPrefsState.gyms = ['Gym A', 'Gym B']
+      const list = createGymExercises()
+      const target = list.find(e => e.name === 'Hack Squat (24h)')!
+      const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString()
+      target.sets = [21, 14, 7].map(n => ({ id: `s${n}`, date: daysAgo(n), weight: 100, reps: 5, estimated1RM: 116 }))
+      mockState.exercises = list
+      const wrapper = mountTracker()
+      expect(wrapper.find('.wtSuggestChip').text()).toBe('Legs · Gym B')
+
+      await wrapper.find('.wtSuggestChip').trigger('click')
+      expect(listedNames(wrapper)).toEqual(['Hack Squat (24h)'])
+      expect(wrapper.find('.wtSuggestChip').exists()).toBe(false)
+      expect(wrapper.find('.wtGymTrigger').text()).toBe('Gym B')
+      const legs = wrapper.findAll('.wtFilterBar .wtTagChip').find(c => c.text() === 'Legs')!
+      expect(legs.attributes('aria-pressed')).toBe('true')
+    })
+
+    it('shows no suggestion without enough history', () => {
+      mockPrefsState.gyms = ['Gym A', 'Gym B']
+      mockState.exercises = createGymExercises()
+      expect(mountTracker().find('.wtSuggestChip').exists()).toBe(false)
     })
 
     it('filters exclusively: only the active gym\'s + unassigned exercises remain', async () => {
@@ -4175,7 +4161,7 @@ describe('WorkoutTracker', () => {
       mockState.exercises = createGymExercises()
       const wrapper = mountTracker()
 
-      await gymChip(wrapper, 'Gym A').trigger('click')
+      await tapGym(wrapper, 'Gym A')
 
       const names = listedNames(wrapper)
       expect(names).toContain('Hack Squat (PF)')   // Gym A
@@ -4189,8 +4175,8 @@ describe('WorkoutTracker', () => {
       mockState.exercises = createGymExercises()
       const wrapper = mountTracker()
 
-      await gymChip(wrapper, 'Gym A').trigger('click')
-      await gymChip(wrapper, 'Gym B').trigger('click')
+      await tapGym(wrapper, 'Gym A')
+      await tapGym(wrapper, 'Gym B')
 
       expect(gymChip(wrapper, 'Gym B').classes()).toContain('wtTagChipActive')
       expect(gymChip(wrapper, 'Gym A').classes()).not.toContain('wtTagChipActive')
@@ -4204,8 +4190,8 @@ describe('WorkoutTracker', () => {
       mockState.exercises = createGymExercises()
       const wrapper = mountTracker()
 
-      await gymChip(wrapper, 'Gym A').trigger('click')
-      await gymChip(wrapper, 'Gym A').trigger('click')
+      await tapGym(wrapper, 'Gym A')
+      await tapGym(wrapper, 'Gym A')
 
       expect(gymChip(wrapper, 'All Gyms').classes()).toContain('wtTagChipActive')
       expect(listedNames(wrapper)).toHaveLength(4)
@@ -4216,7 +4202,7 @@ describe('WorkoutTracker', () => {
       mockState.exercises = createGymExercises()
       const wrapper = mountTracker()
 
-      await gymChip(wrapper, 'Gym B').trigger('click')
+      await tapGym(wrapper, 'Gym B')
       // Tag chip row: pick "Legs" — within Gym B that's only the 24h hack squat.
       const legsChip = wrapper.findAll('.wtTagChip').find(c => c.text().startsWith('Legs'))!
       await legsChip.trigger('click')
@@ -4224,18 +4210,14 @@ describe('WorkoutTracker', () => {
       expect(listedNames(wrapper)).toEqual(['Hack Squat (24h)'])
     })
 
-    it('scopes tag chip counts to the active gym', async () => {
+    it('offers only the tags that exist at the active gym', async () => {
       mockPrefsState.gyms = ['Gym A', 'Gym B']
-      mockState.exercises = createGymExercises()
+      mockState.exercises = [...createGymExercises(), { id: 'ex-9', name: 'Sled', tags: ['Cardio'], sets: [], gyms: ['Gym B'] }]
       const wrapper = mountTracker()
-
-      // Both hack squats carry Legs → count 2 without a gym filter.
-      let legsChip = wrapper.findAll('.wtTagChip').find(c => c.text().startsWith('Legs'))!
-      expect(legsChip.find('.wtTagChipCount').text()).toBe('2')
-
-      await gymChip(wrapper, 'Gym A').trigger('click')
-      legsChip = wrapper.findAll('.wtTagChip').find(c => c.text().startsWith('Legs'))!
-      expect(legsChip.find('.wtTagChipCount').text()).toBe('1')
+      const hasCardio = () => wrapper.findAll('.wtTagChip').some(c => c.text() === 'Cardio')
+      expect(hasCardio()).toBe(true)
+      await tapGym(wrapper, 'Gym A')
+      expect(hasCardio()).toBe(false)
     })
 
     it('keeps an exercise whose gyms are all orphaned visible under any gym (rename race safety net)', async () => {
@@ -4246,7 +4228,7 @@ describe('WorkoutTracker', () => {
       ]
       const wrapper = mountTracker()
 
-      await gymChip(wrapper, 'Gym A').trigger('click')
+      await tapGym(wrapper, 'Gym A')
 
       expect(listedNames(wrapper)).toContain('Ghost Machine')
     })
@@ -4256,7 +4238,7 @@ describe('WorkoutTracker', () => {
       mockState.exercises = createGymExercises()
       const wrapper = mountTracker()
 
-      await gymChip(wrapper, 'Gym B').trigger('click')
+      await tapGym(wrapper, 'Gym B')
 
       const picker = wrapper.findComponent({ name: 'ExercisePickerModal' })
       const names = (picker.props('exercises') as Exercise[]).map(e => e.name)
@@ -4269,20 +4251,22 @@ describe('WorkoutTracker', () => {
       mockPrefsState.gyms = ['Gym A', 'Gym B']
       mockState.exercises = createGymExercises()
       const first = mountTracker()
-      await gymChip(first, 'Gym B').trigger('click')
+      await tapGym(first, 'Gym B')
       expect(localStorageMock.getItem('active-gym-filter')).toBe(JSON.stringify('Gym B'))
       first.unmount()
 
       const second = mountTracker()
+      await openGyms(second)
       expect(gymChip(second, 'Gym B').classes()).toContain('wtTagChipActive')
       expect(listedNames(second)).not.toContain('Hack Squat (PF)')
     })
 
-    it('ignores a persisted selection for a gym that no longer exists (filter stays inert)', () => {
+    it('ignores a persisted selection for a gym that no longer exists (filter stays inert)', async () => {
       localStorageMock.setItem('active-gym-filter', JSON.stringify('Deleted Gym'))
       mockPrefsState.gyms = ['Gym A']
       mockState.exercises = createGymExercises()
       const wrapper = mountTracker()
+      await openGyms(wrapper)
 
       expect(gymChip(wrapper, 'All Gyms').classes()).toContain('wtTagChipActive')
       expect(listedNames(wrapper)).toHaveLength(4)
@@ -4295,7 +4279,7 @@ describe('WorkoutTracker', () => {
       ]
       const wrapper = mountTracker()
 
-      await gymChip(wrapper, 'Empty Gym').trigger('click')
+      await tapGym(wrapper, 'Empty Gym')
 
       expect(wrapper.find('.wtEmpty').text()).toContain('No exercises match your filters.')
     })
@@ -4367,7 +4351,7 @@ describe('WorkoutTracker', () => {
         mockPrefsState.gyms = ['Gym A', 'Gym B']
         mockState.exercises = createGymExercises()
         const wrapper = mountTracker()
-        await gymChip(wrapper, 'Gym A').trigger('click')
+        await tapGym(wrapper, 'Gym A')
 
         await openNewExerciseForm(wrapper)
 
@@ -4380,7 +4364,7 @@ describe('WorkoutTracker', () => {
         mockState.exercises = createGymExercises()
         mockAddExercise.mockReturnValue('ex-new')
         const wrapper = mountTracker()
-        await gymChip(wrapper, 'Gym A').trigger('click')
+        await tapGym(wrapper, 'Gym A')
 
         await openNewExerciseForm(wrapper, 'Pendulum Squat')
         await save(wrapper)
@@ -4405,7 +4389,7 @@ describe('WorkoutTracker', () => {
         mockState.exercises = createGymExercises()
         mockAddExercise.mockReturnValue('ex-new')
         const wrapper = mountTracker()
-        await gymChip(wrapper, 'Gym A').trigger('click')
+        await tapGym(wrapper, 'Gym A')
 
         await openNewExerciseForm(wrapper, 'Pendulum Squat')
         await gymPickerChip(wrapper, 'Gym A').trigger('click')
@@ -4490,6 +4474,7 @@ describe('WorkoutTracker', () => {
         { id: 'ex-3', name: 'Bench Press', tags: [], sets: [] },
       ]
       const wrapper = mountTracker()
+      await wrapper.find('.wtGymTrigger').trigger('click')
       await wrapper.find('[aria-label="Manage gyms"]').trigger('click')
       await wrapper.find('[aria-label="Show exercises for Gym A"]').trigger('click')
 

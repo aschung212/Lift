@@ -70,61 +70,21 @@
       <span class="srOnly" role="status" aria-live="polite" aria-atomic="true">{{ searchResultAnnouncement }}</span>
     </div>
 
-    <!-- Gym filter chips (#961) — exclusive select, above the additive tag row.
-         Hidden until a gym exists: most lifters train in one place, and the
-         first gym can be added from the exercise form, the exercise editor or
-         Settings. -->
-    <template v-if="listView === 'exercises' && allGyms.length > 0">
-      <div class="wtTagFilterBar" role="group" aria-label="Filter by gym">
-        <button
-          :class="['wtTagChip', { wtTagChipActive: !effectiveGymFilter }]"
-          :aria-pressed="!effectiveGymFilter"
-          @click="activeGymFilter = null"
-          aria-label="Show exercises from all gyms"
-        >All Gyms</button>
-        <button
-          v-for="gym in allGyms"
-          :key="gym"
-          :class="['wtTagChip', { wtTagChipActive: effectiveGymFilter === gym }]"
-          :aria-pressed="effectiveGymFilter === gym"
-          @click="toggleGymFilter(gym)"
-        >
-          <span class="wtTagChipLabel">{{ gym }}</span>
-        </button>
-        <button
-          class="wtTagChip wtTagChipManage"
-          @click="gymManagerOpen = true"
-          aria-label="Manage gyms"
-        ><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg></button>
-      </div>
-    </template>
-
-    <!-- Tag filter chips with counts (exercises view only) -->
-    <template v-if="listView === 'exercises' && store.allTags.length > 0">
-      <div class="wtTagFilterBar" role="group" aria-label="Filter by tag">
-        <button
-          :class="['wtTagChip', { wtTagChipActive: activeTagFilters.length === 0 && !searchQuery }]"
-          :aria-pressed="activeTagFilters.length === 0 && !searchQuery"
-          @click="clearSearchAndTags"
-          aria-label="Show all exercises"
-        >All</button>
-        <button
-          v-for="tag in filteredTags"
-          :key="tag"
-          :class="['wtTagChip', { wtTagChipActive: activeTagFilters.includes(tag) }]"
-          :aria-pressed="activeTagFilters.includes(tag)"
-          @click="toggleTagFilter(tag)"
-        >
-          <span class="wtTagChipLabel">{{ tag }}</span>
-          <span v-if="tagCounts[tag]" class="wtTagChipCount">{{ tagCounts[tag] }}</span>
-        </button>
-        <button
-          class="wtTagChip wtTagChipManage"
-          @click="openTagManager"
-          aria-label="Manage tags"
-        ><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></button>
-      </div>
-    </template>
+    <!-- Gym, suggested session and tags in one row (exercises view only) -->
+    <ExerciseFilterBar
+      v-if="listView === 'exercises' && (allGyms.length > 0 || store.allTags.length > 0)"
+      :gyms="allGyms"
+      :active-gym="effectiveGymFilter"
+      :tags="orderedTags"
+      :active-tags="activeTagFilters"
+      :has-tags="store.allTags.length > 0"
+      :suggestion="suggestion"
+      @pick-gym="pickGym"
+      @toggle-tag="toggleTagFilter"
+      @apply-suggestion="onApplySuggestion"
+      @manage-gyms="gymManagerOpen = true"
+      @manage-tags="openTagManager"
+    />
 
     <div v-if="store.exercises.length === 0 && showFreshStart" class="wtFreshStart">
       <div class="wtFreshStartIcon" aria-hidden="true">
@@ -1039,6 +999,7 @@ import TagManagerModal from '../components/TagManagerModal.vue'
 import GymManagerModal from '../components/GymManagerModal.vue'
 import ExercisePickerModal from '../components/ExercisePickerModal.vue'
 import SessionPlanCard from '../components/SessionPlanCard.vue'
+import ExerciseFilterBar from '../components/ExerciseFilterBar.vue'
 import { useGymActions } from '../composables/useGymActions'
 import { isTextEntry, isTouchPrimary } from '../lib/textEntry'
 import { ladderChipScrollLeft } from '../lib/ladderScroll'
@@ -1046,6 +1007,8 @@ import type { PlannedSet } from '../lib/nextSet'
 import { MAX_WEIGHT, MAX_REPS } from '../lib/inputLimits'
 import { MAX_GYMS, GYM_NAME_MAX_LENGTH } from '../lib/gyms'
 import { useExerciseFilters } from '../composables/useExerciseFilters'
+import { useSessionSuggestions } from '../composables/useSessionSuggestions'
+import type { SessionCombo } from '../lib/sessionSuggestion'
 import { useSetDraft } from '../composables/useSetDraft'
 import { usePlateStack } from '../composables/usePlateStack'
 import { useAddedLoad } from '../composables/useAddedLoad'
@@ -1138,21 +1101,34 @@ const {
   activeTagFilters,
   activeGymFilter,
   effectiveGymFilter,
-  tagCounts,
   filteredTags,
   exercisesByRecency,
   filteredExercises,
   planScopeExercises,
   searchResultAnnouncement,
   isFilteringActive,
-  toggleGymFilter,
   toggleTagFilter,
-  clearSearchAndTags,
 } = useExerciseFilters({
   activeExercises: () => store.activeExercises,
   allTags: () => store.allTags,
   allGyms: () => allGyms.value,
 })
+
+const { suggestion, orderedTags, applySuggestion, pickGym, noteSetLogged } = useSessionSuggestions({
+  activeExercises: () => store.activeExercises,
+  allGyms: () => allGyms.value,
+  today,
+  activeGymFilter,
+  effectiveGymFilter,
+  filteredTags,
+  activeTagFilters,
+  searchQuery,
+})
+
+function onApplySuggestion(combo: SessionCombo) {
+  logEvent('session_suggestion_tapped')
+  applySuggestion(combo)
+}
 
 /**
  * Screen-reader confirmation for the set-save path (#1148, WCAG 2.2 SC 4.1.3
@@ -2084,6 +2060,7 @@ function saveSet() {
       store.logSet(exerciseId, effWeightLbs, effReps, date.value, {
         attemptedNextRep: attemptedNextRep.value,
       })
+      noteSetLogged(date.value)
       touchRememberedDate()
       recordNudgeAcceptIfAny(exerciseId, effWeightLbs)
       logEvent('set_log', { exercise: selectedExerciseName.value, isPR: wasPR })
