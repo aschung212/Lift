@@ -272,7 +272,7 @@ describe('CSS regression tests', () => {
       expect(getRuleLines('.wtFilterBar').some(l => l.includes('padding: 8px 16px'))).toBe(true)
     })
 
-    it.each(['.settingsNavBtn', '.settingsRowBtn'])('%s has min-height: 44px', sel => {
+    it.each(['.settingsNavBtn', '.settingsRowBtn', '.gymMenuItem'])('%s has min-height: 44px', sel => {
       expect(getRuleLines(sel).some(l => l.includes('min-height') && l.includes('44px'))).toBe(true)
     })
   })
