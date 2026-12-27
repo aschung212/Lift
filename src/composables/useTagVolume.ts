@@ -1,5 +1,6 @@
 import { computed, type ComputedRef, type Ref } from 'vue'
 import type { Exercise } from '../stores/workout'
+import { setDayKey } from '../lib/dates'
 
 export interface TagVolume {
   tag: string
@@ -29,7 +30,7 @@ export function useTagVolume(
 
       let setCount = 0
       for (const set of exercise.sets) {
-        if (dateSet.has(set.date.slice(0, 10))) {
+        if (dateSet.has(setDayKey(set.date))) {
           setCount++
         }
       }

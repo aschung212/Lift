@@ -12,7 +12,7 @@ import { setDayKey } from './dates'
  */
 export function isExerciseEstablished(sets: WorkoutSet[], currentDate: string): boolean {
   const today = currentDate.slice(0, 10)
-  return sets.some(s => s.date.slice(0, 10) !== today)
+  return sets.some(s => setDayKey(s.date) !== today)
 }
 
 /**

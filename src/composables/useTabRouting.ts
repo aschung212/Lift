@@ -22,6 +22,8 @@ export interface TabRoutingOptions {
   onBeforeSwitch?: () => boolean | void
   /** Runs only when the tab actually changes, after activeTab updates. */
   onSwitch?: (from: string, to: string) => void
+  /** Whether the user has this tab switched on. Defaults to every tab. */
+  isEnabled?: (tabId: string) => boolean
   /** Query string to resolve the initial tab from (defaults to live location). */
   search?: string
 }
@@ -35,12 +37,15 @@ export interface TabRouting {
 
 /**
  * Resolve the initial tab: a valid `?tab=` deep-link param wins (PWA manifest
- * shortcuts use it), then the last persisted tab, then the Workouts default.
+ * shortcuts use it), then the last persisted tab, then the first enabled one.
+ * A tab the user switched off is skipped: its view would open with no button in
+ * the tab bar, and be remembered (#1381). `switchTab` does not check, because
+ * the calendar's "+ New exercise" opens Workouts even when it is hidden.
  */
-function resolveInitialTab(search: string): string {
-  const urlTab = new URLSearchParams(search).get('tab')
-  if (urlTab && (VALID_TABS as readonly string[]).includes(urlTab)) return urlTab
-  return localStorage.getItem(ACTIVE_TAB_KEY) || 'workouts'
+function resolveInitialTab(search: string, isEnabled: (tabId: string) => boolean): string {
+  const usable = (VALID_TABS as readonly string[]).filter(isEnabled)
+  const wanted = [new URLSearchParams(search).get('tab'), localStorage.getItem(ACTIVE_TAB_KEY)]
+  return wanted.find((id): id is string => id !== null && usable.includes(id)) ?? usable[0] ?? 'workouts'
 }
 
 /**
@@ -54,7 +59,7 @@ function resolveInitialTab(search: string): string {
  */
 export function useTabRouting(options: TabRoutingOptions): TabRouting {
   const search = options.search ?? window.location.search
-  const activeTab = ref<string>(resolveInitialTab(search))
+  const activeTab = ref<string>(resolveInitialTab(search, options.isEnabled ?? (() => true)))
 
   // Strip the query param so a deep-link `?tab=` doesn't persist on reload.
   const urlTab = new URLSearchParams(search).get('tab')

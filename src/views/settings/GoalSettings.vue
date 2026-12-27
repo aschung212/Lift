@@ -142,19 +142,21 @@ function onTargetWeightInput(val: string) {
   const num = parseFloat(val)
   if (isNaN(num) || num <= 0) return
   const lbs = toLbs(num)
-  prefs.setTargetForDirection(lbs)
   const current = bodyweightStore.latestWeight
+  // A target on the other side of today's weight means the other direction. All
+  // of it goes through the store's actions: a field written directly shows here
+  // but is never saved or synced.
   if (current != null) {
-    if (lbs < current && prefs.weightGoal.direction === 'gain') {
-      prefs.setWeightGoalDirection('lose')
-      prefs.weightGoal.loseTarget = lbs
-      prefs.weightGoal.gainTarget = null
-    } else if (lbs > current && prefs.weightGoal.direction === 'lose') {
-      prefs.setWeightGoalDirection('gain')
-      prefs.weightGoal.gainTarget = lbs
-      prefs.weightGoal.loseTarget = null
+    const { direction } = prefs.weightGoal
+    const flipped = lbs < current && direction === 'gain' ? 'lose'
+      : lbs > current && direction === 'lose' ? 'gain'
+        : null
+    if (flipped) {
+      prefs.setTargetForDirection(null)
+      prefs.setWeightGoalDirection(flipped)
     }
   }
+  prefs.setTargetForDirection(lbs)
 }
 
 function onMaintainMinInput(val: string) {

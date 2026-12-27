@@ -323,3 +323,23 @@ describe('EditExerciseModal — switch accessible names (LIFT-1308)', () => {
     wrapper.unmount()
   })
 })
+
+describe('EditExerciseModal — an edit in progress survives a store change', () => {
+  it('keeps typed text when the same exercise arrives as a new object', async () => {
+    const wrapper = await openWith(makeExercise())
+    // Looked up again each time: the stubbed transition replaces the node.
+    const name = () => wrapper.find<HTMLInputElement>('input[type="text"]')
+    await name().setValue('Paused Bench')
+    // What a background sync or a set logged elsewhere does.
+    await wrapper.setProps({ exercise: makeExercise({ sets: [] }) })
+    await wrapper.vm.$nextTick()
+    expect(name().element.value).toBe('Paused Bench')
+  })
+
+  it('re-seeds for a different exercise', async () => {
+    const wrapper = await openWith(makeExercise())
+    await wrapper.setProps({ exercise: makeExercise({ id: 'ex-2', name: 'Squat' }) })
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find<HTMLInputElement>('input[type="text"]').element.value).toBe('Squat')
+  })
+})
