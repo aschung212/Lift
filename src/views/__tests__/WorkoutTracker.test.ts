@@ -4132,7 +4132,7 @@ describe('WorkoutTracker', () => {
       expect(gymChip(wrapper, 'Gym A').attributes('aria-pressed')).toBe('false')
     })
 
-    it('applies a suggested gym + muscle group in one tap, then steps aside for the plain chips', async () => {
+    it('opens filtered to the predicted gym + muscle group, and one tap releases it', async () => {
       mockPrefsState.gyms = ['Gym A', 'Gym B']
       const list = createGymExercises()
       const target = list.find(e => e.name === 'Hack Squat (24h)')!
@@ -4140,20 +4140,20 @@ describe('WorkoutTracker', () => {
       target.sets = [21, 14, 7].map(n => ({ id: `s${n}`, date: daysAgo(n), weight: 100, reps: 5, estimated1RM: 116 }))
       mockState.exercises = list
       const wrapper = mountTracker()
-      expect(wrapper.find('.wtSuggestChip').text()).toBe('Legs · Gym B')
-
-      await wrapper.find('.wtSuggestChip').trigger('click')
       expect(listedNames(wrapper)).toEqual(['Hack Squat (24h)'])
-      expect(wrapper.find('.wtSuggestChip').exists()).toBe(false)
       expect(wrapper.find('.wtGymTrigger').text()).toBe('Gym B')
       const legs = wrapper.findAll('.wtFilterBar .wtTagChip').find(c => c.text() === 'Legs')!
       expect(legs.attributes('aria-pressed')).toBe('true')
+
+      await legs.trigger('click')
+      expect(legs.attributes('aria-pressed')).toBe('false')
+      expect(listedNames(wrapper).length).toBeGreaterThan(1)
     })
 
-    it('shows no suggestion without enough history', () => {
+    it('filters nothing without enough history', () => {
       mockPrefsState.gyms = ['Gym A', 'Gym B']
       mockState.exercises = createGymExercises()
-      expect(mountTracker().find('.wtSuggestChip').exists()).toBe(false)
+      expect(mountTracker().findAll('.wtFilterBar [aria-pressed="true"]')).toHaveLength(0)
     })
 
     it('filters exclusively: only the active gym\'s + unassigned exercises remain', async () => {

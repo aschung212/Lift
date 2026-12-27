@@ -70,7 +70,7 @@
       <span class="srOnly" role="status" aria-live="polite" aria-atomic="true">{{ searchResultAnnouncement }}</span>
     </div>
 
-    <!-- Gym, suggested session and tags in one row (exercises view only) -->
+    <!-- Gym and tags in one row, set to the predicted session (exercises view only) -->
     <ExerciseFilterBar
       v-if="listView === 'exercises' && (allGyms.length > 0 || store.allTags.length > 0)"
       :gyms="allGyms"
@@ -78,10 +78,8 @@
       :tags="orderedTags"
       :active-tags="activeTagFilters"
       :has-tags="store.allTags.length > 0"
-      :suggestion="suggestion"
       @pick-gym="pickGym"
-      @toggle-tag="toggleTagFilter"
-      @apply-suggestion="onApplySuggestion"
+      @toggle-tag="toggleTag"
       @manage-gyms="gymManagerOpen = true"
       @manage-tags="openTagManager"
     />
@@ -1008,7 +1006,6 @@ import { MAX_WEIGHT, MAX_REPS } from '../lib/inputLimits'
 import { MAX_GYMS, GYM_NAME_MAX_LENGTH } from '../lib/gyms'
 import { useExerciseFilters } from '../composables/useExerciseFilters'
 import { useSessionSuggestions } from '../composables/useSessionSuggestions'
-import type { SessionCombo } from '../lib/sessionSuggestion'
 import { useSetDraft } from '../composables/useSetDraft'
 import { usePlateStack } from '../composables/usePlateStack'
 import { useAddedLoad } from '../composables/useAddedLoad'
@@ -1114,7 +1111,7 @@ const {
   allGyms: () => allGyms.value,
 })
 
-const { suggestion, orderedTags, applySuggestion, pickGym, noteSetLogged } = useSessionSuggestions({
+const { orderedTags, toggleTag, pickGym, noteSetLogged } = useSessionSuggestions({
   activeExercises: () => store.activeExercises,
   allGyms: () => allGyms.value,
   today,
@@ -1123,12 +1120,8 @@ const { suggestion, orderedTags, applySuggestion, pickGym, noteSetLogged } = use
   filteredTags,
   activeTagFilters,
   searchQuery,
+  toggleTagFilter,
 })
-
-function onApplySuggestion(combo: SessionCombo) {
-  logEvent('session_suggestion_tapped')
-  applySuggestion(combo)
-}
 
 /**
  * Screen-reader confirmation for the set-save path (#1148, WCAG 2.2 SC 4.1.3
