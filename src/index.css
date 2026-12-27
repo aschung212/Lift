@@ -5102,6 +5102,29 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   white-space: nowrap;
 }
 
+/* "Repeat 185 × 8" (the set just logged). Never shrinks: its numbers are the
+   point, and the effort label beside it already truncates. */
+.wtRepeatSetBtn {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-size: var(--font-footnote);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.wtRepeatSetBtn:active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .wtEffortToggleActive {
   background: var(--accent);
   border-color: var(--accent);

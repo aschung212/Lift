@@ -561,24 +561,31 @@
                       wtPrevSessionChipSkipped: rungStates[i] === 'skipped',
                     }"
                     :aria-current="rungStates[i] === 'next' ? 'step' : undefined"
-                    :aria-label="rungStates[i] === 'done' ? `${rungLoadText(rung)}, logged`
-                      : rungStates[i] === 'skipped' ? `${rungLoadText(rung)}, skipped` : undefined"
-                    @click="fillFromRung(rung)"
-                  >{{ rungLoadText(rung) }}</button>
+                    :aria-label="rungStates[i] === 'done' ? `${setLoadText(rung)}, logged`
+                      : rungStates[i] === 'skipped' ? `${setLoadText(rung)}, skipped` : undefined"
+                    @click="fillSet(rung)"
+                  >{{ setLoadText(rung) }}</button>
                 </div>
               </template>
 
-              <!-- Last session quick-fill (fallback when no routine is detected) -->
+              <!-- Last session, set by set. The default when no routine is detected. -->
               <template v-else-if="currentLens === 'last' && lastSession">
                 <span class="wtPrevSessionLabel">Last session · {{ formatShortDate(lastSession.date + 'T12:00:00') }}</span>
-                <div class="wtPrevSessionChips">
+                <div ref="lastSessionChipsEl" class="wtPrevSessionChips">
                   <button
-                    v-for="(s, i) in lastSession.sets"
+                    v-for="(s, i) in lastSessionPlan"
                     :key="i"
                     class="wtPrevSessionChip"
-                    :class="{ wtPrevSessionChipUsed: lastSessionUsed[i] }"
-                    @click="fillFromLastSession(s, i)"
-                  >{{ addedLoadValue(displayWeight(s.weight)) }} × {{ s.reps }}</button>
+                    :class="{
+                      wtPrevSessionChipUsed: lastSessionStates[i] === 'done',
+                      wtPrevSessionChipNext: lastSessionStates[i] === 'next',
+                      wtPrevSessionChipSkipped: lastSessionStates[i] === 'skipped',
+                    }"
+                    :aria-current="lastSessionStates[i] === 'next' ? 'step' : undefined"
+                    :aria-label="lastSessionStates[i] === 'done' ? `${setLoadText(s)}, logged`
+                      : lastSessionStates[i] === 'skipped' ? `${setLoadText(s)}, skipped` : undefined"
+                    @click="fillSet(s)"
+                  >{{ setLoadText(s) }}</button>
                 </div>
               </template>
 
@@ -781,6 +788,9 @@
                   :placeholder="weightFieldPlaceholder"
                   class="repMaxInput logSetFieldInput"
                   :aria-label="weightFieldAriaLabel"
+                  @focus="onWeightFocus"
+                  @click="onWeightClick"
+                  @input.capture="onWeightInput"
                   @keydown.enter.prevent="repsInputEl?.focus()"
                 />
                 <button
@@ -803,15 +813,16 @@
                 inputmode="numeric"
                 enterkeyhint="done"
                 autocomplete="off"
-                :placeholder="ghostArmed && nextRung ? String(nextRung.reps) : '—'"
+                :placeholder="ghostArmed && nextSet ? String(nextSet.reps) : '—'"
                 class="repMaxInput logSetFieldInput logSetFieldInputReps"
                 aria-label="Reps"
+                @input.capture="onRepsInput"
               />
               <div class="logSetFieldStepRow">
                 <button
                   type="button"
                   class="logSetStepBtn"
-                  :disabled="reps === null || reps <= 0"
+                  :disabled="!ghostArmed && (reps === null || reps <= 0)"
                   aria-label="Decrease reps"
                   @mousedown.prevent
                   @click="adjustReps(-1)"
@@ -847,6 +858,15 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
               <span class="wtEffortToggleLabel">{{ nextRepToggleLabel }}</span>
             </button>
+            <!-- The set just logged, when Save is offering a different one. Last
+                 in the row, so it comes and goes without moving anything. -->
+            <button
+              v-if="repeatableSet"
+              type="button"
+              class="wtRepeatSetBtn"
+              @mousedown.prevent
+              @click="fillSet(repeatableSet)"
+            >Repeat {{ setLoadText(repeatableSet) }}</button>
           </div>
 
           <!-- One-time hint: plate calculator discoverability (LIFT-388) -->
@@ -890,7 +910,7 @@
           <!-- Actions (always last) -->
           <div class="repMaxActions">
             <button class="repMaxBtn repMaxBtnCalc" :disabled="!canSave" @mousedown.prevent @click="saveSet">
-              {{ isEditMode ? 'Save Changes' : (selectedExerciseId === '__new__' && !hasSetData ? 'Add Exercise' : (ghostArmed && nextRung ? ghostSaveLabel : 'Save')) }}
+              {{ isEditMode ? 'Save Changes' : (selectedExerciseId === '__new__' && !hasSetData ? 'Add Exercise' : (ghostArmed ? ghostSaveLabel : 'Save')) }}
               <span v-if="saveTick > 0" :key="saveTick" class="saveTick" aria-hidden="true" @animationend.self="saveTick = 0">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>
               </span>
@@ -989,7 +1009,7 @@ import { todayISO, setDayKey, formatShortDate, formatHistoryDate, daysBetweenISO
 import { useToday } from '../lib/today'
 
 const WorkoutCompleteView = defineAsyncComponent(() => import('../components/WorkoutCompleteView.vue'))
-import type { Exercise, WorkoutSet, UsualLadderRung } from '../stores/workout'
+import type { Exercise, WorkoutSet } from '../stores/workout'
 
 import { useAnalytics } from '../composables/useAnalytics'
 import { useWeightUnit } from '../composables/useWeightUnit'
@@ -1022,12 +1042,14 @@ import SessionPlanCard from '../components/SessionPlanCard.vue'
 import { useGymActions } from '../composables/useGymActions'
 import { isTextEntry, isTouchPrimary } from '../lib/textEntry'
 import { ladderChipScrollLeft } from '../lib/ladderScroll'
+import type { PlannedSet } from '../lib/nextSet'
 import { MAX_WEIGHT, MAX_REPS } from '../lib/inputLimits'
 import { MAX_GYMS, GYM_NAME_MAX_LENGTH } from '../lib/gyms'
 import { useExerciseFilters } from '../composables/useExerciseFilters'
 import { useSetDraft } from '../composables/useSetDraft'
 import { usePlateStack } from '../composables/usePlateStack'
 import { useAddedLoad } from '../composables/useAddedLoad'
+import { useNextSet } from '../composables/useNextSet'
 import { useUsualLadder } from '../composables/useUsualLadder'
 import { useSetTargets } from '../composables/useSetTargets'
 import { useNewExerciseForm } from '../composables/useNewExerciseForm'
@@ -1385,14 +1407,20 @@ const {
   suggestionLoadSet, addedLoadValue, addedLoadLabel,
 } = addedLoad
 
+const ladder = useUsualLadder(draft, plateStack)
 const {
-  usualLadder, ladderActive, rungStates, nextRungIndex, nextRung, ladderLabel, fillFromRung,
-  ghostArmed, pauseGhost, openLadder, closeLadder,
+  usualLadder, ladderActive, rungStates, nextRungIndex, ladderLabel, openLadder, closeLadder,
   overloadNudge, settleNudgeOutcome, acceptOverloadNudge, recordNudgeAcceptIfAny,
-} = useUsualLadder(draft, plateStack)
+} = ladder
 
 const {
-  liveEstimate, establishedBest, isNewPR, prTargetWeight, prTargetReps, bodyweightBeatsPRTarget,
+  lastSession, lastSessionPlan, lastSessionDiffers, lastSessionStates,
+  nextSet, repeatableSet, ghostArmed, pauseGhost, resetGhost,
+  adoptWeight, weightIsAdopted, fillSet,
+} = useNextSet(draft, plateStack, ladder, computed(() => currentLens.value === 'last'))
+
+const {
+  liveEstimate, establishedBest, isNewPR, wouldBePR, prTargetWeight, prTargetReps, bodyweightBeatsPRTarget,
   bestRepsAtWeight, bestWeightAtReps,
 } = useSetTargets(draft, addedLoad)
 
@@ -1406,21 +1434,6 @@ const {
   newGymAdding, startNewGymAdd, addNewExerciseGym, finishNewGymAdd, toggleNewExerciseGym,
   clearNewExercise, resetNewExercisePlates, createNewExercise,
 } = useNewExerciseForm()
-
-// ── Last session for quick-fill ──────────────────────────────────
-const lastSession = computed(() => {
-  return store.getLastSession(selectedExerciseId.value, today.value)
-})
-
-// Track which last-session sets the user has already tapped (visual feedback)
-const lastSessionUsed = ref<Record<number, boolean>>({})
-
-function fillFromLastSession(set: { weight: number; reps: number }, index: number) {
-  weightStr.value = String(displayWeight(set.weight))
-  repsStr.value = String(set.reps)
-  lastSessionUsed.value = { ...lastSessionUsed.value, [index]: true }
-  impactLight()
-}
 
 // ── Intensity lens: PR/1RM-anchored weight × reps table (#770) ─────
 // A slider picks an intensity (% of the exercise's best e1RM); the table shows,
@@ -1487,7 +1500,7 @@ const intensityTable = computed<IntensityRow[]>(() => {
 // One segmented disclosure over every "what should my next set be?" lens —
 // routine ladder / last-session quick-fill and the PR-anchored intensity table
 // (which spans warmups → PR-beating at 100%) — instead of stacked cards.
-// `suggestionLenses` (defined after the lenses' source computeds) lists what's
+// `suggestionLenses` lists what's
 // available; `currentLens` self-heals if the selected lens loses its data. The
 // drawer opens expanded on the quick-fill lens (routine/last) so the one-tap
 // ghost-arm flow is never a tap away.
@@ -1495,7 +1508,30 @@ type SuggestionLens = 'routine' | 'last' | 'intensity'
 const suggestionsExpanded = ref(false)
 const activeLens = ref<SuggestionLens>('routine')
 
-/** Load an intensity row into the inputs (mirrors fillFromRung's plate handling). */
+// Lenses available in the Suggestions drawer, in display order. Last session
+// sits beside a detected routine only when the two differ; the intensity lens appends whenever there's a 1RM to anchor to
+// (the slider may land on an empty table at extreme positions — that's fine,
+// it's transient). The former separate "PR" lens is now the 100% end of the
+// intensity slider (ceiling rounding), so there's nothing extra to push (#770).
+const suggestionLenses = computed<SuggestionLens[]>(() => {
+  if (isEditMode.value || !isLogForExercise.value) return []
+  const lenses: SuggestionLens[] = []
+  if (ladderActive.value) lenses.push('routine')
+  if (lastSessionDiffers.value) lenses.push('last')
+  if (intensityOneRM.value !== null) lenses.push('intensity')
+  return lenses
+})
+
+// The effectively-shown lens: the user's selection if still available, else the
+// first available lens. Keeps the body coherent when data shifts (e.g. backdate
+// drops the routine lens) without needing a watcher to reset activeLens.
+const currentLens = computed<SuggestionLens | null>(() => {
+  const lenses = suggestionLenses.value
+  if (!lenses.length) return null
+  return lenses.includes(activeLens.value) ? activeLens.value : lenses[0]
+})
+
+/** Load an intensity row into the inputs (mirrors fillSet's plate handling). */
 function fillFromIntensity(row: IntensityRow, index: number) {
   if (plateMode.value && row.plates) {
     currentPlates.value = [...row.plates]
@@ -1515,10 +1551,14 @@ function fillFromIntensity(row: IntensityRow, index: number) {
 // vertical modal — yanking the inputs (and the just-saved confirmation) off
 // screen after each save (#780). We scroll the chip row by itself instead.
 const ladderChipsEl = ref<HTMLElement | null>(null)
-watch(nextRungIndex, async (idx) => {
+const lastSessionChipsEl = ref<HTMLElement | null>(null)
+const nextChipIndex = computed(() =>
+  currentLens.value === 'last' ? lastSessionStates.value.indexOf('next') : nextRungIndex.value,
+)
+watch(nextChipIndex, async (idx) => {
   if (idx < 0 || !showModal.value) return
   await nextTick()
-  const container = ladderChipsEl.value
+  const container = ladderChipsEl.value ?? lastSessionChipsEl.value
   const el = container?.querySelector<HTMLElement>('.wtPrevSessionChipNext')
   if (!container || !el) return
   const delta = ladderChipScrollLeft(
@@ -1581,8 +1621,45 @@ function dismissChartTip() {
   localStorage.setItem(CHART_TIP_KEY, 'true')
 }
 
+/**
+ * Typing reps keeps the offered weight. Runs before `v-model`'s own listener,
+ * while the set is still offered, and must store the typed value itself: the
+ * browser lets Vue re-render between the two listeners, which would write the
+ * old empty value back over the first digit.
+ */
+function onRepsInput(event: Event) {
+  adoptWeight()
+  repsStr.value = (event.target as HTMLInputElement).value
+}
+
+/**
+ * Typing over a weight the sheet filled in replaces it: 190 over 185 must not
+ * read 185190. The field shows it selected, but Safari drops that selection
+ * once the tap ends, so the first character typed also replaces the text itself.
+ * A second tap means the lifter is placing the caret to edit, which ends both.
+ */
+let replaceOnType = false
+let focusingTap = false
+function onWeightFocus() {
+  replaceOnType = focusingTap = weightIsAdopted.value
+  if (replaceOnType) weightInputEl.value?.select()
+}
+function onWeightClick() {
+  if (!focusingTap) replaceOnType = false
+  else setTimeout(() => { if (replaceOnType) weightInputEl.value?.select() })
+  focusingTap = false
+}
+/** Runs before `v-model`'s own listener, which then reads the replaced text. */
+function onWeightInput(event: Event) {
+  const typed = (event as InputEvent).inputType === 'insertText' ? (event as InputEvent).data : null
+  if (replaceOnType && typed) (event.target as HTMLInputElement).value = typed
+  replaceOnType = false
+}
+
 function adjustReps(delta: number) {
-  const current = reps.value ?? 0
+  // From an offered set, step off its reps and keep its weight.
+  const current = reps.value ?? (ghostArmed.value ? nextSet.value!.reps : 0)
+  adoptWeight()
   const next = Math.max(0, Math.min(MAX_REPS, current + delta))
   if (next === 0) {
     repsStr.value = ''
@@ -1643,13 +1720,13 @@ function loadBodyweightOnlyTarget() {
 }
 
 /**
- * A ladder rung's load and reps — ONE derivation for the chip's visible text
+ * A suggested set's load and reps — ONE derivation for a chip's visible text
  * and its `aria-label`. Those are separate strings at every call site and they
  * drift (LIFT-1349 nearly split `WorkoutTimeline`'s pair), which is the same
  * reason the words live in a formatter rather than a phrase per surface.
  */
-function rungLoadText(rung: UsualLadderRung): string {
-  return `${addedLoadValue(displayWeight(rung.weightLbs))} × ${rung.reps}`
+function setLoadText(set: PlannedSet): string {
+  return `${addedLoadValue(displayWeight(set.weightLbs))} × ${set.reps}`
 }
 
 /**
@@ -1671,13 +1748,13 @@ function rungLoadText(rung: UsualLadderRung): string {
  * chip this label restates is highlighted as next and reads "Bodyweight × 12".
  */
 const ghostSaveLabel = computed(() => {
-  const rung = nextRung.value
-  if (!rung) return 'Save'
-  const display = displayWeight(rung.weightLbs)
+  const set = nextSet.value
+  if (!set) return 'Save'
+  const display = displayWeight(set.weightLbs)
   if (isBodyweightOnlyLoad(suggestionLoadSet(display), selectedExercise.value)) {
-    return `Save ${rung.reps} rep${rung.reps === 1 ? '' : 's'}`
+    return `Save ${set.reps} rep${set.reps === 1 ? '' : 's'}`
   }
-  return `Save ${addedLoadValue(display)} × ${rung.reps}`
+  return `Save ${setLoadText(set)}`
 })
 
 /** Visible label on the weight card, and the stem of its accessible name. */
@@ -1698,7 +1775,7 @@ const weightFieldAriaLabel = computed(() => (isAddedWeightField.value ? 'Added w
  * "what should I add?" to-beat card on screen.
  */
 const weightFieldPlaceholder = computed(() => {
-  if (ghostArmed.value && nextRung.value) return String(displayWeight(nextRung.value.weightLbs))
+  if (ghostArmed.value) return String(displayWeight(nextSet.value!.weightLbs))
   return isAddedWeightField.value ? '0' : '135'
 })
 
@@ -1711,12 +1788,12 @@ const attemptedNextRep = ref(false)
 
 /**
  * The rep count this save will actually commit: what's typed, or the armed
- * ghost rung when both fields are empty. Drives the toggle's label so it names
+ * set when both fields are empty. Drives the toggle's label so it names
  * the rep that was attempted ("Went for rep 9") rather than an abstract "+1".
  */
 const effortLoggedReps = computed<number | null>(() => {
   if (reps.value !== null && reps.value > 0) return reps.value
-  if (ghostArmed.value && nextRung.value) return nextRung.value.reps
+  if (ghostArmed.value) return nextSet.value!.reps
   return null
 })
 
@@ -1832,7 +1909,6 @@ function openLogForExercise(exerciseId: string) {
   editingSet.value = null
   selectedExerciseId.value = exerciseId
   attemptedNextRep.value = false
-  lastSessionUsed.value = {}
   intensityUsed.value = {}
   intensityPct.value = INTENSITY_DEFAULT_PCT
   date.value = resumeLogDate()
@@ -1844,11 +1920,11 @@ function openLogForExercise(exerciseId: string) {
   activeLens.value = lenses[0] ?? 'routine'
   suggestionsExpanded.value = lenses[0] === 'routine' || lenses[0] === 'last'
   settleNudgeOutcome(exerciseId)
-  // Initialize plate calculator: prefer the ladder's next rung, else last set
+  // Initialize plate calculator: prefer the set Save would offer, else last set
   const exercise = store.exercises.find(e => e.id === exerciseId)
   if (exercise?.inputMode === 'plates') {
     const lastSet = exercise.sets.length > 0 ? exercise.sets[exercise.sets.length - 1] : null
-    const seedWeight = (ladderActive.value && nextRung.value) ? nextRung.value.weightLbs : lastSet?.weight ?? null
+    const seedWeight = nextSet.value?.weightLbs ?? lastSet?.weight ?? null
     if (seedWeight !== null) {
       // Seed in DISPLAY units against the same bar the plate card reads — this
       // is `syncPlatesFromWeight` applied to the seed, so the opening stack and
@@ -1909,6 +1985,7 @@ function closeModal() {
   suggestionsExpanded.value = false
   activeLens.value = 'routine'
   closeLadder()
+  resetGhost()
 }
 
 // ── Rest timer (state lives in timerCtrl composable) ────────────
@@ -1941,30 +2018,6 @@ function openRestTimer() {
   }
 }
 
-
-// Lenses available in the Suggestions drawer, in display order. Routine and
-// last-session are mutually exclusive (a detected routine supersedes the raw
-// last session); the intensity lens appends whenever there's a 1RM to anchor to
-// (the slider may land on an empty table at extreme positions — that's fine,
-// it's transient). The former separate "PR" lens is now the 100% end of the
-// intensity slider (ceiling rounding), so there's nothing extra to push (#770).
-const suggestionLenses = computed<SuggestionLens[]>(() => {
-  if (isEditMode.value || !isLogForExercise.value) return []
-  const lenses: SuggestionLens[] = []
-  if (ladderActive.value) lenses.push('routine')
-  else if (lastSession.value) lenses.push('last')
-  if (intensityOneRM.value !== null) lenses.push('intensity')
-  return lenses
-})
-
-// The effectively-shown lens: the user's selection if still available, else the
-// first available lens. Keeps the body coherent when data shifts (e.g. backdate
-// drops the routine lens) without needing a watcher to reset activeLens.
-const currentLens = computed<SuggestionLens | null>(() => {
-  const lenses = suggestionLenses.value
-  if (!lenses.length) return null
-  return lenses.includes(activeLens.value) ? activeLens.value : lenses[0]
-})
 
 function lensLabel(lens: SuggestionLens): string {
   switch (lens) {
@@ -2017,13 +2070,13 @@ function saveSet() {
     }
     const typedSet = hasSetData.value && weight.value !== null && reps.value !== null
     if (typedSet || ghostArmed.value) {
-      // Ghost save: commit the next rung's canonical stored lbs directly — no
+      // Ghost save: commit the offered set's canonical stored lbs directly — no
       // toLbs round-trip drift for kg users, so the set reinforces its cluster.
-      const effWeightLbs = typedSet ? toLbs(weight.value!) : nextRung.value!.weightLbs
-      const effReps = typedSet ? reps.value! : nextRung.value!.reps
-      // A ghost save replays a habitual set — it can never be a PR.
-      const wasPR = typedSet ? isNewPR.value : false
-      if (!typedSet) pauseGhost()
+      const effWeightLbs = typedSet ? toLbs(weight.value!) : nextSet.value!.weightLbs
+      const effReps = typedSet ? reps.value! : nextSet.value!.reps
+      // Replaying a set can still be a PR when bests count recent months only.
+      const wasPR = typedSet ? isNewPR.value : wouldBePR(effWeightLbs, effReps)
+      pauseGhost()
       // Snapshot what the ceremony can't recover once the set is in the store:
       // the pre-log baseline PR (the burst's "old" number), whether the lifter
       // had ever logged anything (#762), and whether they'd ever hit a PR.
