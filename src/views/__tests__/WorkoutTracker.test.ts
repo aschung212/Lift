@@ -1565,10 +1565,8 @@ describe('WorkoutTracker', () => {
 
       expect(wrapper.find('.wtPrevSessionLabel').text()).toBe('Usual · 6 of 6')
       expect(wrapper.find('.wtPrevSessionChipNext').exists()).toBe(false)
-      // Ghost disarmed → Save disabled until the user types
-      const saveBtn = wrapper.find('.repMaxBtn.repMaxBtnCalc')
-      expect(saveBtn.text()).toBe('Save')
-      expect(saveBtn.attributes('disabled')).toBeDefined()
+      // Nothing left in the routine, so Save offers the set just logged again
+      expect(wrapper.find('.repMaxBtn.repMaxBtnCalc').text()).toBe('Save 280 × 10')
     })
 
     it('backdating the modal date drops to fallback mode and disarms the ghost', async () => {
@@ -1590,7 +1588,7 @@ describe('WorkoutTracker', () => {
       expect(saveBtn.attributes('disabled')).toBeDefined()
     })
 
-    it('never arms the ghost in plate mode but chips still fill plates + reps', async () => {
+    it('arms in plate mode while the bar is loaded for the offered set', async () => {
       mockState.exercises[0].inputMode = 'plates'
       mockState.exercises[0].plateCountMode = 'per-side'
       mockState.exercises[0].barWeight = 45
@@ -1598,14 +1596,180 @@ describe('WorkoutTracker', () => {
       const wrapper = mountTracker()
       await openBenchModal(wrapper)
 
-      // Plate seeding pre-fills the weight from the next rung — no ghost
-      expect(wrapper.find('.repMaxBtn.repMaxBtnCalc').text()).toBe('Save')
-      expect(wrapper.find('input[aria-label="Reps"]').attributes('placeholder')).toBe('—')
+      // The sheet opens with the next set's plates, so only the reps are offered
+      expect(saveButton(wrapper).text()).toBe('Save 45 × 10')
+      expect(repsField(wrapper).attributes('placeholder')).toBe('10')
+
+      // Loading a different weight is a different set: nothing to offer
+      await wrapper.find('[aria-label="Add 45 lbs"]').trigger('click')
+      expect(saveButton(wrapper).text()).toBe('Save')
+      expect(saveButton(wrapper).attributes('disabled')).toBeDefined()
 
       await wrapper.findAll('.wtPrevSessionChip')[2].trigger('click')
       await wrapper.vm.$nextTick()
-      expect((wrapper.find('input[aria-label="Weight"]').element as HTMLInputElement).value).toBe('135')
-      expect((wrapper.find('input[aria-label="Reps"]').element as HTMLInputElement).value).toBe('10')
+      expect(weightField(wrapper).element.value).toBe('135')
+      expect(repsField(wrapper).element.value).toBe('10')
+    })
+
+    it('one tap in plate mode logs the set and keeps the plates', async () => {
+      mockState.exercises[0].inputMode = 'plates'
+      mockState.exercises[0].barWeight = 45
+      mockGetLastSession.mockReturnValue(lastSessionOf([[135, 8], [135, 8]]))
+      const wrapper = mountTracker()
+      await openBenchModal(wrapper)
+      await saveButton(wrapper).trigger('click')
+      expect(mockLogSet).toHaveBeenCalledWith('ex-1', 135, 8, expect.any(String), expect.anything())
+      expect(weightField(wrapper).element.value).toBe('135')
+    })
+
+    // ── Next set from last session, or from the set just logged ──────
+    const saveButton = (w: VueWrapper) => w.find('.repMaxBtn.repMaxBtnCalc')
+    const weightField = (w: VueWrapper) => w.find<HTMLInputElement>('input[aria-label="Weight"]')
+    const repsField = (w: VueWrapper) => w.find<HTMLInputElement>('input[aria-label="Reps"]')
+
+    function lastSessionOf(pairs: [number, number][]) {
+      return {
+        date: localDay(3),
+        sets: pairs.map(([weight, reps], i) => ({
+          id: `prev-${i}`, date: `${localDay(3)}T12:00:00`, weight, reps, estimated1RM: 200,
+        })),
+      }
+    }
+
+    it('without a routine, offers last session one set at a time', async () => {
+      mockGetLastSession.mockReturnValue(lastSessionOf([[135, 10], [185, 8]]))
+      const wrapper = mountTracker()
+      await openBenchModal(wrapper)
+      expect(saveButton(wrapper).text()).toBe('Save 135 × 10')
+
+      seedTodaySets([135])
+      triggerRef(mockExercises)
+      await wrapper.vm.$nextTick()
+      const chips = wrapper.findAll('.wtPrevSessionChip')
+      expect(chips[0].classes()).toContain('wtPrevSessionChipUsed')
+      expect(chips[0].attributes('aria-label')).toBe('135 × 10, logged')
+      expect(chips[1].classes()).toContain('wtPrevSessionChipNext')
+      expect(saveButton(wrapper).text()).toBe('Save 185 × 8')
+    })
+
+    it('with no history before today, offers the set just logged again', async () => {
+      mockState.exercises[0].sets = []
+      seedTodaySets([95])
+      const wrapper = mountTracker()
+      await openBenchModal(wrapper)
+      expect(saveButton(wrapper).text()).toBe('Save 95 × 10')
+      // Save already offers it, so there is no second button for the same set
+      expect(wrapper.find('.wtRepeatSetBtn').exists()).toBe(false)
+    })
+
+    it('offers nothing on an exercise with no sets at all', async () => {
+      mockState.exercises[0].sets = []
+      const wrapper = mountTracker()
+      await openBenchModal(wrapper)
+      expect(saveButton(wrapper).text()).toBe('Save')
+      expect(saveButton(wrapper).attributes('disabled')).toBeDefined()
+      expect(wrapper.find('.wtRepeatSetBtn').exists()).toBe(false)
+    })
+
+    it('Repeat fills the set just logged when Save offers another', async () => {
+      mockGetUsualLadder.mockReturnValue(benchLadder())
+      seedTodaySets([45])
+      const wrapper = mountTracker()
+      await openBenchModal(wrapper)
+      expect(saveButton(wrapper).text()).toBe('Save 95 × 10')
+
+      const repeat = wrapper.find('.wtRepeatSetBtn')
+      expect(repeat.text()).toBe('Repeat 45 × 10')
+      await repeat.trigger('click')
+      expect(weightField(wrapper).element.value).toBe('45')
+      expect(repsField(wrapper).element.value).toBe('10')
+      expect(mockLogSet).not.toHaveBeenCalled()
+    })
+
+    it('Save follows the lens on screen when last session differs from the routine', async () => {
+      mockGetUsualLadder.mockReturnValue(benchLadder())
+      mockGetLastSession.mockReturnValue(lastSessionOf([[50, 12], [100, 9]]))
+      const wrapper = mountTracker()
+      await openBenchModal(wrapper)
+      expect(saveButton(wrapper).text()).toBe('Save 45 × 10')
+
+      await wrapper.findAll('.wtSuggestionSegment').find(s => s.text() === 'Last')!.trigger('click')
+      expect(wrapper.find('.wtPrevSessionChipNext').text()).toBe('50 × 12')
+      expect(saveButton(wrapper).text()).toBe('Save 50 × 12')
+    })
+
+    it('hides the Last lens when it would only repeat the routine', async () => {
+      const ladder = benchLadder()
+      mockGetUsualLadder.mockReturnValue(ladder)
+      mockGetLastSession.mockReturnValue(lastSessionOf(ladder.rungs.map(r => [r.weightLbs, r.reps])))
+      const wrapper = mountTracker()
+      await openBenchModal(wrapper)
+      expect(wrapper.findAll('.wtSuggestionSegment').map(s => s.text())).toEqual(['Routine', 'Intensity'])
+    })
+
+    it.each([['Decrease reps', '7'], ['Increase reps', '9']])(
+      '%s steps off the offered reps and keeps its weight', async (label, expected) => {
+        mockGetLastSession.mockReturnValue(lastSessionOf([[185, 8]]))
+        const wrapper = mountTracker()
+        await openBenchModal(wrapper)
+        await wrapper.find(`[aria-label="${label}"]`).trigger('click')
+        expect(weightField(wrapper).element.value).toBe('185')
+        expect(repsField(wrapper).element.value).toBe(expected)
+
+        await saveButton(wrapper).trigger('click')
+        expect(mockLogSet).toHaveBeenCalledWith('ex-1', 185, Number(expected), expect.any(String), expect.anything())
+      })
+
+    describe('typing only the reps', () => {
+      /** Offer 185 × 8, then type 6 reps. */
+      async function typeRepsOnly() {
+        mockGetLastSession.mockReturnValue(lastSessionOf([[185, 8]]))
+        const wrapper = mountTracker()
+        await openBenchModal(wrapper)
+        await repsField(wrapper).setValue('6')
+        return wrapper
+      }
+
+      /** What a browser does with the caret at the end: insert, then fire input. */
+      async function typeAtCaret(wrapper: VueWrapper, data: string) {
+        const el = weightField(wrapper).element
+        el.value += data
+        el.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data, bubbles: true }))
+        await wrapper.vm.$nextTick()
+      }
+
+      it('keeps the offered weight', async () => {
+        expect(weightField(await typeRepsOnly()).element.value).toBe('185')
+      })
+
+      it('then typing a weight replaces it, even where the selection was lost', async () => {
+        const wrapper = await typeRepsOnly()
+        await weightField(wrapper).trigger('focus')
+        await weightField(wrapper).trigger('click')
+        for (const digit of '190') await typeAtCaret(wrapper, digit)
+        expect(weightField(wrapper).element.value).toBe('190')
+      })
+
+      it('a second tap edits the weight in place', async () => {
+        const wrapper = await typeRepsOnly()
+        await weightField(wrapper).trigger('focus')
+        await weightField(wrapper).trigger('click')
+        await weightField(wrapper).trigger('click')
+        for (const digit of '.5') await typeAtCaret(wrapper, digit)
+        expect(weightField(wrapper).element.value).toBe('185.5')
+      })
+    })
+
+    it('a double-tap on Save after typing a set logs it once', async () => {
+      // The emptied sheet arms at once, so the second tap would log another set.
+      mockGetLastSession.mockReturnValue(lastSessionOf([[135, 10], [185, 8]]))
+      const wrapper = mountTracker()
+      await openBenchModal(wrapper)
+      await weightField(wrapper).setValue('140')
+      await repsField(wrapper).setValue('10')
+      await saveButton(wrapper).trigger('click')
+      await saveButton(wrapper).trigger('click')
+      expect(mockLogSet).toHaveBeenCalledTimes(1)
     })
   })
 

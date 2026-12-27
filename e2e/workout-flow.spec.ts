@@ -146,3 +146,37 @@ test.describe('Live 1RM Estimate', () => {
     await expect(page.locator('.repMaxResultLabel')).toContainText('Estimated 1RM')
   })
 })
+
+test.describe('Next set', () => {
+  test('repeats the last set in one tap, and keeps its weight when only the reps change', async ({ page }) => {
+    await page.locator('.wtFreshStartCta').click()
+    await page.fill('input[placeholder="e.g. Bench Press"]', 'Row')
+    await page.fill('[aria-label="Weight"]', '185')
+    await page.fill('[aria-label="Reps"]', '8')
+    const save = page.locator('.repMaxBtnCalc')
+    await save.click()
+
+    // Waits out the card that a lifter's first set ever raises over the sheet
+    await expect(save).toHaveText('Save 185 × 8')
+    await save.click()
+    await expect(page.locator('.repMaxBtnCalc .saveTick')).toHaveCount(1)
+    await expect(save).toHaveText('Save 185 × 8')
+
+    // Real keystrokes: the first digit once vanished in a re-render, which
+    // neither fill() nor happy-dom reproduces.
+    await page.locator('[aria-label="Reps"]').click()
+    await page.keyboard.type('12')
+    await expect(page.locator('[aria-label="Reps"]')).toHaveValue('12')
+    await expect(page.locator('[aria-label="Weight"]')).toHaveValue('185')
+
+    // The kept weight is selected, so typing replaces it
+    await page.locator('[aria-label="Weight"]').click()
+    await page.keyboard.type('190')
+    await expect(page.locator('[aria-label="Weight"]')).toHaveValue('190')
+    await save.click()
+    await page.locator('.repMaxBtnClose').click()
+
+    await page.locator('.wtExerciseRow').filter({ hasText: 'Row' }).click()
+    await expect(page.locator('.wtSetRow')).toHaveCount(3)
+  })
+})

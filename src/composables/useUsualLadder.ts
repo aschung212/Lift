@@ -1,6 +1,7 @@
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useWorkoutStore, type UsualLadder, type UsualLadderRung } from '../stores/workout'
 import { daysBetweenISO, setDayKey, todayISO } from '../lib/dates'
+import { SAME_WEIGHT_LBS, type PlannedSetState } from '../lib/nextSet'
 import { loadJSON } from '../lib/storage'
 import { useToday } from '../lib/today'
 import { useAnalytics } from './useAnalytics'
@@ -10,8 +11,8 @@ import type { PlateStack } from './usePlateStack'
 import type { SetDraft } from './useSetDraft'
 
 /**
- * The lifter's usual sets for an exercise, the one-tap save that commits the
- * next of them, and the nudge to go heavier than the last (#741).
+ * The lifter's usual sets for an exercise, and the nudge to go heavier than the
+ * last of them (#741). `useNextSet` turns the next one into a one-tap save.
  */
 export function useUsualLadder(
   { selectedExerciseId, date, weightStr, repsStr, isEditMode, isLogForExercise }: SetDraft,
@@ -21,14 +22,14 @@ export function useUsualLadder(
   const today = useToday()
   const { logEvent } = useAnalytics()
   const { impactLight } = useHaptics()
-  const { weightUnit, displayWeight } = useWeightUnit()
+  const { weightUnit } = useWeightUnit()
 
   // Captured once per modal open so the ladder never reshuffles mid-session
   // (detection excludes today, so re-opening between sets yields the same rungs).
   const usualLadder = ref<UsualLadder | null>(null)
 
-  // Mirrors the store's clustering tolerance — absorbs kg↔lbs float drift.
-  const LADDER_MATCH_TOLERANCE = 1.0
+  // Mirrors the store's clustering tolerance.
+  const LADDER_MATCH_TOLERANCE = SAME_WEIGHT_LBS
 
   const ladderActive = computed(() =>
     usualLadder.value !== null &&
@@ -37,11 +38,9 @@ export function useUsualLadder(
     date.value === today.value
   )
 
-  type RungState = 'done' | 'next' | 'skipped' | 'upcoming'
-
   // Doneness is derived entirely from today's logged sets in the store — it
   // survives modal close/reopen, set edits, and deletes with zero local state.
-  const rungStates = computed<RungState[]>(() => {
+  const rungStates = computed<PlannedSetState[]>(() => {
     if (!ladderActive.value) return []
     const rungs = usualLadder.value!.rungs
     const ex = store.exercises.find(e => e.id === selectedExerciseId.value)
@@ -66,7 +65,7 @@ export function useUsualLadder(
     }
     // Pending rungs lighter than today's heaviest are moot warm-ups → skipped.
     // Strict inequality keeps remaining repeat top-set rungs (e.g. 2nd of 3×225) pending.
-    const states: RungState[] = rungs.map((rung, i) =>
+    const states: PlannedSetState[] = rungs.map((rung, i) =>
       done[i] ? 'done'
         : todaySets.length > 0 && rung.weightLbs < maxTodayWeight - LADDER_MATCH_TOLERANCE ? 'skipped'
         : 'upcoming'
@@ -93,48 +92,6 @@ export function useUsualLadder(
       ? `Usual · ${total} sets`
       : `Usual · ${ladderDoneCount.value} of ${total}`
   })
-
-  function fillFromRung(rung: UsualLadderRung) {
-    if (plateMode.value) {
-      // Rung weights are canonical lbs; the plate layer works in display units.
-      const plates = platesForWeight(displayWeight(rung.weightLbs))
-      if (plates) {
-        currentPlates.value = plates
-        syncPlateWeight()
-      }
-    } else {
-      weightStr.value = String(displayWeight(rung.weightLbs))
-    }
-    repsStr.value = String(rung.reps)
-    impactLight()
-  }
-
-  // Ghost prefill: with both fields empty the next rung shows as input
-  // placeholders and Save commits it directly — one tap per habitual set.
-  // Typing anything disarms it. Fields stay genuinely empty, so the settled
-  // "fields cleared after save" pattern holds.
-  //
-  // Two extra disarm conditions guard the tap-tap-tap flow:
-  // - ghostJustSaved: brief cooldown after a ghost save so an iOS double-tap
-  //   can't silently log two rungs (the settled pattern's implicit guard —
-  //   fields cleared → Save disabled — doesn't exist on the ghost path).
-  // - overloadNudge visible: the nudge offers a heavier payload than the armed
-  //   rung; presenting both would put two near-identical numbers with opposite
-  //   tap semantics side by side. Save disarms until the user chooses (tap the
-  //   nudge card, tap a chip, or type).
-  const ghostJustSaved = ref(false)
-  let _ghostRearmTimer: ReturnType<typeof setTimeout> | null = null
-  const GHOST_REARM_MS = 500
-
-  const ghostArmed = computed(() =>
-    ladderActive.value &&
-    nextRung.value !== null &&
-    weightStr.value === '' &&
-    repsStr.value === '' &&
-    !plateMode.value &&
-    !ghostJustSaved.value &&
-    overloadNudge.value === null
-  )
 
   // ── Overload nudge: rate-limited "go heavier" suggestion (#741) ───
   // Surfaces only at the natural decision point — the habitual top set is up
@@ -322,32 +279,19 @@ export function useUsualLadder(
     }
   }
 
-  function clearGhostTimer() {
-    if (_ghostRearmTimer) { clearTimeout(_ghostRearmTimer); _ghostRearmTimer = null }
-  }
-
-  /** Disarm briefly after a one-tap save, so an accidental double-tap can't log two rungs. */
-  function pauseGhost() {
-    clearGhostTimer()
-    ghostJustSaved.value = true
-    _ghostRearmTimer = setTimeout(() => { ghostJustSaved.value = false }, GHOST_REARM_MS)
-  }
-
   function openLadder(exerciseId: string) {
     usualLadder.value = store.getUsualLadder(exerciseId, todayISO())
   }
 
   function closeLadder() {
     usualLadder.value = null
-    ghostJustSaved.value = false
-    clearGhostTimer()
   }
 
-  onUnmounted(clearGhostTimer)
-
   return {
-    usualLadder, ladderActive, rungStates, nextRungIndex, nextRung, ladderLabel, fillFromRung,
-    ghostArmed, pauseGhost, openLadder, closeLadder,
+    usualLadder, ladderActive, rungStates, nextRungIndex, nextRung, ladderLabel,
+    openLadder, closeLadder,
     overloadNudge, settleNudgeOutcome, acceptOverloadNudge, recordNudgeAcceptIfAny,
   }
 }
+
+export type UsualLadderState = ReturnType<typeof useUsualLadder>

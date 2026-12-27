@@ -57,6 +57,12 @@ export function useSetTargets(
     && liveEstimateLbs.value > establishedBest.value,
   )
 
+  /** `isNewPR` for a set saved straight from a suggestion, with the fields empty. */
+  function wouldBePR(weightLbs: number, setReps: number): boolean {
+    return establishedBest.value !== null
+      && epley(weightLbs + bodyweightFoldLbs.value, setReps) > establishedBest.value
+  }
+
   // ── PR target suggestions (inverse Epley) ──────────────────────
   // When only one field is filled, show what's needed in the other to beat the PR
   //
@@ -165,7 +171,7 @@ export function useSetTargets(
   })
 
   return {
-    liveEstimate, establishedBest, isNewPR, prTargetWeight, prTargetReps, bodyweightBeatsPRTarget,
+    liveEstimate, establishedBest, isNewPR, wouldBePR, prTargetWeight, prTargetReps, bodyweightBeatsPRTarget,
     bestRepsAtWeight, bestWeightAtReps,
   }
 }

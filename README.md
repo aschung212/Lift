@@ -74,7 +74,9 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 - Detects your habitual set progression per exercise across recent sessions (e.g. 45×10 → 95×10 → 135×10 …), tolerant of occasional deviations
 - The log modal shows the ladder as chips: done rungs strike through, skipped rungs dim, the next rung highlights
 - Ghost prefill: with empty fields, the next rung appears as placeholders and the Save button reads "Save 135 × 10" — one tap logs each habitual set
-- Falls back to last-session chips when no routine is detected
+- With no routine, Save offers last session's next set, or the set you just logged
+- Changing only the reps keeps the offered weight, and a Repeat button brings back the last set
+- Works with the plate calculator when the bar is already loaded for the next set
 
 ### Progressive Overload Suggestions
 - Analyzes recent training history per exercise
