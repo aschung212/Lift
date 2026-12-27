@@ -2889,14 +2889,16 @@ describe('Invariant: the log sheet words an ADDED load through the formatter (LI
    * `…weightLbs` covers the usual-ladder rung and the session plan's top set,
    * and the overload nudge has its own two fields (`displayWeight` is already
    * display-space, `fromWeightLbs` is raw lbs). `….weight` is a set or a
-   * set-shaped row: the last-session chip's `s`, an intensity `row`. The
+   * set-shaped row, such as an intensity `row`. (The routine, last-session and
+   * Repeat buttons hand their whole set to `setLoadText`, so none names a load
+   * in the template, and one that starts to is caught here.) The
    * to-beat card's target and the best under it are `prTargetWeight` and
    * `bestWeightAtReps`, and `weight!` is the typed field value, in the shape
    * every template read of that nullable ref has needed.
    */
   const SUGGESTION_LOAD = /\b\w+\.weightLbs\b|\boverloadNudge\.(?:displayWeight|fromWeightLbs)\b|\b\w+\.weight\b|\bprTargetWeight\b|\bbestWeightAtReps\b|\bweight!/g
   /** The sanctioned wrappers, optionally around the unit conversion. */
-  const WORDED = /(?:addedLoadValue|addedLoadLabel|planTopSetLoad|rungLoadText)\(\s*(?:displayWeight\(\s*)?(?:toLbs\(\s*)?$/
+  const WORDED = /(?:addedLoadValue|addedLoadLabel|planTopSetLoad|setLoadText)\(\s*(?:displayWeight\(\s*)?(?:toLbs\(\s*)?$/
 
   /**
    * A template with everything that is not a RENDER blanked out, length for
@@ -2939,7 +2941,7 @@ describe('Invariant: the log sheet words an ADDED load through the formatter (LI
     // value is worded in `typedLoadLabel`), so the self-test pins it instead.
     expect(rendered.length).toBeGreaterThan(0)
     for (const source of [
-      's.weight', 'row.weight', 'overloadNudge.displayWeight', 'overloadNudge.fromWeightLbs',
+      'row.weight', 'overloadNudge.displayWeight', 'overloadNudge.fromWeightLbs',
       'prTargetWeight', 'bestWeightAtReps',
     ]) {
       expect(loads, `found no rendered ${source} in WorkoutTracker's template`).toContain(source)

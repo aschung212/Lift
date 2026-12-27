@@ -611,6 +611,18 @@ describe('CSS regression tests', () => {
     })
   })
 
+  describe('.wtRepeatSetBtn', () => {
+    const lines = getRuleLines('.wtRepeatSetBtn')
+
+    it('has min-height: 44px for iOS HIG compliance', () => {
+      expect(lines.some(l => l.includes('min-height') && l.includes('44px'))).toBe(true)
+    })
+
+    it('never shrinks, so the set it names is always readable', () => {
+      expect(lines.some(l => l.includes('flex-shrink') && l.includes('0'))).toBe(true)
+    })
+  })
+
   describe('.wtTimerEditResetBtn touch target', () => {
     const lines = getRuleLines('.wtTimerEditResetBtn')
 
