@@ -5,7 +5,7 @@
  * breaks another kind of lifter.
  */
 import { describe, it, expect } from 'vitest'
-import { isSameCombo, suggestSessions, MAX_SUGGESTIONS, type SessionCombo } from '../sessionSuggestion'
+import { suggestSessions, MAX_SUGGESTIONS, type SessionCombo } from '../sessionSuggestion'
 import type { Exercise, WorkoutSet } from '../../stores/workout'
 
 const day = (offset: number): string => new Date(Date.UTC(2026, 0, 5 + offset)).toISOString().slice(0, 10) // 0 = Monday
@@ -151,6 +151,14 @@ describe('suggestSessions: gyms', () => {
     expect(suggest(list, day(21), gyms, gymByDay)).toEqual([])
   })
 
+  it('stays at the gym the lifter picked', () => {
+    const list = [exercise('Squat', ['Legs'], ['A']), exercise('Bench', ['Push'], ['B'])]
+    for (let i = 0; i < 6; i++) train(list, day(i * 3), [i % 2 ? 'Bench' : 'Squat'])
+    const at = (atGym: string | null) => suggestSessions({ exercises: list, knownGyms: gyms, gymByDay: {}, todayKey: day(18), atGym })
+    expect(at(null)[0]).toEqual({ gym: 'A', tags: ['Legs'] })
+    expect(at('B')).toEqual([{ gym: 'B', tags: ['Push'] }])
+  })
+
   it('does not repeat the same muscle groups without their gym', () => {
     const list = threeWeeks([exercise('Squat', ['Legs'])], ['Squat'])
     expect(suggest(list, day(21), gyms, { [day(14)]: 'A' })).toEqual([{ gym: 'A', tags: ['Legs'] }])
@@ -201,14 +209,5 @@ describe('suggestSessions: today and limits', () => {
     const list = [exercise('Mystery', [])]
     for (let w = 0; w < 4; w++) train(list, day(w * 7), ['Mystery'])
     expect(suggest(list, day(28))).toEqual([])
-  })
-})
-
-describe('isSameCombo', () => {
-  it('ignores tag order, and the gym when the combo names none', () => {
-    expect(isSameCombo({ gym: 'A', tags: ['x', 'y'] }, 'A', ['y', 'x'])).toBe(true)
-    expect(isSameCombo({ gym: null, tags: ['x'] }, 'A', ['x'])).toBe(true)
-    expect(isSameCombo({ gym: 'A', tags: ['x'] }, null, ['x'])).toBe(false)
-    expect(isSameCombo({ gym: 'A', tags: ['x'] }, 'A', ['x', 'y'])).toBe(false)
   })
 })

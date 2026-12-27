@@ -37,6 +37,8 @@ export interface SuggestionInput {
   /** Day key → gym that was selected while logging (`gymDayLog.ts`). */
   gymByDay: Readonly<Record<string, string>>
   todayKey: string
+  /** Set when the lifter has said where they are: no other gym is suggested. */
+  atGym?: string | null
 }
 
 export const MAX_SUGGESTIONS = 3
@@ -122,13 +124,6 @@ const similarity = (a: SessionCombo, b: SessionCombo): number =>
 
 const comboKey = (c: SessionCombo): string => JSON.stringify([c.gym, [...c.tags].sort()])
 
-/** Same gym (or none implied) and exactly the same tags, in any order. */
-export function isSameCombo(combo: SessionCombo, gym: string | null, tags: readonly string[]): boolean {
-  return (combo.gym === null || combo.gym === gym)
-    && combo.tags.length === tags.length
-    && combo.tags.every(t => tags.includes(t))
-}
-
 function readSessions(input: SuggestionInput): Session[] {
   const { exercises, knownGyms, gymByDay, todayKey } = input
   const workByDay = new Map<string, Map<Exercise, number>>()
@@ -181,7 +176,7 @@ function coversToday(combo: SessionCombo, today: Session): number {
 
 /** Up to `MAX_SUGGESTIONS` combos for today, most likely first. */
 export function suggestSessions(input: SuggestionInput): SessionCombo[] {
-  const { exercises, knownGyms, todayKey } = input
+  const { exercises, knownGyms, todayKey, atGym = null } = input
   const sessions = readSessions(input)
   const today = sessions.find(s => s.day === todayKey)
   const past = sessions.filter(s => s.day !== todayKey)
@@ -220,7 +215,8 @@ export function suggestSessions(input: SuggestionInput): SessionCombo[] {
     // Applying a suggestion must never land on an empty list, or on a tag the
     // chip row doesn't show: gym membership may have changed since that day.
     .filter(combo => combo.tags.every(t => exercises.some(ex =>
-      tagsOf(ex).includes(t) && matchesGymFilter(ex.gyms, combo.gym, knownGyms))))
+      tagsOf(ex).includes(t) && matchesGymFilter(ex.gyms, combo.gym ?? atGym, knownGyms))))
+    .filter(combo => atGym === null || combo.gym === null || combo.gym === atGym)
     .map(combo => {
       let score = 0.3 * share(combo, () => 1)
         + share(combo, e => e.sameWeekday)

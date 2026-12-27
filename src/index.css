@@ -2994,24 +2994,32 @@ html.modal-open .tabContent {
 
 .wtTagFilterBar::-webkit-scrollbar { display: none; }
 
-/* Suggested sessions: full 44pt chips, since this is the row meant to be tapped
-   first and the filter rows below stay compact. */
-.wtSuggestBar { align-items: center; }
+/* The Workouts tab's one filter row. Compact chips with a 44pt hit area: the
+   transparent ::before reaches 6px above and below, into the row's own padding
+   (a scroll container clips anything outside it), so rows never overlap. */
+.wtFilterBarWrap { margin: -8px 0 4px; }
 
-.wtSuggestLabel {
-  flex-shrink: 0;
-  font-size: var(--font-caption1);
-  color: var(--text-secondary);
+.wtFilterBar { padding: 8px 16px; }
+
+.wtFilterBar .wtTagChip { position: relative; }
+
+.wtFilterBar .wtTagChip::before {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
 }
 
-.wtTagChip.wtSuggestChip {
-  min-height: 44px;
-  padding: 8px 16px;
+.wtTagChip.wtGymTrigger { color: var(--text-primary); }
+
+.wtGymChevron {
+  color: var(--text-muted);
+  transition: transform var(--dur-fast) var(--ease-out);
 }
 
-.wtSuggestGym {
-  font-weight: 400;
-}
+.wtGymChevron.expanded { transform: rotate(180deg); }
+
+/* Accent text marks it as an action; a pressed filter also has the fill. */
+.wtTagChip.wtSuggestChip { color: var(--accent); }
 
 /* The calendar card has no padding of its own (its rows run edge to edge), so
    the chips carry it, or the first one sits against the card's border. */
@@ -3045,18 +3053,6 @@ html.modal-open .tabContent {
 
 .wtTagChipLabel {
   font-weight: 600;
-}
-
-.wtTagChipCount {
-  font-size: 0.6875rem;  /* 11px */
-  font-weight: 700;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.wtTagChipActive .wtTagChipCount {
-  color: var(--accent);
-  opacity: 0.7;
 }
 
 .wtTagChipClear {
