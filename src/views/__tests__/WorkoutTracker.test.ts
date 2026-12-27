@@ -1731,9 +1731,16 @@ describe('WorkoutTracker', () => {
       const select = vi.spyOn(weightField(wrapper).element, 'select')
       await weightField(wrapper).trigger('focus')
       expect(select).toHaveBeenCalledTimes(1)
+      // Safari places the caret after focus, so the end of the tap selects again
+      await weightField(wrapper).trigger('click')
+      expect(select).toHaveBeenCalledTimes(2)
+      // A second tap is the lifter placing the caret
+      await weightField(wrapper).trigger('click')
+      expect(select).toHaveBeenCalledTimes(2)
       await weightField(wrapper).setValue('190')
       await weightField(wrapper).trigger('focus')
-      expect(select).toHaveBeenCalledTimes(1)
+      await weightField(wrapper).trigger('click')
+      expect(select).toHaveBeenCalledTimes(2)
     })
 
     it('a double-tap on Save after typing a set logs it once', async () => {

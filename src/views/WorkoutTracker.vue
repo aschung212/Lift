@@ -787,7 +787,8 @@
                   :placeholder="weightFieldPlaceholder"
                   class="repMaxInput logSetFieldInput"
                   :aria-label="weightFieldAriaLabel"
-                  @focus="weightIsAdopted && weightInputEl?.select()"
+                  @focus="selectAdoptedWeight"
+                  @click="onWeightClick"
                   @keydown.enter.prevent="repsInputEl?.focus()"
                 />
                 <button
@@ -1636,6 +1637,22 @@ function dismissChartTip() {
 function onRepsInput(event: Event) {
   adoptWeight()
   repsStr.value = (event.target as HTMLInputElement).value
+}
+
+/**
+ * Select a weight the sheet filled in, so typing replaces it. Selecting on focus
+ * covers the keyboard's Next key, but a tap focuses first and places the caret
+ * after, which in Safari undoes the selection. So the tap that focused the field
+ * selects again once it is over. Later taps place the caret as usual.
+ */
+let weightTapPending = false
+function selectAdoptedWeight() {
+  weightTapPending = weightIsAdopted.value
+  if (weightTapPending) weightInputEl.value?.select()
+}
+function onWeightClick() {
+  if (weightTapPending && weightIsAdopted.value) weightInputEl.value?.select()
+  weightTapPending = false
 }
 
 function adjustReps(delta: number) {
