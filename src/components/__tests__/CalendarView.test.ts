@@ -711,15 +711,20 @@ describe('CalendarView', () => {
     })
 
     it('week view log buttons have aria-labels', async () => {
-      const wrapper = mountCalendar()
-      await wrapper.findAll('.calToggleBtn')[2].trigger('click')
+      // Days still to come have no button, so the count depends on the weekday.
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date(2026, 5, 10, 12, 0, 0)) // a Wednesday
+      try {
+        const wrapper = mountCalendar()
+        await wrapper.findAll('.calToggleBtn')[2].trigger('click')
 
-      const logBtns = wrapper.findAll('.calWeekDayLogBtn')
-      expect(logBtns.length).toBe(7)
-      for (const btn of logBtns) {
-        const label = btn.attributes('aria-label')
-        expect(label).toBeTruthy()
-        expect(label).toMatch(/^Log workout for/)
+        const logBtns = wrapper.findAll('.calWeekDayLogBtn')
+        expect(logBtns.length).toBe(4) // Sunday to Wednesday
+        for (const btn of logBtns) {
+          expect(btn.attributes('aria-label')).toMatch(/^Log workout for/)
+        }
+      } finally {
+        vi.useRealTimers()
       }
     })
 
