@@ -50,7 +50,8 @@ jobs:
           version: 1.7.12
           fail-on-error: true
           # `queue` is newer than actionlint 1.7.12. Drop this once it knows it.
-          flags: -ignore 'unexpected key "queue" for "concurrency" section'
+          # The action splits flags on spaces, so the pattern has none.
+          flags: -ignore unexpected.key."queue".for."concurrency"
 
   dependency-review:
     runs-on: ubuntu-latest
