@@ -576,7 +576,7 @@ describe('production deploys are ordered after the schema migration (LIFT-1169)'
     // check has to precede the deploy, or it is just a slower way to learn the
     // same thing.
     const steps = deploy?.steps ?? []
-    const stampIdx = steps.findIndex((s) => (s.run ?? '').includes('version.json'))
+    const stampIdx = steps.findIndex((s) => (s.run ?? '').includes('static/version.json'))
     expect(stampIdx, 'expected a version-stamp check step').toBeGreaterThan(-1)
     expect(steps[stampIdx]?.env?.EXPECTED_SHA).toBe('${{ github.sha }}')
     expect(steps[stampIdx]?.run ?? '').toContain('::error::')

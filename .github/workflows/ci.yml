@@ -12,8 +12,11 @@ on:
 permissions:
   contents: read
 
+# Every merge to master gets a group of its own, so merges in quick succession
+# are tested side by side instead of each waiting for the one before it. Only
+# `migrate-db` and `deploy-production` take turns, in groups of their own.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref == 'refs/heads/master' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 # Force GitHub-hosted JS actions onto the Node 24 runtime, declared once for the
@@ -22,6 +25,9 @@ concurrency:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+# A merge should be live within five minutes, so the checks run side by side and
+# only what must wait for another job names it in `needs`. docs/architecture/
+# release.md has the timings.
 jobs:
   # Fast pre-flight: statically validate the workflow YAML itself before any
   # heavy job runs. actionlint catches invalid `needs`/`if` expressions, bad
@@ -43,6 +49,9 @@ jobs:
         with:
           version: 1.7.12
           fail-on-error: true
+          # `queue` is newer than actionlint 1.7.12. Drop this once it knows it.
+          # The action splits flags on spaces, so the pattern has none.
+          flags: -ignore unexpected.key."queue".for."concurrency"
 
   dependency-review:
     runs-on: ubuntu-latest
@@ -60,6 +69,9 @@ jobs:
           deny-licenses: GPL-3.0, AGPL-3.0
           comment-summary-in-pr: always
 
+  # Fills the node_modules cache for later runs. Nothing waits for it: with an
+  # unchanged lockfile the cache already exists, and with a changed one every
+  # job installs for itself.
   install:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -87,7 +99,6 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: install
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,10 +119,8 @@ jobs:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
-      # Self-heal on a cache miss/eviction: the install job's cache can be
-      # evicted between jobs (GitHub's 10GB/7-day policy), which would
-      # otherwise hard-fail this job with no node_modules. Fall back to a
-      # fresh install so a transient miss recovers instead of red-Xing the PR.
+      # The cache can be missing (a new lockfile, or GitHub's 10GB/7-day
+      # eviction), so fall back to a fresh install instead of failing.
       - name: Install dependencies (cache miss)
         if: steps.restore-nm.outputs.cache-hit != 'true'
         run: npm ci
@@ -129,7 +138,6 @@ jobs:
   typecheck:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: install
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -166,7 +174,6 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [lint, typecheck]
     strategy:
       fail-fast: false
       matrix:
@@ -229,7 +236,6 @@ jobs:
   lighthouse:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [lint, typecheck]
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
@@ -622,10 +628,16 @@ jobs:
             fi
           fi
 
+  # Split across three machines: whole, this suite was half of the time between a
+  # merge and the deploy.
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: build-and-test
+    strategy:
+      fail-fast: false
+      matrix:
+        shardIndex: [1, 2, 3]
+        shardTotal: [3]
     env:
       # Build-time flag: makes the dev sign-in button available in the
       # production bundle so e2e tests can authenticate without Supabase.
@@ -672,14 +684,14 @@ jobs:
       - name: Build app
         run: npm run build
 
-      - name: Run E2E tests
-        run: npx playwright test
+      - name: Run E2E tests (shard ${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
+        run: npx playwright test --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
 
       - name: Upload test report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shardIndex }}
           path: playwright-report/
           retention-days: 7
 
@@ -697,12 +709,45 @@ jobs:
     timeout-minutes: 10
     needs: [build-and-test, e2e]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    # One schema push at a time. `queue: max` because the default keeps a single
+    # waiting job and cancels it when another arrives, even an older one.
+    concurrency:
+      group: production-migrate
+      queue: max
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # Runs overlap, so a newer merge can get here first. It contains every
+      # migration this commit has, and the CLI refuses a push from a checkout
+      # that lacks a migration the database already has. If the question cannot
+      # be answered, the push runs as usual.
+      - name: Check whether a newer merge already migrated
+        id: newer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          MIGRATED=false
+          RUNS=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=master&per_page=30" \
+            --jq ".workflow_runs[] | select(.event != \"pull_request\" and .run_number > $GITHUB_RUN_NUMBER) | .id") || RUNS=
+          for RUN in $RUNS; do
+            RESULT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name == "migrate-db") | .conclusion') || RESULT=
+            if [ "$RESULT" = success ]; then
+              echo "Run $RUN, for a newer merge, already migrated the database."
+              MIGRATED=true
+              break
+            fi
+          done
+          echo "migrated=$MIGRATED" >> "$GITHUB_OUTPUT"
+
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v2
+        if: steps.newer.outputs.migrated != 'true'
         with:
           # Pinned, never `latest`: v3 dropped a config.toml section name and
           # stopped every production deploy until it was renamed (see
@@ -711,6 +756,7 @@ jobs:
           version: 3.8.0
 
       - name: Link Supabase project
+        if: steps.newer.outputs.migrated != 'true'
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -735,6 +781,7 @@ jobs:
       # true, renumber the offending file past the remote's last applied
       # migration instead of widening this flag.
       - name: Push migrations
+        if: steps.newer.outputs.migrated != 'true'
         # CLI v3 will not change a hosted database without a confirmation, and a
         # CI run cannot answer a prompt, so the push needs `--yes`. That answers
         # every prompt, so it is only given for migrations confirmed by name: a
@@ -779,6 +826,11 @@ jobs:
     timeout-minutes: 20
     needs: [build-and-test, e2e, migrate-db]
     if: success() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    # One deploy at a time, so the check for a newer live commit below cannot be
+    # overtaken by the deploy it is looking for.
+    concurrency:
+      group: production-deploy
+      queue: max
     outputs:
       # 'true' when this commit was actually deployed; 'false' when the
       # ignoreCommand gate below skipped it. smoke-test-production and
@@ -795,8 +847,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # HEAD^ is needed to evaluate vercel.json's ignoreCommand below.
-          fetch-depth: 2
+          # vercel.json's ignoreCommand reads HEAD^, and asking whether a newer
+          # commit is live needs the history between the two.
+          fetch-depth: 0
 
       # Fail loudly and specifically. Without this, a missing secret surfaces as
       # a Vercel CLI auth error in a job nobody has read before, on the one push
@@ -895,8 +948,27 @@ jobs:
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+      # Runs overlap, so a newer merge can be live already. Deploying this one
+      # over it would take that merge back out of production. The job still
+      # reports `deployed`, and smoke-test-production then confirms this commit
+      # is live inside the newer one. An answer that cannot be had means deploy.
+      - name: Check whether a newer merge is already live
+        id: live
         if: steps.deploy_gate.outputs.deploy == 'true'
+        run: |
+          set -uo pipefail
+          NEWER=false
+          if DOMAIN=$(node scripts/read-live-domain.mjs CLAUDE.md) && [ -n "$DOMAIN" ]; then
+            LIVE_SHA=$(curl -fsS --max-time 15 "https://$DOMAIN/version.json?ci=$GITHUB_RUN_ID-live" | jq -r '.commit // empty') || LIVE_SHA=
+            if [ -n "$LIVE_SHA" ]; then
+              VERDICT=$(node scripts/check-deployed-commit.mjs "$GITHUB_SHA" "$LIVE_SHA" "$GITHUB_REF_NAME") || VERDICT=
+              if [ "$VERDICT" = superseded ]; then NEWER=true; fi
+            fi
+          fi
+          echo "newer=$NEWER" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        if: steps.deploy_gate.outputs.deploy == 'true' && steps.live.outputs.newer != 'true'
         with:
           node-version: 24
           cache: npm
@@ -906,11 +978,11 @@ jobs:
       # 69.10.0 is the version the last successful production deploy used. Bump it
       # by hand, in a PR; Dependabot does not see a global install.
       - name: Install Vercel CLI
-        if: steps.deploy_gate.outputs.deploy == 'true'
+        if: steps.deploy_gate.outputs.deploy == 'true' && steps.live.outputs.newer != 'true'
         run: npm install -g vercel@69.10.0
 
       - name: Pull production environment
-        if: steps.deploy_gate.outputs.deploy == 'true'
+        if: steps.deploy_gate.outputs.deploy == 'true' && steps.live.outputs.newer != 'true'
         run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
 
       # LIFT_BUILD_COMMIT is what vite-plugin-version-stamp writes into
@@ -919,7 +991,7 @@ jobs:
       # describing some other deployment. smoke-test-production polls for
       # exactly this value, so it has to be the commit CI checked out.
       - name: Build with production environment
-        if: steps.deploy_gate.outputs.deploy == 'true'
+        if: steps.deploy_gate.outputs.deploy == 'true' && steps.live.outputs.newer != 'true'
         env:
           LIFT_BUILD_COMMIT: ${{ github.sha }}
         run: vercel build --prod --token="$VERCEL_TOKEN"
@@ -933,7 +1005,7 @@ jobs:
       # already been promoted to production: the expensive place to find out.
       # Checked BEFORE the deploy step, so an unverifiable bundle never ships.
       - name: Verify the built bundle is stamped with this commit
-        if: steps.deploy_gate.outputs.deploy == 'true'
+        if: steps.deploy_gate.outputs.deploy == 'true' && steps.live.outputs.newer != 'true'
         env:
           EXPECTED_SHA: ${{ github.sha }}
         run: |
@@ -964,11 +1036,11 @@ jobs:
       # `deploy --prebuilt` uploads — rather than assuming `vercel build` leaves
       # `dist/` behind.
       - name: Guard against dev-only UI in the deployed bundle
-        if: steps.deploy_gate.outputs.deploy == 'true'
+        if: steps.deploy_gate.outputs.deploy == 'true' && steps.live.outputs.newer != 'true'
         run: node scripts/check-no-dev-surface.js .vercel/output/static
 
       - name: Deploy prebuilt output to production
-        if: steps.deploy_gate.outputs.deploy == 'true'
+        if: steps.deploy_gate.outputs.deploy == 'true' && steps.live.outputs.newer != 'true'
         run: vercel deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"
 
   # Verify production really is serving this commit BEFORE claiming a

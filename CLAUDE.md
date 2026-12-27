@@ -250,6 +250,7 @@ Details: [`docs/architecture/release.md`](docs/architecture/release.md)
 - **"Deployed" is only said once production serves the commit (LIFT-1167, LIFT-1412, LIFT-1414, LIFT-1475).** A later commit that contains it counts. The domain is read from the `**Live:**` line above, so keep that line first and parseable. Notify jobs may not depend on a job that writes to the repo.
 - **`scripts/vercel-ignore-build.sh` lists what does not deploy (LIFT-1354, LIFT-1438).** Anything unlisted deploys. Exit 0 means skip. A new top-level directory needs a verdict in `deployVerification.test.ts`.
 - **CI deploys production, after the migration (LIFT-1169).** Git auto-deploy is off for master, and `deploy-production` needs `migrate-db`. Neither half works without the other. Build-time secrets go in that job.
+- **A merge is live within five minutes (#1678).** Checks in `ci.yml` run side by side; do not add a `needs` that only saves runner time. Runs for different merges overlap, so `migrate-db` and `deploy-production` take turns (`queue: max`) and each skips its work when a newer merge has already done it. `mergeToLive.test.ts` enforces both.
 - **Vite 8 keeps `cssMinify: 'esbuild'` and has no chunk groups.** The default CSS minifier drops the standard `backdrop-filter`; a named chunk group splits the startup code into a dozen files.
 - **The Supabase CLI is pinned to one version in both workflows (#1646).** A pull request that adds a migration also sets `CONFIRMED_THROUGH` in `migrate-db` to its timestamp (#1660).
 
