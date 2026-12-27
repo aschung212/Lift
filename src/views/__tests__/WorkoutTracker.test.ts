@@ -1720,27 +1720,44 @@ describe('WorkoutTracker', () => {
         expect(mockLogSet).toHaveBeenCalledWith('ex-1', 185, Number(expected), expect.any(String), expect.anything())
       })
 
-    it('typing only the reps keeps the offered weight, selected on focus', async () => {
-      mockGetLastSession.mockReturnValue(lastSessionOf([[185, 8]]))
-      const wrapper = mountTracker()
-      await openBenchModal(wrapper)
-      await repsField(wrapper).setValue('6')
-      expect(weightField(wrapper).element.value).toBe('185')
+    describe('typing only the reps', () => {
+      /** Offer 185 × 8, then type 6 reps. */
+      async function typeRepsOnly() {
+        mockGetLastSession.mockReturnValue(lastSessionOf([[185, 8]]))
+        const wrapper = mountTracker()
+        await openBenchModal(wrapper)
+        await repsField(wrapper).setValue('6')
+        return wrapper
+      }
 
-      // Otherwise typing 190 there would make 185190
-      const select = vi.spyOn(weightField(wrapper).element, 'select')
-      await weightField(wrapper).trigger('focus')
-      expect(select).toHaveBeenCalledTimes(1)
-      // Safari places the caret after focus, so the end of the tap selects again
-      await weightField(wrapper).trigger('click')
-      expect(select).toHaveBeenCalledTimes(2)
-      // A second tap is the lifter placing the caret
-      await weightField(wrapper).trigger('click')
-      expect(select).toHaveBeenCalledTimes(2)
-      await weightField(wrapper).setValue('190')
-      await weightField(wrapper).trigger('focus')
-      await weightField(wrapper).trigger('click')
-      expect(select).toHaveBeenCalledTimes(2)
+      /** What a browser does with the caret at the end: insert, then fire input. */
+      async function typeAtCaret(wrapper: VueWrapper, data: string) {
+        const el = weightField(wrapper).element
+        el.value += data
+        el.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data, bubbles: true }))
+        await wrapper.vm.$nextTick()
+      }
+
+      it('keeps the offered weight', async () => {
+        expect(weightField(await typeRepsOnly()).element.value).toBe('185')
+      })
+
+      it('then typing a weight replaces it, even where the selection was lost', async () => {
+        const wrapper = await typeRepsOnly()
+        await weightField(wrapper).trigger('focus')
+        await weightField(wrapper).trigger('click')
+        for (const digit of '190') await typeAtCaret(wrapper, digit)
+        expect(weightField(wrapper).element.value).toBe('190')
+      })
+
+      it('a second tap edits the weight in place', async () => {
+        const wrapper = await typeRepsOnly()
+        await weightField(wrapper).trigger('focus')
+        await weightField(wrapper).trigger('click')
+        await weightField(wrapper).trigger('click')
+        for (const digit of '.5') await typeAtCaret(wrapper, digit)
+        expect(weightField(wrapper).element.value).toBe('185.5')
+      })
     })
 
     it('a double-tap on Save after typing a set logs it once', async () => {

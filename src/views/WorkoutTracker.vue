@@ -787,8 +787,9 @@
                   :placeholder="weightFieldPlaceholder"
                   class="repMaxInput logSetFieldInput"
                   :aria-label="weightFieldAriaLabel"
-                  @focus="selectAdoptedWeight"
+                  @focus="onWeightFocus"
                   @click="onWeightClick"
+                  @input.capture="onWeightInput"
                   @keydown.enter.prevent="repsInputEl?.focus()"
                 />
                 <button
@@ -1640,19 +1641,27 @@ function onRepsInput(event: Event) {
 }
 
 /**
- * Select a weight the sheet filled in, so typing replaces it. Selecting on focus
- * covers the keyboard's Next key, but a tap focuses first and places the caret
- * after, which in Safari undoes the selection. So the tap that focused the field
- * selects again once it is over. Later taps place the caret as usual.
+ * Typing over a weight the sheet filled in replaces it: 190 over 185 must not
+ * read 185190. The field shows it selected, but Safari drops that selection
+ * once the tap ends, so the first character typed also replaces the text itself.
+ * A second tap means the lifter is placing the caret to edit, which ends both.
  */
-let weightTapPending = false
-function selectAdoptedWeight() {
-  weightTapPending = weightIsAdopted.value
-  if (weightTapPending) weightInputEl.value?.select()
+let replaceOnType = false
+let focusingTap = false
+function onWeightFocus() {
+  replaceOnType = focusingTap = weightIsAdopted.value
+  if (replaceOnType) weightInputEl.value?.select()
 }
 function onWeightClick() {
-  if (weightTapPending && weightIsAdopted.value) weightInputEl.value?.select()
-  weightTapPending = false
+  if (!focusingTap) replaceOnType = false
+  else setTimeout(() => { if (replaceOnType) weightInputEl.value?.select() })
+  focusingTap = false
+}
+/** Runs before `v-model`'s own listener, which then reads the replaced text. */
+function onWeightInput(event: Event) {
+  const typed = (event as InputEvent).inputType === 'insertText' ? (event as InputEvent).data : null
+  if (replaceOnType && typed) (event.target as HTMLInputElement).value = typed
+  replaceOnType = false
 }
 
 function adjustReps(delta: number) {
