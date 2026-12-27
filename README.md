@@ -64,8 +64,9 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 - Exercise-first manager (Settings › Exercises) for the inverse sweep: every exercise in one searchable list, each showing which gyms it's at and expanding to edit its gyms and muscle-group tags together
 
 ### Suggested Sessions
-- The muscle groups you are most likely to train today come first in the filter row
-- When that also means changing gym or picking several groups, one chip such as "Push · Downtown" sets it all in a tap
+- The Workouts tab opens on the gym and muscle groups you are most likely to train today
+- Wrong guess? Tap another muscle group to switch, or the highlighted one to see everything. Your choice holds for the rest of the day
+- Searching always looks through every exercise while the guess is untouched
 - Learns from the last 12 weeks: what usually follows your last session, what you train on this weekday, how recent it is, and whether it is due again
 - Follows the session you actually started once a set is logged, and starts after three training days
 

@@ -1,4 +1,4 @@
-<!-- Gym, suggested session and muscle groups in ONE row. The gym is a single chip
+<!-- Gym and muscle groups in ONE row. The gym is a single chip
      that opens its options underneath: it changes at most once per workout, so it
      doesn't earn a permanent row of its own. -->
 <template>
@@ -15,12 +15,6 @@
         <span class="wtTagChipLabel">{{ activeGym ?? 'All Gyms' }}</span>
         <svg class="wtGymChevron" :class="{ expanded: gymsOpen }" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
       </button>
-      <button
-        v-if="suggestion"
-        class="wtTagChip wtSuggestChip"
-        :aria-label="`Suggested: ${suggestionParts.join(' at ')}`"
-        @click="emit('apply-suggestion', suggestion)"
-      >{{ suggestionParts.join(' · ') }}</button>
       <button
         v-for="tag in tags"
         :key="tag"
@@ -63,8 +57,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import type { SessionCombo } from '../lib/sessionSuggestion'
+import { ref } from 'vue'
 
 const props = defineProps<{
   gyms: readonly string[]
@@ -74,21 +67,16 @@ const props = defineProps<{
   activeTags: readonly string[]
   /** Whether any tag exists at all; a search can empty `tags` for a moment. */
   hasTags: boolean
-  suggestion: SessionCombo | null
 }>()
 const emit = defineEmits<{
   'pick-gym': [gym: string | null]
   'toggle-tag': [tag: string]
-  'apply-suggestion': [combo: SessionCombo]
   'manage-gyms': []
   'manage-tags': []
 }>()
 
 const gymsOpen = ref(false)
 const gymTrigger = ref<HTMLButtonElement | null>(null)
-
-const suggestionParts = computed(() =>
-  [props.suggestion?.tags.join(' + '), props.suggestion?.gym].filter(Boolean))
 
 /** Tapping the current gym releases it, as it always has. */
 function pick(gym: string | null) {
