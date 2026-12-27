@@ -56,7 +56,7 @@ Logbook lets you track any strength exercise over time. Log a set (weight + reps
 
 ### Gym Filtering
 - Assign exercises to the gyms you train at (multi-gym membership; leave empty to show an exercise everywhere)
-- One gym chip at the start of the filter row opens your gyms — pick where you're training today and other gyms' equipment disappears
+- One gym chip at the start of the filter row opens a menu of your gyms — pick where you're training today and other gyms' equipment disappears
 - The chip appears once you have a gym; add the first one from Settings or while editing an exercise
 - Composes with tags: gym narrows the list, tags filter within it (quick-log picker follows too)
 - Gym manager for create/rename/delete plus bulk per-gym exercise assignment; gyms can also be created inline while editing an exercise, or from Settings

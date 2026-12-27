@@ -3529,14 +3529,11 @@ describe('WorkoutTracker', () => {
       })
     })
 
-    it('both filter rows are introduced groups (LIFT-1469)', async () => {
+    it('the filter row is an introduced group (LIFT-1469)', () => {
       mockPrefsState.gyms = ['Gym A']
       mockState.exercises = createExercises()
-      const wrapper = mountTracker()
-      await wrapper.find('.wtGymTrigger').trigger('click')
-      const bars = wrapper.findAll('.wtTagFilterBar')
-      expect(bars.map(b => b.attributes('aria-label'))).toEqual(['Filter exercises', 'Filter by gym'])
-      bars.forEach(b => expect(b.attributes('role')).toBe('group'))
+      const bars = mountTracker().findAll('.wtTagFilterBar')
+      expect(bars.map(b => [b.attributes('role'), b.attributes('aria-label')])).toEqual([['group', 'Filter exercises']])
     })
 
     it('tag add buttons have aria-label', async () => {
@@ -4047,25 +4044,25 @@ describe('WorkoutTracker', () => {
       ]
     }
 
-    function gymChipRow(wrapper: VueWrapper) {
-      return wrapper.find('[aria-label="Filter by gym"]')
+    function gymMenu(wrapper: VueWrapper) {
+      return wrapper.find('.gymMenu')
     }
 
-    /** The gym options sit behind the row's gym chip. */
+    /** The gyms sit in a menu behind the row's gym chip. */
     async function openGyms(wrapper: VueWrapper) {
       const trigger = wrapper.find('.wtGymTrigger')
       if (trigger.attributes('aria-expanded') === 'false') await trigger.trigger('click')
     }
 
-    /** Picks a gym, then reopens the options so a test can read their state. */
+    /** Picks a gym, then reopens the menu so a test can read its state. */
     async function tapGym(wrapper: VueWrapper, label: string) {
       await openGyms(wrapper)
-      await gymChip(wrapper, label).trigger('click')
+      await gymItem(wrapper, label).trigger('click')
       await openGyms(wrapper)
     }
 
-    function gymChip(wrapper: VueWrapper, label: string) {
-      return gymChipRow(wrapper).findAll('.wtTagChip').find(c => c.text() === label)!
+    function gymItem(wrapper: VueWrapper, label: string) {
+      return gymMenu(wrapper).findAll('.gymMenuItem').find(c => c.text() === label)!
     }
 
     function listedNames(wrapper: VueWrapper): string[] {
@@ -4079,11 +4076,11 @@ describe('WorkoutTracker', () => {
 
       mockPrefsState.gyms = ['Gym A']
       await wrapper.vm.$nextTick()
-      expect(gymChipRow(wrapper).exists()).toBe(false)
+      expect(gymMenu(wrapper).exists()).toBe(false)
       await wrapper.find('.wtGymTrigger').trigger('click')
-      expect(gymChipRow(wrapper).exists()).toBe(true)
-      await gymChip(wrapper, 'Gym A').trigger('click')
-      expect(gymChipRow(wrapper).exists()).toBe(false)
+      expect(gymMenu(wrapper).exists()).toBe(true)
+      await gymItem(wrapper, 'Gym A').trigger('click')
+      expect(gymMenu(wrapper).exists()).toBe(false)
       expect(wrapper.find('.wtGymTrigger').text()).toBe('Gym A')
     })
 
@@ -4095,27 +4092,58 @@ describe('WorkoutTracker', () => {
       expect(mockPrefsState.gyms).toContain('Iron Temple')
     })
 
-    it('renders the chip row (All Gyms + one chip per gym + manage) once gyms exist', async () => {
+    it('lists All Gyms, each gym and the manager in a menu, with the current one checked', async () => {
       mockPrefsState.gyms = ['Gym A', 'Gym B']
       mockState.exercises = createGymExercises()
       const wrapper = mountTracker()
+      expect(wrapper.find('.wtGymTrigger').attributes('aria-haspopup')).toBe('menu')
       await openGyms(wrapper)
-      const chips = gymChipRow(wrapper).findAll('.wtTagChip')
-      expect(chips.map(c => c.text())).toEqual(['All Gyms', 'Gym A', 'Gym B', ''])
-      // Exclusive default: All Gyms is the active chip — announced as well as
-      // drawn (LIFT-1469).
-      expect(chips[0].classes()).toContain('wtTagChipActive')
-      expect(chips[0].attributes('aria-pressed')).toBe('true')
-      // The manage chip is an action, not a toggle, so it must stay unpressed.
-      expect(chips[3].attributes('aria-pressed')).toBeUndefined()
-      // Trailing icon-only chip opens the gym manager.
-      expect(gymChipRow(wrapper).find('[aria-label="Manage gyms"]').exists()).toBe(true)
+      expect(gymMenu(wrapper).attributes('role')).toBe('menu')
+      const items = gymMenu(wrapper).findAll('.gymMenuItem')
+      expect(items.map(i => i.text())).toEqual(['All Gyms', 'Gym A', 'Gym B', 'Manage Gyms'])
+      expect(items.map(i => i.attributes('aria-checked'))).toEqual(['true', 'false', 'false', undefined])
+      expect(items.map(i => i.attributes('role'))).toEqual(
+        ['menuitemradio', 'menuitemradio', 'menuitemradio', 'menuitem'])
+    })
+
+    it('closes the menu on a tap outside or Escape, changing nothing', async () => {
+      mockPrefsState.gyms = ['Gym A']
+      mockState.exercises = createGymExercises()
+      const wrapper = mountTracker()
+      await openGyms(wrapper)
+      await wrapper.find('.gymMenuBackdrop').trigger('click')
+      expect(gymMenu(wrapper).exists()).toBe(false)
+      await openGyms(wrapper)
+      await gymMenu(wrapper).trigger('keydown', { key: 'Escape' })
+      expect(gymMenu(wrapper).exists()).toBe(false)
+      expect(wrapper.find('.wtGymTrigger').text()).toBe('All Gyms')
+    })
+
+    it('moves through the menu with the arrow keys and hands focus back', async () => {
+      mockPrefsState.gyms = ['Gym A', 'Gym B']
+      mockState.exercises = createGymExercises()
+      const wrapper = mount(WorkoutTracker, { attachTo: document.body, global: { stubs: { Teleport: true } } })
+      const focused = () => document.activeElement!.textContent!.trim()
+      await openGyms(wrapper)
+      await wrapper.vm.$nextTick()
+      expect(focused()).toBe('All Gyms')
+      const press = (key: string) => gymMenu(wrapper).trigger('keydown', { key })
+      await press('ArrowDown')
+      expect(focused()).toBe('Gym A')
+      await press('End')
+      expect(focused()).toBe('Manage Gyms')
+      await press('ArrowDown')
+      expect(focused()).toBe('All Gyms')
+      await press('ArrowUp')
+      expect(focused()).toBe('Manage Gyms')
+      await press('Tab')
+      expect(document.activeElement).toBe(wrapper.find('.wtGymTrigger').element)
     })
 
     // LIFT-1469. The active gym is persisted device-locally (#961), so a
     // returning user can land on an already-filtered list — with the state
     // carried by colour alone, all they heard was a shorter list.
-    it('"All Gyms" releases when a gym is selected, and re-presses on reset', async () => {
+    it('"All Gyms" is unchecked when a gym is selected, and checked again on reset', async () => {
       mockPrefsState.gyms = ['Gym A', 'Gym B']
       mockState.exercises = createGymExercises()
       const wrapper = mountTracker()
@@ -4123,13 +4151,13 @@ describe('WorkoutTracker', () => {
       await tapGym(wrapper, 'Gym A')
 
       // Re-find after each state change: Vue replaces the nodes.
-      expect(gymChip(wrapper, 'All Gyms').attributes('aria-pressed')).toBe('false')
-      expect(gymChip(wrapper, 'Gym A').attributes('aria-pressed')).toBe('true')
+      expect(gymItem(wrapper, 'All Gyms').attributes('aria-checked')).toBe('false')
+      expect(gymItem(wrapper, 'Gym A').attributes('aria-checked')).toBe('true')
 
       await tapGym(wrapper, 'All Gyms')
 
-      expect(gymChip(wrapper, 'All Gyms').attributes('aria-pressed')).toBe('true')
-      expect(gymChip(wrapper, 'Gym A').attributes('aria-pressed')).toBe('false')
+      expect(gymItem(wrapper, 'All Gyms').attributes('aria-checked')).toBe('true')
+      expect(gymItem(wrapper, 'Gym A').attributes('aria-checked')).toBe('false')
     })
 
     it('opens filtered to the predicted gym + muscle group, and one tap releases it', async () => {
@@ -4178,22 +4206,23 @@ describe('WorkoutTracker', () => {
       await tapGym(wrapper, 'Gym A')
       await tapGym(wrapper, 'Gym B')
 
-      expect(gymChip(wrapper, 'Gym B').classes()).toContain('wtTagChipActive')
-      expect(gymChip(wrapper, 'Gym A').classes()).not.toContain('wtTagChipActive')
+      expect(gymItem(wrapper, 'Gym B').attributes('aria-checked')).toBe('true')
+      expect(gymItem(wrapper, 'Gym A').attributes('aria-checked')).toBe('false')
       const names = listedNames(wrapper)
       expect(names).toContain('Hack Squat (24h)')
       expect(names).not.toContain('Hack Squat (PF)')
     })
 
-    it('tapping the active gym chip deselects back to All Gyms', async () => {
+    it('keeps the current gym when it is picked again; All Gyms clears it', async () => {
       mockPrefsState.gyms = ['Gym A', 'Gym B']
       mockState.exercises = createGymExercises()
       const wrapper = mountTracker()
 
       await tapGym(wrapper, 'Gym A')
       await tapGym(wrapper, 'Gym A')
+      expect(wrapper.find('.wtGymTrigger').text()).toBe('Gym A')
 
-      expect(gymChip(wrapper, 'All Gyms').classes()).toContain('wtTagChipActive')
+      await tapGym(wrapper, 'All Gyms')
       expect(listedNames(wrapper)).toHaveLength(4)
     })
 
@@ -4257,7 +4286,7 @@ describe('WorkoutTracker', () => {
 
       const second = mountTracker()
       await openGyms(second)
-      expect(gymChip(second, 'Gym B').classes()).toContain('wtTagChipActive')
+      expect(gymItem(second, 'Gym B').attributes('aria-checked')).toBe('true')
       expect(listedNames(second)).not.toContain('Hack Squat (PF)')
     })
 
@@ -4268,7 +4297,7 @@ describe('WorkoutTracker', () => {
       const wrapper = mountTracker()
       await openGyms(wrapper)
 
-      expect(gymChip(wrapper, 'All Gyms').classes()).toContain('wtTagChipActive')
+      expect(gymItem(wrapper, 'All Gyms').attributes('aria-checked')).toBe('true')
       expect(listedNames(wrapper)).toHaveLength(4)
     })
 
@@ -4475,7 +4504,7 @@ describe('WorkoutTracker', () => {
       ]
       const wrapper = mountTracker()
       await wrapper.find('.wtGymTrigger').trigger('click')
-      await wrapper.find('[aria-label="Manage gyms"]').trigger('click')
+      await wrapper.find('.gymMenuManage').trigger('click')
       await wrapper.find('[aria-label="Show exercises for Gym A"]').trigger('click')
 
       // Re-find rows after every state change — Vue may replace the nodes.
