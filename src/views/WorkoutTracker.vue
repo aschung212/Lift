@@ -51,8 +51,9 @@
       <button :class="['wtViewToggleBtn', { active: listView === 'timeline' }]" @click="listView = 'timeline'">Timeline</button>
     </div>
 
-    <!-- Search bar (exercises view, shown when 5+ exercises) -->
-    <div v-if="listView === 'exercises' && store.exercises.length >= 5" class="wtSearchBar">
+    <!-- Search bar (exercises view, shown when 5+ exercises, or while a query is
+         still narrowing the list) -->
+    <div v-if="listView === 'exercises' && (store.exercises.length >= 5 || searchQuery)" class="wtSearchBar">
       <svg class="wtSearchIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       <input
         v-model="searchQuery"
@@ -214,7 +215,7 @@
     <!-- Timeline view (extracted to WorkoutTimeline.vue) -->
     <WorkoutTimeline
       v-else-if="listView === 'timeline'"
-      :exercises="liveExercises"
+      :exercises="store.exercises"
       :pr-baseline-date="prBaselineDate"
       @log-set="openTimelineLogModal"
       @edit-set="onTimelineEditSet"
@@ -909,7 +910,7 @@
   <TagManagerModal
     :open="tagManagerOpen"
     :all-tags="store.allTags"
-    :exercises="liveExercises"
+    :exercises="store.exercises"
     @close="tagManagerOpen = false"
     @create-tag="store.addCustomTag"
     @rename-tag="onRenameTag"
@@ -921,7 +922,7 @@
   <GymManagerModal
     :open="gymManagerOpen"
     :gyms="allGyms"
-    :exercises="liveExercises"
+    :exercises="store.exercises"
     @close="gymManagerOpen = false"
     @create-gym="gymActions.createGym"
     @rename-gym="onRenameGym"
@@ -961,7 +962,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
-import { useWorkoutStore } from '../stores/workout'
+import { currentExerciseId, useWorkoutStore } from '../stores/workout'
 import { buildSessionSummary } from '../lib/sessionSummary'
 import { buildSessionPlan, type SessionPlanItem } from '../lib/sessionPlan'
 import { todayISO, setDayKey, formatShortDate, formatHistoryDate, daysBetweenISO } from '../lib/dates'
@@ -1086,15 +1087,6 @@ function onTimelineEditSet(exerciseId: string, set: WorkoutSet) {
   if (exercise) openEditModal(exercise, set)
 }
 
-// ── Fresh-identity child bindings (#963) ─────────────────────────
-// The store mutates exercises IN PLACE behind a shallowRef and signals via
-// triggerRef, so the raw array's identity never changes. A child bound
-// straight to `store.exercises` freezes: on each mutation the parent
-// re-renders, Vue compares the child's props by identity, and skips it.
-// Children that must observe mutations while mounted (the timeline, the
-// tag/gym manager checklists) bind this computed instead — re-slicing on
-// every store trigger gives the prop a fresh identity.
-const liveExercises = computed(() => [...store.exercises])
 
 const allGyms = computed(() => _prefs.gyms)
 
@@ -1173,7 +1165,7 @@ const totalExercises = computed(() => store.activeExercises.length)
 /**
  * Sets logged on the local "today" date — drives the Finish workout affordance.
  * Reads the store's sets-per-day index rather than rescanning every set on each
- * `triggerRef(exercises)`, i.e. on every logged set (LIFT-1237).
+ * store change, i.e. on every logged set (LIFT-1237).
  */
 const setsLoggedToday = computed(() => store.setsLoggedOn(today.value))
 
@@ -2131,7 +2123,7 @@ function undoDeleteSet(exerciseId: string, set: WorkoutSet) {
 
 function undoDeleteExercise(exercise: Exercise) {
   const saved = { ...exercise, sets: [...exercise.sets] }
-  const idx = store.exercises.indexOf(exercise)
+  const idx = store.exercises.findIndex(e => e.id === exercise.id)
   if (detailExerciseId.value === exercise.id) detailExerciseId.value = null
   store.deleteExercise(exercise.id, { sync: false })
   logEvent('exercise_delete')
@@ -2337,6 +2329,25 @@ watch(
     else childModalLock.close()
   },
 )
+
+// An open sheet follows its exercise when a sync merges duplicates, and closes
+// when the exercise or the set it shows is deleted: from the gear on this very
+// sheet, in another tab, or on another device. Left open, the log sheet saved to
+// nothing, and the detail and edit sheets vanished but kept the background locked.
+watch(() => store.exercises, (exercises) => {
+  if (detailExerciseId.value) detailExerciseId.value = currentExerciseId(exercises, detailExerciseId.value)
+  if (editTarget.value) editTarget.value = currentExerciseId(exercises, editTarget.value)
+  if (!showModal.value || !selectedExerciseId.value || selectedExerciseId.value === '__new__') return
+  const id = currentExerciseId(exercises, selectedExerciseId.value)
+  const setId = editingSet.value?.setId
+  const setGone = setId && !exercises.find(e => e.id === id)?.sets.some(s => s.id === setId)
+  if (!id || setGone) {
+    closeModal()
+    return
+  }
+  selectedExerciseId.value = id
+  if (editingSet.value) editingSet.value.exerciseId = id
+})
 
 onUnmounted(() => {
   timerCtrl.stopTimer()

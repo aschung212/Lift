@@ -7,6 +7,8 @@
  * set, or above the threshold, are considered working sets.
  */
 
+import { setDayKey } from './dates'
+
 export interface SetLike {
   id: string
   date: string
@@ -18,11 +20,6 @@ export const WARMUP_THRESHOLD = 0.75
 
 interface ExerciseLike {
   sets: SetLike[]
-}
-
-/** Extract the YYYY-MM-DD portion of an ISO date string for session grouping. */
-function sessionKey(date: string): string {
-  return date.slice(0, 10)
 }
 
 /**
@@ -43,7 +40,7 @@ export function buildWarmupSetIds(
     // Group set indices by session date so we can find the top set per session.
     const sessions = new Map<string, number[]>()
     ex.sets.forEach((set, idx) => {
-      const key = sessionKey(set.date)
+      const key = setDayKey(set.date)
       const list = sessions.get(key)
       if (list) list.push(idx)
       else sessions.set(key, [idx])
@@ -95,7 +92,7 @@ export function classifyWarmupSets(
   // Group by session date
   const sessions = new Map<string, number[]>()
   sets.forEach((set, idx) => {
-    const key = sessionKey(set.date)
+    const key = setDayKey(set.date)
     const list = sessions.get(key)
     if (list) list.push(idx)
     else sessions.set(key, [idx])

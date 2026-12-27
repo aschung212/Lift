@@ -253,7 +253,7 @@
               v-model="date"
               type="date"
               autocomplete="off"
-              :max="todayISO()"
+              :max="today"
               tabindex="-1"
               class="wtDateOverlayInput"
               :aria-label="'Log date, currently ' + dateDisplay"

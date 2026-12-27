@@ -144,7 +144,11 @@ export function useExerciseFilters(
     // Only surface tags that exist on at least one active (non-archived)
     // exercise. Otherwise tapping a chip filters to an empty list because the
     // archived section is hidden whenever a filter is active.
-    const tags = allTags().filter(t => (tagCounts.value[t] || 0) > 0)
+    // An active tag stays even at zero: it is still narrowing the list (a gym
+    // switch or an archive can empty it), and its chip is the way to turn it off.
+    const tags = allTags().filter(t =>
+      (tagCounts.value[t] || 0) > 0 || activeTagFilters.value.includes(t)
+    )
     const q = searchQuery.value.trim().toLowerCase()
     if (!q) return tags
     return tags.filter(t =>

@@ -147,6 +147,16 @@ export function exerciseServerIds(exercise: Pick<Exercise, 'id' | 'mergedFrom'>)
 }
 
 /**
+ * The id an open screen should be on now, given the one it was opened with:
+ * the same exercise, the row that absorbed it when a sync merged duplicates, or
+ * `null` when it was deleted (here, in another tab, or on another device).
+ */
+export function currentExerciseId(exercises: readonly Exercise[], id: string): string | null {
+  if (exercises.some(e => e.id === id)) return id
+  return exercises.find(e => e.mergedFrom?.includes(id))?.id ?? null
+}
+
+/**
  * An exercise `removeSampleExercises` took out, with the index it held, so the
  * sample-data undo can put it back where it was (LIFT-1527).
  */
@@ -327,7 +337,7 @@ export const useWorkoutStore = defineStore('workout', () => {
   // ── State ──────────────────────────────────────────────────────────
   // shallowRef: Vue only tracks .value identity, not nested properties.
   // This avoids wrapping thousands of set objects in Proxy (5,000+ for heavy users).
-  // Trade-off: every mutation must call triggerRef(exercises) to notify watchers.
+  // Trade-off: every mutation must end in _publishExercises() to notify watchers.
   const exercises = shallowRef<Exercise[]>(load())
   // Secondary state MUST hydrate through loadJSON (guarded parse + shape
   // validation), never a raw JSON.parse. A corrupt key (truncated write,
@@ -358,14 +368,38 @@ export const useWorkoutStore = defineStore('workout', () => {
   // re-serialize every exercise once per row.
   let _persistBatchDepth = 0
   let _persistDeferred = false
+  let _publishDeferred = false
 
-  /** Run `fn` with `_persist` deferred to a single write when it returns. */
+  /**
+   * Tell every reader the exercises changed. Actions edit an exercise in place
+   * and then call this, which hands out a new array holding new exercise and
+   * `sets` array objects (the sets themselves are shared, so it stays cheap).
+   *
+   * New identities are the point. This used to be `triggerRef(exercises)`,
+   * which re-runs direct readers only: a computed that returns the same object
+   * it returned last time does not wake the computeds, watchers and props built
+   * on it, so `computed(() => store.exercises)` or `.find(...)` froze whatever
+   * was derived from it (#1675).
+   */
+  function _publishExercises() {
+    if (_persistBatchDepth > 0) {
+      _publishDeferred = true
+      return
+    }
+    exercises.value = exercises.value.map(e => ({ ...e, sets: [...e.sets] }))
+  }
+
+  /** Run `fn` with `_persist` and `_publishExercises` deferred to one each when it returns. */
   function _batchPersist<T>(fn: () => T): T {
     _persistBatchDepth++
     try {
       return fn()
     } finally {
       _persistBatchDepth--
+      if (_persistBatchDepth === 0 && _publishDeferred) {
+        _publishDeferred = false
+        _publishExercises()
+      }
       if (_persistBatchDepth === 0 && _persistDeferred) {
         _persistDeferred = false
         _persist()
@@ -399,7 +433,6 @@ export const useWorkoutStore = defineStore('workout', () => {
     customTags.value = parseStringArray(loadJSON('lift-custom-tags', customTags.value, Array.isArray))
     tagRecoveryDays.value = parseNumberRecord(loadJSON('lift-tag-recovery-days', tagRecoveryDays.value, isPlainObject))
     tagRecoveryExcluded.value = parseStringArray(loadJSON('lift-tag-recovery-excluded', tagRecoveryExcluded.value, Array.isArray))
-    triggerRef(exercises)
     triggerRef(customTags)
     triggerRef(tagRecoveryDays)
     triggerRef(tagRecoveryExcluded)
@@ -407,7 +440,7 @@ export const useWorkoutStore = defineStore('workout', () => {
 
   // ── Sets-per-day index (LIFT-1237) ─────────────────────────────────
   // `setsLoggedOn` backs the always-visible "Finish workout" affordance and the
-  // app-icon badge. Both re-read it on every `triggerRef(exercises)` — i.e. once
+  // app-icon badge. Both re-read it on every `_publishExercises()` — i.e. once
   // per logged set — and both used to answer it by rescanning every set of every
   // exercise, so a multi-year account paid an O(total sets) linear scan just to
   // learn that today's count went from 4 to 5. The index makes that read O(1)
@@ -985,7 +1018,6 @@ export const useWorkoutStore = defineStore('workout', () => {
 
     exercises.value = deduped.exercises
     _invalidateDayCounts()
-    triggerRef(exercises)
     _persist()
 
     // Push local-only exercises to remote
@@ -1117,7 +1149,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     const sanitizedGyms = sanitizeExerciseGyms(gyms)
     const exercise: Exercise = { id, name: trimmed, tags: [...tags], sets: [], updated_at: new Date().toISOString(), ...(sanitizedGyms.length > 0 ? { gyms: sanitizedGyms } : {}), ...(!sync ? { sample: true } : {}) }
     exercises.value.push(exercise)
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (sync && supabase && !isPreviewMode.value && _userId) {
@@ -1132,7 +1164,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     if (exercise.sample) _adoptExercise(exercise)
     exercise.plateCountMode = mode
     exercise.updated_at = new Date().toISOString()
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (supabase && _userId) {
@@ -1146,7 +1178,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     if (exercise.sample) _adoptExercise(exercise)
     exercise.barWeight = barWeight
     exercise.updated_at = new Date().toISOString()
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (supabase && _userId) {
@@ -1180,7 +1212,7 @@ export const useWorkoutStore = defineStore('workout', () => {
       }
     }
     if (changed) {
-      triggerRef(exercises)
+      _publishExercises()
       _persist()
     }
   }
@@ -1191,7 +1223,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     if (exercise.sample) _adoptExercise(exercise)
     exercise.inputMode = mode
     exercise.updated_at = new Date().toISOString()
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (supabase && _userId) {
@@ -1214,7 +1246,7 @@ export const useWorkoutStore = defineStore('workout', () => {
       exercise.intensityMaxReps = sanitizeIntensityMaxReps(maxReps)
     }
     exercise.updated_at = new Date().toISOString()
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (supabase && _userId) {
@@ -1235,7 +1267,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     if (sanitized.length > 0) exercise.gyms = sanitized
     else delete exercise.gyms
     exercise.updated_at = new Date().toISOString()
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (supabase && _userId) {
@@ -1259,7 +1291,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     if (sanitized) exercise.notes = sanitized
     else delete exercise.notes
     exercise.updated_at = new Date().toISOString()
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (supabase && _userId) {
@@ -1301,7 +1333,7 @@ export const useWorkoutStore = defineStore('workout', () => {
       }
     }
     exercise.updated_at = now
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (supabase && _userId) {
@@ -1354,7 +1386,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     // exercise made this device outrank another device's rename of it.
     exercise.sets.push(newSet)
     _adjustDayCount(date, 1)
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (sync && supabase && !isPreviewMode.value && _userId) {
@@ -1422,7 +1454,7 @@ export const useWorkoutStore = defineStore('workout', () => {
         }
         uploads.push({ exerciseId: exercise.id, includeRow, setIds })
       }
-      triggerRef(exercises)
+      _publishExercises()
       _persist()
     })
     _enqueueBulkUpload(uploads)
@@ -1478,7 +1510,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     // outrank another device's rename, while the set itself was resolved by a
     // stamp that could not see the edit at all.
     set.updated_at = new Date().toISOString()
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (supabase && _userId) {
@@ -1495,7 +1527,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     if (removed) _adjustDayCount(removed.date, -1)
     // The exercise's stamp is left alone, as in `logSet` (LIFT-1523): the
     // tombstone, not the exercise merge, is what keeps the set from returning.
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (sync && supabase && !isPreviewMode.value && _userId) {
@@ -1510,7 +1542,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     setMirror.markRestored([set.id])
     exercise.sets.push(set)
     _adjustDayCount(set.date, 1)
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     // Soft-delete restore: clear deleted_at on server. Uses the same key as
@@ -1529,7 +1561,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     if (exercise.sample) _adoptExercise(exercise)
     exercise.name = trimmed
     exercise.updated_at = new Date().toISOString()
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (supabase && _userId) {
@@ -1543,7 +1575,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     if (exercise.sample) _adoptExercise(exercise)
     exercise.tags = [...tags]
     exercise.updated_at = new Date().toISOString()
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (supabase && _userId) {
@@ -1581,7 +1613,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     const serverIds = exerciseServerIds(exercises.value[idx])
     for (const id of serverIds) addTombstone(TOMBSTONE_STORE, id)
     exercises.value.splice(idx, 1)
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (sync && supabase && !isPreviewMode.value && _userId) {
@@ -1615,7 +1647,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     } else {
       exercises.value.push(exercise)
     }
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     // Soft-delete restore: clear deleted_at on both the exercise and its sets.
@@ -1692,7 +1724,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     const archivedAt = new Date().toISOString()
     exercise.archived_at = archivedAt
     exercise.updated_at = archivedAt
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     // Use a full upsert (not a partial update) so this enqueue is safe even
@@ -1709,7 +1741,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     if (!exercise.archived_at) return
     delete exercise.archived_at
     exercise.updated_at = new Date().toISOString()
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (supabase && !isPreviewMode.value && _userId) {
@@ -1752,7 +1784,7 @@ export const useWorkoutStore = defineStore('workout', () => {
         modified.push(e)
       }
     })
-    const tags = customTags.value
+    const tags = [...customTags.value]
     const customIdx = tags.indexOf(oldName)
     if (customIdx !== -1) {
       if (tags.includes(trimmed)) {
@@ -1784,7 +1816,7 @@ export const useWorkoutStore = defineStore('workout', () => {
       tagRecoveryExcluded.value = excluded
       triggerRef(tagRecoveryExcluded)
     }
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (_userId && modified.length > 0) {
@@ -1813,7 +1845,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     triggerRef(tagRecoveryDays)
     tagRecoveryExcluded.value = tagRecoveryExcluded.value.filter(t => t !== tagName)
     triggerRef(tagRecoveryExcluded)
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (_userId && modified.length > 0) {
@@ -1848,7 +1880,7 @@ export const useWorkoutStore = defineStore('workout', () => {
       modified.push(e)
     })
     if (modified.length === 0) return
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (_userId) {
@@ -1876,7 +1908,7 @@ export const useWorkoutStore = defineStore('workout', () => {
       modified.push(e)
     })
     if (modified.length === 0) return []
-    triggerRef(exercises)
+    _publishExercises()
     _persist()
 
     if (_userId) {
@@ -1965,7 +1997,7 @@ export const useWorkoutStore = defineStore('workout', () => {
   // over the exercise's sets — O(rows × (n + m)) per WorkoutTracker render.
   // This computed rebuilds an id→exercise index and an empty result memo,
   // and is invalidated only when `exercises` changes (ref reassignment or
-  // the store's in-place-mutation `triggerRef(exercises)` calls). Results
+  // the store's in-place-mutation `_publishExercises()` calls). Results
   // are filled lazily per baseline date and cached until the next mutation,
   // so repeat lookups are O(1) and each exercise is scanned at most once.
   interface PRResult {
@@ -2336,7 +2368,6 @@ export const useWorkoutStore = defineStore('workout', () => {
     setMirror.clear()
     syncing.value = false
     lastSyncError.value = null
-    triggerRef(exercises)
     triggerRef(customTags)
     triggerRef(tagRecoveryDays)
     triggerRef(tagRecoveryExcluded)

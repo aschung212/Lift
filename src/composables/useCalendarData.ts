@@ -1,6 +1,7 @@
 import { computed, type ComputedRef, type Ref } from 'vue'
 import type { Exercise, WorkoutSet } from '../stores/workout'
 import { effectiveSetWeight } from '../lib/bodyweightLoad'
+import { setDayKey } from '../lib/dates'
 
 export interface DaySummary {
   exercises: number
@@ -57,7 +58,7 @@ export function useCalendarData(options: UseCalendarDataOptions): UseCalendarDat
     const map: Record<string, string[]> = {}
     for (const exercise of exercises.value) {
       for (const set of exercise.sets) {
-        const day = set.date.slice(0, 10)
+        const day = setDayKey(set.date)
         if (!map[day]) map[day] = []
         if (!map[day].includes(exercise.name)) map[day].push(exercise.name)
       }
@@ -78,7 +79,7 @@ export function useCalendarData(options: UseCalendarDataOptions): UseCalendarDat
       // Find the earliest date (within baseline window) any set hit the PR value.
       let earliestDate = ''
       for (const set of exercise.sets) {
-        const day = set.date.slice(0, 10)
+        const day = setDayKey(set.date)
         if (baseline && day < baseline) continue
         if (set.estimated1RM === pr) {
           if (!earliestDate || day < earliestDate) earliestDate = day
@@ -113,7 +114,7 @@ export function useCalendarData(options: UseCalendarDataOptions): UseCalendarDat
     let prCount = 0
 
     for (const exercise of exercises.value) {
-      const daySets = exercise.sets.filter(s => s.date.slice(0, 10) === dayStr)
+      const daySets = exercise.sets.filter(s => setDayKey(s.date) === dayStr)
       if (daySets.length === 0) continue
       exerciseCount++
       totalSets += daySets.length
@@ -146,7 +147,7 @@ export function useCalendarData(options: UseCalendarDataOptions): UseCalendarDat
     // Only mark as PR if this is the earliest date the PR was achieved.
     const isPRDay = prMap.value[dayStr]?.has(exName) ?? false
     return exercise.sets
-      .filter(s => s.date.slice(0, 10) === dayStr)
+      .filter(s => setDayKey(s.date) === dayStr)
       .sort((a, b) => b.estimated1RM - a.estimated1RM)
       .map(s => ({
         ...s,
@@ -159,7 +160,7 @@ export function useCalendarData(options: UseCalendarDataOptions): UseCalendarDat
     const exercise = exercises.value.find(e => e.name === exName)
     if (!exercise) return 0
     const dayStr = dateStr.slice(0, 10)
-    return exercise.sets.filter(s => s.date.slice(0, 10) === dayStr).length
+    return exercise.sets.filter(s => setDayKey(s.date) === dayStr).length
   }
 
   return {

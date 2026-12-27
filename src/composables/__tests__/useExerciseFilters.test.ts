@@ -79,6 +79,22 @@ describe('useExerciseFilters', () => {
     scope?.stop()
   })
 
+  it('keeps the chip of an active tag that a gym switch left empty', () => {
+    gyms.value = ['Gym A', 'Gym B']
+    tags.value = ['Push', 'Pull']
+    exercises.value = [
+      makeExercise('Bench Press', { tags: ['Push'], gyms: ['Gym A'] }),
+      makeExercise('Barbell Row', { tags: ['Pull'], gyms: ['Gym B'] }),
+    ]
+    const f = mount()
+    f.toggleTagFilter('Push')
+    f.toggleGymFilter('Gym B')
+    expect(f.filteredExercises.value).toEqual([])
+    expect(f.filteredTags.value).toEqual(['Push', 'Pull'])
+    f.toggleTagFilter('Push')
+    expect(f.filteredTags.value).toEqual(['Pull'])
+  })
+
   describe('stage order: gym → search → tags → recency', () => {
     beforeEach(() => {
       gyms.value = ['Gym A', 'Gym B']

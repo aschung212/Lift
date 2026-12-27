@@ -64,6 +64,11 @@ export function decideWelcomeBack(
   return { lastWorkoutDate, daysAway }
 }
 
+/** Whether the absence the banner was raised for is still the latest thing in the history. */
+export function isStillAway(decision: WelcomeBackDecision | null, workoutDates: string[]): boolean {
+  return decision !== null && workoutDates[workoutDates.length - 1] === decision.lastWorkoutDate
+}
+
 /** Read the device-local welcome-back state (corrupt state falls back to fresh). */
 export function readWelcomeBackState(): WelcomeBackState {
   return loadJSON<WelcomeBackState>(WELCOME_BACK_KEY, { acknowledgedWorkoutDate: '' })

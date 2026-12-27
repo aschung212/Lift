@@ -86,10 +86,7 @@ const props = defineProps<{
   gyms: string[]
   /**
    * All exercises (including archived) — drives per-gym counts and the
-   * membership checklist. Hosts must bind a FRESH-IDENTITY array (e.g.
-   * `computed(() => [...store.exercises])`): the workout store mutates
-   * exercises in place behind a shallowRef, and a stable array identity lets
-   * Vue skip this modal's re-render on membership toggles (#963).
+   * membership checklist.
    */
   exercises: Exercise[]
 }>()

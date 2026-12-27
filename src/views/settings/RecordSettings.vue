@@ -52,7 +52,7 @@
             type="date"
             class="settingsInput"
             :value="prBaselineAnchor ?? ''"
-            :max="todayISO()"
+            :max="today"
             @change="onBaselineDateInput(($event.target as HTMLInputElement).value)"
             aria-label="PR baseline date"
           />
@@ -81,7 +81,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { usePRBaseline } from '../../composables/usePRBaseline'
-import { todayISO } from '../../lib/dates'
+import { useToday } from '../../lib/today'
 import { useAnalytics } from '../../composables/useAnalytics'
 import {
   STRENGTH_BASELINE_MODES,
@@ -108,6 +108,7 @@ const {
   setRecentBaselineWeeks,
 } = usePRBaseline()
 const { logEvent } = useAnalytics()
+const today = useToday()
 
 // ── PR baseline ────────────────────────────────────────────────
 function formatBaselineLabel(iso: string | null): string {
