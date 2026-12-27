@@ -128,3 +128,60 @@ test('Escape on the delete dialog closes only that dialog, and nothing raises th
   await expect(dialog).toBeHidden()
   await expect(page.locator('.settingsSheet')).toBeVisible()
 })
+
+/**
+ * iOS grays out the arrow above the keyboard when the field it leads to is
+ * covered at the moment the current field takes focus. Neither the arrows nor
+ * that decision exist here, so these check the condition iOS checks.
+ */
+const isUncovered = (page: Page, label: string) => page.evaluate(name => {
+  const el = document.querySelector(`input[aria-label="${name}"]`)!
+  const box = el.getBoundingClientRect()
+  return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === el
+}, label)
+
+/** The native shell shrinks the WebView itself, which leaves the least room. */
+async function openNativeKeyboard(page: Page) {
+  await page.setViewportSize({ width: SCREEN.width, height: 460 })
+  await page.evaluate(() => window.__keyboard(0))
+  await expect.poll(() => isUncovered(page, 'Weight')).toBe(true)
+}
+
+test('typing a weight does not push the weight and reps fields under the Save bar', async ({ page }) => {
+  await openLogSheet(page)
+  const weight = page.locator('input[aria-label="Weight"]')
+  await weight.tap()
+  await openNativeKeyboard(page)
+  await page.keyboard.type('100')
+  await expect(page.locator('.repMaxResultTarget')).toBeVisible()
+
+  const row = (await page.locator('.logSetFieldsRow').boundingBox())!
+  const bar = (await page.locator('.logSetSheet .repMaxActions').boundingBox())!
+  expect(row.y + row.height).toBeLessThanOrEqual(bar.y)
+})
+
+for (const [from, to] of [['Weight', 'Reps'], ['Reps', 'Weight']]) {
+  test(`focusing ${from} while ${to} is covered uncovers it and takes focus again`, async ({ page }) => {
+    await openLogSheet(page)
+    await page.locator('input[aria-label="Weight"]').tap()
+    await openNativeKeyboard(page)
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+    // Scroll back up, which puts both fields behind the Save bar.
+    await page.locator('.logSetSheet').evaluate(el => { el.scrollTop = 0 })
+    expect(await isUncovered(page, to)).toBe(false)
+
+    const neighbourUncovered = await page.evaluate(([a, b]) => {
+      const field = document.querySelector<HTMLInputElement>(`input[aria-label="${a}"]`)!
+      const other = document.querySelector<HTMLInputElement>(`input[aria-label="${b}"]`)!
+      const seen: boolean[] = []
+      field.addEventListener('focus', () => {
+        const box = other.getBoundingClientRect()
+        seen.push(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === other)
+      })
+      field.focus({ preventScroll: true })
+      return seen
+    }, [from, to])
+    expect(neighbourUncovered).toEqual([false, true])
+    await expect(page.locator(`input[aria-label="${from}"]`)).toBeFocused()
+  })
+}

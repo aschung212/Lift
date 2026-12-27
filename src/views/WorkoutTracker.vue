@@ -726,7 +726,7 @@
             which after step 5c removed the in-card weight display would
             leave the user with no visible weight at all).
           -->
-          <div class="wtInputRow logSetFieldsRow">
+          <div ref="fieldsRowEl" class="wtInputRow logSetFieldsRow" @focusin="ensureSwitchable" @click="ensureSwitchable" @vue:updated="keepRowClear">
             <!-- On a bodyweight-loaded exercise the field means ADDED weight, so
                  it says so (LIFT-1330) — "Weight: 135" on a pull-up reads as if
                  the lifter has to load something, which is how a plain
@@ -1007,6 +1007,7 @@ import { MAX_GYMS, GYM_NAME_MAX_LENGTH } from '../lib/gyms'
 import { useExerciseFilters } from '../composables/useExerciseFilters'
 import { useSessionSuggestions } from '../composables/useSessionSuggestions'
 import { useSetDraft } from '../composables/useSetDraft'
+import { useFieldSwitcher } from '../composables/useFieldSwitcher'
 import { usePlateStack } from '../composables/usePlateStack'
 import { useAddedLoad } from '../composables/useAddedLoad'
 import { useNextSet } from '../composables/useNextSet'
@@ -1345,6 +1346,8 @@ function formatTimeAgo(dayKey: string): string {
 // ── Log / Edit modal state ────────────────────────────────────────
 const weightInputEl = ref<HTMLInputElement | null>(null)
 const repsInputEl = ref<HTMLInputElement | null>(null)
+const fieldsRowEl = ref<HTMLElement | null>(null)
+const { ensureSwitchable, keepRowClear, isSwitching } = useFieldSwitcher(fieldsRowEl, weightInputEl, repsInputEl)
 const showModal = ref(false)
 /**
  * Bumped per logged set to play the check over the Save button; doubles as its
@@ -1610,6 +1613,7 @@ function onRepsInput(event: Event) {
 let replaceOnType = false
 let focusingTap = false
 function onWeightFocus() {
+  if (isSwitching()) return
   replaceOnType = focusingTap = weightIsAdopted.value
   if (replaceOnType) weightInputEl.value?.select()
 }
