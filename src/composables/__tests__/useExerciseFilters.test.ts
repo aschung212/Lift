@@ -88,7 +88,7 @@ describe('useExerciseFilters', () => {
     ]
     const f = mount()
     f.toggleTagFilter('Push')
-    f.toggleGymFilter('Gym B')
+    f.activeGymFilter.value = 'Gym B'
     expect(f.filteredExercises.value).toEqual([])
     expect(f.filteredTags.value).toEqual(['Push', 'Pull'])
     f.toggleTagFilter('Push')
