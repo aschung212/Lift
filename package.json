@@ -21,6 +21,7 @@
     "eval:replay": "vitest run --config vitest.evals.config.js",
     "eval:speed": "node scripts/evals/speed.mjs",
     "eval:contrast": "node scripts/evals/contrast.mjs",
+    "eval:deploy": "node scripts/evals/deploy-time.mjs",
     "lint": "eslint src/",
     "typecheck": "vue-tsc --noEmit",
     "prepare": "husky",

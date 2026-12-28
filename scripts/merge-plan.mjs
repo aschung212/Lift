@@ -12,8 +12,9 @@ import { pathToFileURL } from 'node:url'
 
 const SHA = /^[0-9a-f]{40}$/
 
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
-const succeeds = (...args) => {
+const gitIn = (cwd) => (...args) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+const succeeds = (git, ...args) => {
   try {
     git(...args)
     return true
@@ -29,7 +30,8 @@ const succeeds = (...args) => {
  * Its CI ran on the branch merged into master. That is this commit's code when
  * the branch already contained the commit below this one and the files match.
  */
-export function testedRun(sha, api) {
+export function testedRun(sha, api, cwd) {
+  const git = gitIn(cwd)
   const number = /\(#(\d+)\)$/.exec(git('log', '-1', '--format=%s', sha))?.[1]
   if (!number) return null
   const pull = api(`pulls/${number}`)
@@ -38,7 +40,7 @@ export function testedRun(sha, api) {
 
   git('fetch', '--quiet', 'origin', `refs/pull/${number}/head`)
   if (git('rev-parse', `${head}^{tree}`) !== git('rev-parse', `${sha}^{tree}`)) return null
-  if (!succeeds('merge-base', '--is-ancestor', `${sha}^`, head)) return null
+  if (!succeeds(git, 'merge-base', '--is-ancestor', `${sha}^`, head)) return null
 
   // Newest first. A later run that failed or is still going outweighs a pass.
   const [run] = api(`actions/workflows/ci.yml/runs?event=pull_request&head_sha=${head}&per_page=1`).workflow_runs
@@ -49,11 +51,12 @@ export function testedRun(sha, api) {
  * Production only ever gets a commit after its migrations, so the ones in the
  * live commit are applied. This commit has nothing to add if it has the same.
  */
-export function isMigrated(sha, live) {
+export function isMigrated(sha, live, cwd) {
+  const git = gitIn(cwd)
   return (
     SHA.test(live) &&
-    succeeds('merge-base', '--is-ancestor', live, sha) &&
-    succeeds('diff', '--quiet', live, sha, '--', 'supabase/migrations')
+    succeeds(git, 'merge-base', '--is-ancestor', live, sha) &&
+    succeeds(git, 'diff', '--quiet', live, sha, '--', 'supabase/migrations')
   )
 }
 

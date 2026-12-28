@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, sta
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parse } from 'yaml'
+import { simulate } from './ciGraph'
 // The domain reader `smoke-test-production` runs. Imported, not
 // re-implemented: these tests must exercise the code CI executes. The wiring
 // tests below pin READER_PATH against the script the workflow invokes, and
@@ -318,10 +319,9 @@ describe('production deploy verification (LIFT-1167)', () => {
   })
 
   it('smoke test only runs on green master pushes', () => {
-    const cond = jobs['smoke-test-production']?.if ?? ''
-    expect(cond).toContain('success()')
-    expect(cond).toContain("github.ref == 'refs/heads/master'")
-    expect(cond).toContain("github.event_name != 'pull_request'")
+    expect(simulate()['smoke-test-production']).toBe('success')
+    expect(simulate({ event: 'pull_request' })['smoke-test-production']).toBe('skipped')
+    expect(simulate({ ends: { 'deploy-production': 'failure' } })['smoke-test-production']).toBe('skipped')
   })
 
   it('smoke test verifies the deployed commit against github.sha', () => {
@@ -504,32 +504,26 @@ describe('production deploys are ordered after the schema migration (LIFT-1169)'
     expect(needsOf(deploy)).toContain('migrate-db')
   })
 
-  it('the deploy is gated at least as narrowly as migrate-db', () => {
-    // A `needs:` edge does not stop a SKIPPED job from satisfying it — GitHub
-    // treats a skipped need as met. So if migrate-db's gate ever narrows
-    // relative to the deploy's, the deploy sails past a migration that never
-    // ran: the original bug, reintroduced through its own fix. Requiring every
-    // migrate-db clause to also gate the deploy makes that unrepresentable.
-    const clauses = (cond: string) =>
-      cond
-        .split('&&')
-        .map((c) => c.trim())
-        // `success()` is GitHub's implicit default when `if` is present without
-        // it, so stating it or not is a style choice, not a gate.
-        .filter((c) => c.length > 0 && c !== 'success()')
-
-    const migrateClauses = clauses(jobs['migrate-db']?.if ?? '')
-    expect(migrateClauses.length).toBeGreaterThan(0)
-    for (const clause of migrateClauses) {
-      expect(clauses(deploy?.if ?? '')).toContain(clause)
+  it('never deploys past a migration that did not run', () => {
+    // A `needs:` edge does not stop a SKIPPED job from satisfying it. So whenever
+    // migrate-db did not succeed, the only thing that may let the deploy through
+    // is `plan` having found production already migrated (#1693).
+    for (const testedRun of ['', '42']) {
+      for (const migrated of ['', 'false', 'true']) {
+        for (const end of ['success', 'failure', 'cancelled', 'skipped'] as const) {
+          const plan = { 'tested-run': testedRun, migrated }
+          const results = simulate({ plan, ends: { 'migrate-db': end } })
+          const allowed = migrated === 'true' || results['migrate-db'] === 'success'
+          expect(results['deploy-production'], JSON.stringify({ ...plan, end })).toBe(allowed ? 'success' : 'skipped')
+        }
+      }
     }
   })
 
   it('the deploy only runs on green master pushes', () => {
-    const cond = deploy?.if ?? ''
-    expect(cond).toContain('success()')
-    expect(cond).toContain("github.event_name != 'pull_request'")
-    expect(cond).toContain("github.ref == 'refs/heads/master'")
+    expect(simulate({ event: 'workflow_dispatch' })['deploy-production']).toBe('success')
+    expect(simulate({ event: 'pull_request' })['deploy-production']).toBe('skipped')
+    expect(simulate({ ends: { e2e: 'failure' } })['deploy-production']).toBe('skipped')
   })
 
   it('deploys the prebuilt output to production', () => {
