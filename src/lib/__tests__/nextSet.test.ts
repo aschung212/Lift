@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { continueSets, followPlan, isSameSet, type PlannedSet } from '../nextSet'
+import { followPlan, isSameSet, offerNext, type EarlierWeights, type PlannedSet } from '../nextSet'
 
 /** "185x8 185x8" → planned sets. */
 function sets(text: string): PlannedSet[] {
@@ -59,10 +59,11 @@ describe('isSameSet', () => {
   })
 })
 
-describe('continueSets', () => {
-  const after = (today: string, heaviestBefore: number | null = null) => {
-    const n = continueSets(sets(today), heaviestBefore)
-    return n && `${n.weightLbs}x${n.reps}`
+describe('offerNext', () => {
+  const NO_HISTORY: EarlierWeights = { heaviestLbs: null, recentLbs: [] }
+  const offer = (plan: string, today: string, earlier = NO_HISTORY) => {
+    const { set, fromPlan } = offerNext(sets(plan), followPlan(sets(plan), sets(today)).next, sets(today), earlier)
+    return [set && `${set.weightLbs}x${set.reps}`, fromPlan]
   }
 
   it.each([
@@ -73,12 +74,45 @@ describe('continueSets', () => {
     ['repeats straight sets', '135x10 185x8 185x8', '185x8'],
     ['repeats after a back-off set', '185x8 225x5 135x12', '135x12'],
     ['does not read kg rounding drift as a climb', '220.46x5 220.5x5', '220.5x5'],
-  ])('%s', (_name, today, expected) => {
-    expect(after(today)).toBe(expected)
+  ])('without a plan: %s', (_name, today, expected) => {
+    expect(offer('', today)).toEqual([expected, false])
   })
 
   it('climbs up to the heaviest earlier set and not past it', () => {
-    expect(after('135x8 185x8', 235)).toBe('235x8')
-    expect(after('135x8 185x8', 225)).toBe('185x8')
+    expect(offer('', '135x8 185x8', { heaviestLbs: 235, recentLbs: [] })[0]).toBe('235x8')
+    expect(offer('', '135x8 185x8', { heaviestLbs: 225, recentLbs: [] })[0]).toBe('185x8')
+  })
+
+  it('lands on a weight used lately when one is close to the step', () => {
+    const recent = (...recentLbs: number[]) => offer('', '135x8 185x8', { heaviestLbs: 315, recentLbs })[0]
+    expect(recent(225, 315)).toBe('225x8')
+    expect(recent(225, 240)).toBe('240x8')
+    expect(recent(185, 275)).toBe('235x8')
+  })
+
+  it('follows the plan while today is on it', () => {
+    expect(offer('135x10 185x8 225x5', '')).toEqual(['135x10', true])
+    expect(offer('135x10 185x8 225x5', '135x10 185x8')).toEqual(['225x5', true])
+  })
+
+  it('keeps climbing when the lifter goes up through weights the plan does not have', () => {
+    // Without this the plan pulls them back to 50, the closest planned weight after 40.
+    expect(offer('10x20 30x15 50x12', '20x20 40x20')).toEqual(['60x20', false])
+  })
+
+  it('returns to the plan when a climb would pass the heaviest earlier set', () => {
+    expect(offer('10x20 30x15 50x12', '20x20 40x20', { heaviestLbs: 50, recentLbs: [] })).toEqual(['50x12', true])
+  })
+
+  it('holds a new working weight across straight sets instead of climbing on', () => {
+    expect(offer('135x10 185x8 185x8 185x8', '135x10 190x8', { heaviestLbs: 300, recentLbs: [] })[0]).toBe('190x8')
+  })
+
+  it('never offers more reps on a heavier set than were just done', () => {
+    expect(offer('135x10 185x8', '135x6')).toEqual(['185x6', true])
+    expect(offer('135x10 185x8', '135x12')).toEqual(['185x8', true])
+    // A lighter or equal set can take more reps.
+    expect(offer('225x5 185x10', '225x4')).toEqual(['185x10', true])
+    expect(offer('185x8 185x8', '185x6')).toEqual(['185x8', true])
   })
 })

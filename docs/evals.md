@@ -28,6 +28,10 @@ HISTORY=~/Downloads/logbook-export.json MISSES=30 npm run eval:replay   # list t
 - The app fills in the next set, so recent history partly reflects its own suggestions. Older sets are the fairer test.
 - The JSON export leaves out gyms and the plate-calculator setting, so the session guess is scored on muscle groups alone and every exercise is treated as typed.
 
+### Climbing it
+
+A climb is a loop, not one change: list the misses, try one rule, keep it only if it earns its place, and go again on top of what was kept. Keep a rule when it gains at least half a point and helps in most of five separate stretches of the history. Stop at the target, or after three ideas in a row that fail that test. Score the hidden weeks once, at the end. What was tried and dropped is in [`architecture/training.md`](architecture/training.md).
+
 ## Speed
 
 Identical builds differ by 20 ms or so, so the scorecard shows times without judging them. To judge a change, build the old version somewhere and run both turn about:

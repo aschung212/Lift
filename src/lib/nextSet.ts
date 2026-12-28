@@ -27,20 +27,78 @@ export function isSameSet(a: PlannedSet, b: PlannedSet): boolean {
   return isSameWeight(a.weightLbs, b.weightLbs) && a.reps === b.reps
 }
 
+/** What earlier days say about how far, and to which weights, a climb can go. */
+export interface EarlierWeights {
+  /** The heaviest set before today, or null when there is none. */
+  heaviestLbs: number | null
+  /** Weights used in recent sessions, in any order. */
+  recentLbs: readonly number[]
+}
+
+/** A climb lands on a weight used lately when one is within this share of the step. */
+const SNAP_SHARE = 1 / 3
+
 /**
- * The set after the last planned one. A lifter who just went up goes up again by
- * the same step; anyone else repeats the set just logged. With `heaviestBefore`,
- * the heaviest set before today, a climb never goes past it: one tap should not
- * save a weight this lifter has never lifted. Null means there is no such set.
+ * The next set of a lifter who just went up: the same step again, at the same
+ * reps, moved to a weight they have used lately if one is close. Null when they
+ * did not just go up, or when the step would pass the heaviest set before today:
+ * one tap should not save a weight this lifter has never lifted.
  */
-export function continueSets(today: readonly PlannedSet[], heaviestBefore: number | null): PlannedSet | null {
+function climb(today: readonly PlannedSet[], { heaviestLbs, recentLbs }: EarlierWeights): PlannedSet | null {
   const last = today[today.length - 1]
   const before = today[today.length - 2]
-  if (!last) return null
-  if (!before || last.weightLbs <= before.weightLbs || isSameWeight(last.weightLbs, before.weightLbs)) return last
-  const weightLbs = 2 * last.weightLbs - before.weightLbs
-  if (heaviestBefore !== null && weightLbs > heaviestBefore + SAME_WEIGHT_LBS) return last
+  if (!last || !before || !isHeavier(last, before)) return null
+  const step = last.weightLbs - before.weightLbs
+  const target = last.weightLbs + step
+  let weightLbs = target
+  let closest = step * SNAP_SHARE
+  for (const used of recentLbs) {
+    const distance = Math.abs(used - target)
+    if (used <= last.weightLbs + SAME_WEIGHT_LBS || distance > closest) continue
+    weightLbs = used
+    closest = distance
+  }
+  if (heaviestLbs !== null && weightLbs > heaviestLbs + SAME_WEIGHT_LBS) return null
   return { weightLbs, reps: last.reps }
+}
+
+export interface Offer {
+  set: PlannedSet | null
+  /** The offer is the plan's own next set, so its chip can be marked. */
+  fromPlan: boolean
+}
+
+/**
+ * What to offer after today's sets, given the plan's next set. A lifter going up
+ * through weights the plan does not have is on their own climb, so the climb
+ * goes on instead of returning to the plan, unless they are holding that weight
+ * in place of a planned one. With no planned set left, it climbs
+ * or repeats the set just logged. Going heavier never offers more reps than the
+ * set just logged.
+ */
+export function offerNext(
+  plan: readonly PlannedSet[], planned: PlannedSet | null, today: readonly PlannedSet[], earlier: EarlierWeights,
+): Offer {
+  const last = today[today.length - 1]
+  if (!last) return { set: planned, fromPlan: planned !== null }
+
+  const onPlan = plan.some(p => isSameWeight(p.weightLbs, last.weightLbs))
+  // `followPlan` offers today's own set when it stands in for a planned straight set.
+  const holding = planned !== null && isSameSet(planned, last)
+  if (planned && (onPlan || holding)) return { set: capReps(planned, last), fromPlan: true }
+  const climbed = climb(today, earlier)
+  if (climbed) return { set: climbed, fromPlan: false }
+  return planned ? { set: capReps(planned, last), fromPlan: true } : { set: last, fromPlan: false }
+}
+
+function isHeavier(a: PlannedSet, b: PlannedSet): boolean {
+  return a.weightLbs > b.weightLbs && !isSameWeight(a.weightLbs, b.weightLbs)
+}
+
+function capReps(planned: PlannedSet, last: PlannedSet): PlannedSet {
+  return isHeavier(planned, last) && planned.reps > last.reps
+    ? { weightLbs: planned.weightLbs, reps: last.reps }
+    : planned
 }
 
 export interface PlanProgress {
