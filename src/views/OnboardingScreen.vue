@@ -577,7 +577,7 @@ function seedSampleData() {
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.035em;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .obSubtitle {
@@ -598,7 +598,7 @@ function seedSampleData() {
   max-width: 100%;
   font-size: var(--font-footnote, 13px);
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-subtle, rgba(212,175,55,0.12));
   border: 1px solid var(--accent-subtle, rgba(212,175,55,0.20));
   border-radius: 16px;
@@ -665,7 +665,7 @@ function seedSampleData() {
   height: 40px;
   flex-shrink: 0;
   background: var(--bg-secondary);
-  color: var(--accent);
+  color: var(--accent-text);
   border-radius: 12px;
   border: 1px solid var(--border);
 }

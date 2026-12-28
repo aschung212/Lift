@@ -199,7 +199,7 @@ watch(visible, async (v) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--accent);
+  color: var(--accent-text);
   /* Outline on focus is noisy for a celebration — keep it invisible but focusable. */
   outline: none;
   cursor: pointer;
@@ -226,7 +226,7 @@ watch(visible, async (v) => {
   max-width: 90vw;
   max-height: 90vw;
   pointer-events: none;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .prBurstContent {
@@ -246,7 +246,7 @@ watch(visible, async (v) => {
   font-size: 2rem;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: var(--accent);
+  color: var(--accent-text);
   text-shadow: 0 0 32px var(--accent-subtle, rgba(212, 175, 55, 0.40));
   margin-bottom: 4px;
   animation: prFirstBadgePop 500ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
@@ -258,7 +258,7 @@ watch(visible, async (v) => {
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-text);
   margin-bottom: 16px;
 }
 
@@ -268,7 +268,7 @@ watch(visible, async (v) => {
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.04em;
-  color: var(--accent);
+  color: var(--accent-text);
   text-shadow: 0 0 40px var(--accent-subtle, rgba(212, 175, 55, 0.30));
   font-variant-numeric: tabular-nums;
   margin-bottom: 12px;
@@ -286,7 +286,7 @@ watch(visible, async (v) => {
 .prBurstSubtitleUnit { margin-left: 4px; }
 
 .prBurstSubtitleNew {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
 }
 

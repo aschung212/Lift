@@ -5,6 +5,6 @@
     "doubleProgression": { "oneTap": 34.5, "sessionGuess": 91.1 },
     "byFeel": { "oneTap": 4.6, "sessionGuess": 90.2 }
   },
-  "contrastPlaces": 9,
+  "contrastPlaces": 0,
   "firstDownloadKB": 224
 }

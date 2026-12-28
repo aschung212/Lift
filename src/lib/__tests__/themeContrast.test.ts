@@ -75,6 +75,7 @@ interface ThemeColors {
   textSecondary: string
   textMuted: string
   accent: string
+  accentText: string
   textOnAccent: string
   danger: string
   success: string
@@ -93,6 +94,7 @@ const TOKEN_MAP: Record<string, keyof ThemeColors> = {
   '--text-secondary': 'textSecondary',
   '--text-muted': 'textMuted',
   '--accent': 'accent',
+  '--accent-text': 'accentText',
   '--text-on-accent': 'textOnAccent',
   '--danger': 'danger',
   '--success': 'success',
@@ -205,6 +207,8 @@ const normalText: ContrastPair[] = [
   // the large-text threshold, so 3:1 never applied to them either.
   ...onEveryRestingSurface('danger', t => t.danger),
   ...onEveryRestingSurface('success', t => t.success),
+  // --accent is tuned as a fill. Words in the accent color use --accent-text (#1689).
+  ...onEveryRestingSurface('accent-text', t => t.accentText),
   { label: 'text-on-accent on accent',     fg: t => t.textOnAccent,  bg: t => t.accent,      min: 4.5 },
 ]
 
@@ -288,6 +292,46 @@ describe('theme contrast audit (WCAG 2.1 AA)', () => {
       }
     })
   }
+})
+
+// Selected chips put accent-colored words on an accent tint, which is closer to
+// the text color than any plain surface. The tint is an rgba, so the pairs above
+// cannot see it.
+describe('accent text on an accent tint', () => {
+  const css = readFileSync(cssPath, 'utf8')
+  for (const [name, colors] of Object.entries(themes)) {
+    it(`${name} ≥ 4.5:1 on every resting surface`, () => {
+      const [theme, mode] = name.split('-')
+      const block = css.split(`[data-theme="${theme}"][data-mode="${mode}"] {`)[1].split('}')[0]
+      const [r, g, b, a] = block.match(/--accent-subtle:\s*rgba\(([^)]+)\)/)![1].split(',').map(Number)
+      for (const surface of RESTING) {
+        const base = hexToRgb(surface.bg(colors))
+        const tinted = '#' + [r, g, b]
+          .map((c, i) => Math.round(c * a + base[i] * (1 - a)).toString(16).padStart(2, '0')).join('')
+        expect(contrastRatio(colors.accentText, tinted), surface.name).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+  }
+})
+
+describe('text color rules (#1689)', () => {
+  const root = resolve(cssPath, '../..')
+  const files = readdirSync(resolve(root, 'src'), { recursive: true, encoding: 'utf8' })
+    .filter(f => /\.(css|vue)$/.test(f) && !f.includes('share/cards/'))
+
+  it('no text uses --accent, which is tuned as a fill', () => {
+    expect(files.length).toBeGreaterThan(20)
+    const offenders = files.filter(f => /(?<![-\w])color:\s*var\(--accent\)/.test(readFileSync(resolve(root, 'src', f), 'utf8')))
+    expect(offenders).toEqual([])
+  })
+
+  it('the empty estimate card, the weight unit and other-month days are not faded', () => {
+    const css = readFileSync(cssPath, 'utf8')
+    for (const selector of ['.repMaxResultPlaceholder', '.logSetSheet .logSetFieldLabelUnit', '.calCellOtherMonth .calCellNum']) {
+      const rule = css.split(`\n${selector} {`)[1].split('}')[0]
+      expect(rule, selector).not.toContain('opacity')
+    }
+  })
 })
 
 // The segmented controls are built from color-mix() tints rather than palette

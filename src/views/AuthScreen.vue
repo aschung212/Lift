@@ -291,7 +291,7 @@ function cancelReset() {
 .authLogo {
   font-size: var(--font-display);
   font-weight: 800;
-  color: var(--accent);
+  color: var(--accent-text);
   letter-spacing: -1.5px;
   margin-bottom: 8px;
 }
@@ -377,7 +377,7 @@ function cancelReset() {
 }
 
 .authLinkBtn:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .authDivider {
