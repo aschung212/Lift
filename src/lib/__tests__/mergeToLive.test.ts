@@ -1,36 +1,16 @@
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parse } from 'yaml'
+import { jobs, needsOf, simulate, workflow, type Result, type Step } from './ciGraph'
 
-// A merge must be live within five minutes (#1678). Two things made it slower:
-// the checks ran one after another, and a merge waited for the previous merge's
-// whole run. Runs now overlap, so the two jobs that change production must take
+// A merge must be live within five minutes (#1678), and is usually live in about
+// one (#1693), because the checks its pull request passed on the same files are
+// not run again. Runs overlap, so the two jobs that change production must take
 // turns and must not put an older commit over a newer one.
 
 const ROOT = resolve(__dirname, '../../..')
-
-interface Step {
-  id?: string
-  if?: string
-  run?: string
-}
-interface Job {
-  needs?: string | string[]
-  concurrency?: { group: string; queue?: string; 'cancel-in-progress'?: boolean }
-  steps?: Step[]
-}
-const workflow = parse(readFileSync(resolve(ROOT, '.github/workflows/ci.yml'), 'utf8')) as {
-  concurrency: { group: string }
-  jobs: Record<string, Job>
-}
-const { jobs } = workflow
-
-const needsOf = (name: string): string[] => [jobs[name].needs ?? []].flat()
-
-/** How many jobs run one after another, ending with this one. */
-const depth = (name: string): number => 1 + Math.max(0, ...needsOf(name).map(depth))
+const CHECKS = ['lint', 'typecheck', 'test', 'build-and-test', 'e2e']
+const TESTED = { 'tested-run': '42', migrated: 'true' }
 
 const step = (job: string, id: string): Step => {
   const found = jobs[job].steps?.find((s) => s.id === id)
@@ -56,26 +36,76 @@ function runStep(script: string | undefined, stubs: string): string {
   return result.stdout
 }
 
-describe('the path from merge to live is short', () => {
-  it('starts every slow check at once', () => {
-    for (const name of ['lint', 'typecheck', 'test', 'e2e']) {
-      expect(needsOf(name), `${name} waits for another job`).toEqual([])
-    }
+describe('a merge whose pull request passed on the same files', () => {
+  it('goes from the plan straight to the deploy', () => {
+    const results = simulate({ plan: TESTED })
+    for (const name of [...CHECKS, 'migrate-db']) expect(results[name], name).toBe('skipped')
+    for (const name of ['deploy-production', 'smoke-test-production', 'notify-deploy']) expect(results[name], name).toBe('success')
+    expect(results['notify-failure']).toBe('skipped')
   })
 
-  it('deploys after three waits: checks, coverage, migration', () => {
-    expect(depth('deploy-production')).toBe(4)
+  it('still migrates first when production lacks a migration', () => {
+    const plan = { ...TESTED, migrated: 'false' }
+    expect(simulate({ plan })).toMatchObject({ 'migrate-db': 'success', 'deploy-production': 'success' })
+    expect(simulate({ plan, ends: { 'migrate-db': 'failure' } })).toMatchObject({
+      'deploy-production': 'skipped',
+      'notify-deploy': 'skipped',
+      'notify-failure': 'success',
+    })
   })
 
-  it('still deploys only after every check', () => {
-    const behind = (name: string): string[] => needsOf(name).flatMap((n) => [n, ...behind(n)])
-    expect(behind('deploy-production')).toEqual(
-      expect.arrayContaining(['lint', 'typecheck', 'test', 'build-and-test', 'e2e', 'migrate-db']),
-    )
+  it('still records the sizes and coverage later pull requests compare with', () => {
+    expect(simulate({ plan: TESTED })['ratchet-baseline']).toBe('success')
+    const download = jobs['ratchet-baseline'].steps?.find((s) => s.uses?.includes('download-artifact'))
+    const upload = jobs['build-and-test'].steps?.find((s) => s.with?.name === download?.with?.name)
+    expect(download?.with?.['run-id']).toBe('${{ needs.plan.outputs.tested-run || github.run_id }}')
+    expect(upload, 'build-and-test uploads what ratchet-baseline reads').toBeDefined()
+    expect(upload?.if, 'on pull requests too').toBeUndefined()
+  })
+})
+
+describe('every other merge', () => {
+  const untested = { migrated: 'true' }
+
+  it('starts every slow check at once, right after the plan', () => {
+    for (const name of ['lint', 'typecheck', 'test', 'e2e']) expect(needsOf(name), name).toEqual(['plan'])
   })
 
-  it('does not make one merge wait for another', () => {
+  it('deploys once every check passed', () => {
+    const results = simulate({ plan: untested })
+    for (const name of [...CHECKS, 'deploy-production', 'notify-deploy']) expect(results[name], name).toBe('success')
+  })
+
+  it('runs the checks and the migration when the plan could not be made', () => {
+    const results = simulate({ plan: TESTED, ends: { plan: 'failure' } })
+    for (const name of [...CHECKS, 'migrate-db', 'deploy-production']) expect(results[name], name).toBe('success')
+  })
+
+  // A job that runs out of time ends "cancelled". #1685 went unreported that way.
+  it.each(CHECKS.flatMap((name) => (['failure', 'cancelled'] as Result[]).map((end) => [name, end] as const)))(
+    'does not deploy, and says so, when %s ends "%s"',
+    (name, end) => {
+      expect(simulate({ plan: untested, ends: { [name]: end } })).toMatchObject({
+        'migrate-db': 'skipped',
+        'deploy-production': 'skipped',
+        'notify-deploy': 'skipped',
+        'notify-failure': 'success',
+      })
+    },
+  )
+
+  it('does not wait for another merge', () => {
     expect(workflow.concurrency.group).toContain("github.ref == 'refs/heads/master' && github.sha")
+  })
+})
+
+describe('a pull request', () => {
+  it('runs every check, and nothing that touches production', () => {
+    const results = simulate({ event: 'pull_request' })
+    for (const name of CHECKS) expect(results[name], name).toBe('success')
+    for (const name of ['plan', 'migrate-db', 'deploy-production', 'ratchet-baseline', 'notify-deploy', 'notify-failure']) {
+      expect(results[name], name).toBe('skipped')
+    }
   })
 })
 
@@ -116,7 +146,7 @@ describe('overlapping runs change production one at a time', () => {
     const { run } = step('deploy-production', 'live')
     const stubs = (verdict: string) =>
       `curl() { echo '{"commit":"${'b'.repeat(40)}"}'; }
-       jq() { echo ${'b'.repeat(40)}; }
+       jq() { cat > /dev/null; echo ${'b'.repeat(40)}; }
        node() { case "$1" in *read-live-domain*) echo example.test;; *) echo ${verdict};; esac; }`
 
     it('is skipped when the live commit contains this one', () => {

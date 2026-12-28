@@ -6,6 +6,10 @@ export default defineConfig({
   testDir: './e2e',
   timeout: 30000,
   retries: isCI ? 2 : 1,
+  // Every test opens a page of its own, so tests from one file can run side by
+  // side. CI's runners do nothing else, so use every core.
+  fullyParallel: true,
+  workers: isCI ? '100%' : undefined,
   use: {
     baseURL: isCI ? 'http://localhost:4173' : 'http://localhost:5173',
     headless: true,

@@ -9,6 +9,8 @@
 | `npm run eval:contrast` | Text contrast as drawn, on five screens in every theme, light and dark |
 | `npm run eval:simplicity` | How much code there is to understand |
 
+`npm run eval:deploy` is separate from the scorecard, because it scores past merges rather than your working copy: how long each took to go live, and which jobs decided it. It needs the `gh` CLI, signed in.
+
 The browser evals need Playwright's Chromium (`npx playwright install chromium`), or `EVAL_CHROMIUM` set to another build's path.
 
 ## History replay
