@@ -55,6 +55,10 @@ export default defineConfig({
   },
   test: {
     environment: 'happy-dom',
+    // Starts a fresh context per test file instead of a fresh process, which is
+    // a third to two thirds faster. `vmThreads` is not an option: a worker thread
+    // cannot change `process.env.TZ`, and the timezone tests do.
+    pool: 'vmForks',
     globals: true,
     setupFiles: ['src/__tests__/setup.ts'],
     // `**/*.browser.test.ts` runs only under vitest.browser.config.js (real
