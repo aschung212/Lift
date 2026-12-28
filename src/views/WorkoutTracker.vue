@@ -514,15 +514,15 @@
                     :key="i"
                     class="wtPrevSessionChip"
                     :class="{
-                      wtPrevSessionChipUsed: rungStates[i] === 'done',
-                      wtPrevSessionChipNext: rungStates[i] === 'next',
-                      wtPrevSessionChipSkipped: rungStates[i] === 'skipped',
+                      wtPrevSessionChipUsed: routineStates[i] === 'done',
+                      wtPrevSessionChipNext: routineStates[i] === 'next',
+                      wtPrevSessionChipSkipped: routineStates[i] === 'skipped',
                     }"
-                    :aria-current="rungStates[i] === 'next' ? 'step' : undefined"
-                    :aria-label="rungStates[i] === 'done' ? `${setLoadText(rung)}, logged`
-                      : rungStates[i] === 'skipped' ? `${setLoadText(rung)}, skipped` : undefined"
-                    @click="fillSet(rung)"
-                  >{{ setLoadText(rung) }}</button>
+                    :aria-current="routineStates[i] === 'next' ? 'step' : undefined"
+                    :aria-label="routineStates[i] === 'done' ? `${setLoadText(rung)}, logged`
+                      : routineStates[i] === 'skipped' ? `${setLoadText(rung)}, skipped` : undefined"
+                    @click="fillSet(chipSet(rung, routineStates[i]))"
+                  >{{ setLoadText(chipSet(rung, routineStates[i])) }}</button>
                 </div>
               </template>
 
@@ -542,8 +542,8 @@
                     :aria-current="lastSessionStates[i] === 'next' ? 'step' : undefined"
                     :aria-label="lastSessionStates[i] === 'done' ? `${setLoadText(s)}, logged`
                       : lastSessionStates[i] === 'skipped' ? `${setLoadText(s)}, skipped` : undefined"
-                    @click="fillSet(s)"
-                  >{{ setLoadText(s) }}</button>
+                    @click="fillSet(chipSet(s, lastSessionStates[i]))"
+                  >{{ setLoadText(chipSet(s, lastSessionStates[i])) }}</button>
                 </div>
               </template>
 
@@ -1381,12 +1381,12 @@ const {
 
 const ladder = useUsualLadder(draft, plateStack)
 const {
-  usualLadder, ladderActive, rungStates, nextRungIndex, ladderLabel, openLadder, closeLadder,
+  usualLadder, ladderActive, ladderLabel, openLadder, closeLadder,
   overloadNudge, settleNudgeOutcome, acceptOverloadNudge, recordNudgeAcceptIfAny,
 } = ladder
 
 const {
-  lastSession, lastSessionPlan, lastSessionDiffers, lastSessionStates,
+  lastSession, lastSessionPlan, lastSessionDiffers, lastSessionStates, routineStates, chipSet,
   nextSet, repeatableSet, ghostArmed, pauseGhost, resetGhost,
   adoptWeight, weightIsAdopted, fillSet,
 } = useNextSet(draft, plateStack, ladder, computed(() => currentLens.value === 'last'))
@@ -1525,7 +1525,7 @@ function fillFromIntensity(row: IntensityRow, index: number) {
 const ladderChipsEl = ref<HTMLElement | null>(null)
 const lastSessionChipsEl = ref<HTMLElement | null>(null)
 const nextChipIndex = computed(() =>
-  currentLens.value === 'last' ? lastSessionStates.value.indexOf('next') : nextRungIndex.value,
+  (currentLens.value === 'last' ? lastSessionStates : routineStates).value.indexOf('next'),
 )
 watch(nextChipIndex, async (idx) => {
   if (idx < 0 || !showModal.value) return

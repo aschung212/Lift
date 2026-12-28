@@ -1,7 +1,7 @@
 import { computed, onUnmounted, ref, type ComputedRef } from 'vue'
 import { useWorkoutStore } from '../stores/workout'
 import { setDayKey } from '../lib/dates'
-import { continueSets, followPlan, isSameSet, isSameWeight, type PlannedSet } from '../lib/nextSet'
+import { followPlan, isSameSet, isSameWeight, offerNext, type EarlierWeights, type Offer, type PlannedSet, type PlannedSetState } from '../lib/nextSet'
 import { useToday } from '../lib/today'
 import { useHaptics } from './useHaptics'
 import { useWeightUnit } from './useWeightUnit'
@@ -12,14 +12,14 @@ import type { UsualLadderState } from './useUsualLadder'
 /**
  * The set the lifter is most likely about to do, offered as a one-tap save.
  *
- * It comes from the routine, else from last session, else it carries on from the
- * sets just logged (`continueSets`). `followLastSession` is true while the sheet shows the Last lens,
- * so Save always agrees with the chip that is highlighted.
+ * It comes from the routine, else from last session, adjusted to the sets just
+ * logged (`offerNext`). `followLastSession` is true while the sheet shows the
+ * Last lens, so Save always agrees with the chip that is highlighted.
  */
 export function useNextSet(
   { selectedExerciseId, selectedExercise, date, weight, weightStr, repsStr, isLogForExercise }: SetDraft,
   { plateMode, currentPlates, platesForWeight, syncPlateWeight }: PlateStack,
-  { usualLadder, ladderActive, nextRung, overloadNudge }: UsualLadderState,
+  { usualLadder, ladderActive, rungStates, nextRung, overloadNudge }: UsualLadderState,
   followLastSession: ComputedRef<boolean>,
 ) {
   const store = useWorkoutStore()
@@ -56,21 +56,49 @@ export function useNextSet(
   const lastSessionProgress = computed(() =>
     followPlan(lastSessionPlan.value, date.value === today.value ? daySets.value : []),
   )
+
+  /** Enough sessions to hold the weights a lifter moves between. */
+  const RECENT_SESSIONS = 8
+
+  const earlierWeights = computed<EarlierWeights>(() => {
+    const byDay = new Map<string, number[]>()
+    for (const s of selectedExercise.value?.sets ?? []) {
+      const day = setDayKey(s.date)
+      if (day >= today.value) continue
+      byDay.set(day, [...(byDay.get(day) ?? []), s.weight])
+    }
+    const all = [...byDay.values()].flat()
+    return {
+      heaviestLbs: all.length ? Math.max(...all) : null,
+      recentLbs: [...byDay.keys()].sort().slice(-RECENT_SESSIONS).flatMap(day => byDay.get(day)!),
+    }
+  })
+
+  const offer = computed<Offer>(() => {
+    if (!isLogForExercise.value) return { set: null, fromPlan: false }
+    if (date.value !== today.value) return { set: previousSet.value, fromPlan: false }
+    const followsRoutine = ladderActive.value && !followLastSession.value
+    return offerNext(
+      followsRoutine ? usualLadder.value!.rungs : lastSessionPlan.value,
+      followsRoutine ? nextRung.value : lastSessionProgress.value.next,
+      daySets.value,
+      earlierWeights.value,
+    )
+  })
+  const nextSet = computed(() => offer.value.set)
+
+  /** Chip states, with none marked next while Save offers a set that isn't in the plan. */
+  const markNext = (states: PlannedSetState[]) =>
+    offer.value.fromPlan ? states : states.map(s => s === 'next' ? 'upcoming' : s)
+  const routineStates = computed(() => markNext(rungStates.value))
   const lastSessionStates = computed(() =>
-    date.value === today.value ? lastSessionProgress.value.states : [],
+    date.value === today.value ? markNext(lastSessionProgress.value.states) : [],
   )
 
-  const heaviestBefore = computed<number | null>(() => {
-    const earlier = (selectedExercise.value?.sets ?? []).filter(s => setDayKey(s.date) < today.value)
-    return earlier.length ? Math.max(...earlier.map(s => s.weight)) : null
-  })
-
-  const nextSet = computed<PlannedSet | null>(() => {
-    if (!isLogForExercise.value) return null
-    if (date.value !== today.value) return previousSet.value
-    const planned = ladderActive.value && !followLastSession.value ? nextRung.value : lastSessionProgress.value.next
-    return planned ?? continueSets(daySets.value, heaviestBefore.value)
-  })
+  /** The set a chip shows: the next one shows what Save will log, reps included. */
+  function chipSet(planned: PlannedSet, state: PlannedSetState | undefined): PlannedSet {
+    return state === 'next' && nextSet.value ? nextSet.value : planned
+  }
 
   /** The set just logged, when Save isn't already offering it. */
   const repeatableSet = computed<PlannedSet | null>(() => {
@@ -151,7 +179,7 @@ export function useNextSet(
   }
 
   return {
-    lastSession, lastSessionPlan, lastSessionDiffers, lastSessionStates,
+    lastSession, lastSessionPlan, lastSessionDiffers, lastSessionStates, routineStates, chipSet,
     nextSet, repeatableSet, ghostArmed, pauseGhost, resetGhost,
     adoptWeight, weightIsAdopted, fillSet,
   }

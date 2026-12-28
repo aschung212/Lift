@@ -1529,6 +1529,30 @@ describe('WorkoutTracker', () => {
       expect(wrapper.find('.repMaxBtn.repMaxBtnCalc').text()).toBe('Save 95 × 10')
     })
 
+    it('shows on the next chip the same set Save will log, reps included', async () => {
+      mockGetUsualLadder.mockReturnValue(benchLadder())
+      seedTodaySets([45])
+      mockState.exercises[0].sets.at(-1)!.reps = 6
+      const wrapper = mountTracker()
+      await openBenchModal(wrapper)
+
+      expect(wrapper.find('.wtPrevSessionChipNext').text()).toBe('95 × 6')
+      expect(wrapper.find('.repMaxBtn.repMaxBtnCalc').text()).toBe('Save 95 × 6')
+      // Later rungs keep their usual reps.
+      expect(wrapper.findAll('.wtPrevSessionChip')[2].text()).toBe('135 × 10')
+    })
+
+    it('marks no chip while Save offers a climb the routine does not have', async () => {
+      mockGetUsualLadder.mockReturnValue(benchLadder())
+      mockState.exercises[0].sets.push({ id: 'heavy', date: `${localDay(3)}T23:59:00.000Z`, weight: 275, reps: 5, estimated1RM: 321 })
+      seedTodaySets([65, 115])
+      const wrapper = mountTracker()
+      await openBenchModal(wrapper)
+
+      expect(wrapper.find('.repMaxBtn.repMaxBtnCalc').text()).toBe('Save 165 × 10')
+      expect(wrapper.find('.wtPrevSessionChipNext').exists()).toBe(false)
+    })
+
     it('dims lighter rungs as skipped when the user jumps ahead', async () => {
       mockGetUsualLadder.mockReturnValue(benchLadder())
       seedTodaySets([185])

@@ -3,7 +3,7 @@
     "steady": { "oneTap": 82.5, "sessionGuess": 91.2 },
     "pyramid": { "oneTap": 39.7, "sessionGuess": 94.4 },
     "doubleProgression": { "oneTap": 34.5, "sessionGuess": 91.1 },
-    "byFeel": { "oneTap": 4.6, "sessionGuess": 90.2 }
+    "byFeel": { "oneTap": 4.9, "sessionGuess": 90.2 }
   },
   "contrastPlaces": 0,
   "firstDownloadKB": 224
