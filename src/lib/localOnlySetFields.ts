@@ -19,9 +19,8 @@
  * back to the added weight alone: a pull-up day's volume and e1RM history
  * quietly rewritten by a sync that changed nothing about those sets.
  *
- * Capture and restore live here, adjacent, for the same reason `bodyweightFold`
- * and `addedWeightFromEffective` do — they are inverses over one field list, and
- * a second copy of that list is a second thing to forget.
+ * Capture and restore live here, adjacent, because they are inverses over one
+ * field list, and a second copy of that list is a second thing to forget.
  *
  * The list itself is NOT hand-maintained against memory: an invariant in
  * `architecturalInvariants.test.ts` derives every `WorkoutSet` field from the

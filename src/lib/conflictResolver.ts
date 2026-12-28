@@ -80,15 +80,3 @@ export function mergeEntities<T extends Timestamped>(
 
   return { merged, localOnly, remoteOnly, localWins, remoteWins }
 }
-
-/**
- * Compute a lightweight sync summary for logging/debugging.
- */
-export function syncSummary<T extends Timestamped>(result: MergeResult<T>): string {
-  const parts: string[] = []
-  if (result.localOnly.length) parts.push(`${result.localOnly.length} local-only`)
-  if (result.remoteOnly.length) parts.push(`${result.remoteOnly.length} remote-only`)
-  if (result.localWins.length) parts.push(`${result.localWins.length} local-wins`)
-  if (result.remoteWins.length) parts.push(`${result.remoteWins.length} remote-wins`)
-  return parts.length ? parts.join(', ') : 'no changes'
-}

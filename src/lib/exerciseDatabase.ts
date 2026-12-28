@@ -172,6 +172,3 @@ export function searchExerciseDatabase(
 
   return matches.slice(0, limit)
 }
-
-/** Total number of exercises in the database (for display). */
-export const EXERCISE_DB_COUNT = DB.length

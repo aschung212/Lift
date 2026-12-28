@@ -2,9 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   platesToWeight,
   weightToPlates,
-  plateDelta,
   formatPlates,
-  formatDelta,
   convertBarWeight,
   defaultBarWeight,
   KG_PLATES,
@@ -162,39 +160,6 @@ describe('plateCalculator', () => {
     })
   })
 
-  describe('plateDelta', () => {
-    it('returns empty for no change', () => {
-      const delta = plateDelta([45, 25], [45, 25])
-      expect(delta.add).toEqual([])
-      expect(delta.remove).toEqual([])
-    })
-
-    it('detects added plates', () => {
-      const delta = plateDelta([45], [45, 25])
-      expect(delta.add).toEqual([25])
-      expect(delta.remove).toEqual([])
-    })
-
-    it('detects removed plates', () => {
-      const delta = plateDelta([45, 25], [45])
-      expect(delta.add).toEqual([])
-      expect(delta.remove).toEqual([25])
-    })
-
-    it('detects mixed add/remove', () => {
-      // Going from 225 (2×45) to 205 (45+25+10): remove one 45, add 25+10
-      const delta = plateDelta([45, 45], [45, 25, 10])
-      expect(delta.remove).toEqual([45])
-      expect(delta.add).toEqual([25, 10])
-    })
-
-    it('handles empty to loaded', () => {
-      const delta = plateDelta([], [45, 25])
-      expect(delta.add).toEqual([45, 25])
-      expect(delta.remove).toEqual([])
-    })
-  })
-
   describe('formatPlates', () => {
     it('returns empty string for no plates', () => {
       expect(formatPlates([])).toBe('')
@@ -206,20 +171,6 @@ describe('plateCalculator', () => {
 
     it('formats mixed plates', () => {
       expect(formatPlates([45, 45, 25, 10])).toBe('2×45 + 1×25 + 1×10')
-    })
-  })
-
-  describe('formatDelta', () => {
-    it('formats add only', () => {
-      expect(formatDelta({ add: [25], remove: [] })).toBe('Add 1×25')
-    })
-
-    it('formats remove only', () => {
-      expect(formatDelta({ add: [], remove: [45] })).toBe('Remove 1×45')
-    })
-
-    it('formats mixed', () => {
-      expect(formatDelta({ add: [25, 10], remove: [45] })).toBe('Remove 1×45 · Add 1×25 + 1×10')
     })
   })
 

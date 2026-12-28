@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mergeEntities, syncSummary, type Timestamped } from '../conflictResolver'
+import { mergeEntities, type Timestamped } from '../conflictResolver'
 
 interface TestEntity extends Timestamped {
   id: string
@@ -128,28 +128,5 @@ describe('mergeEntities', () => {
     ]
     const result = mergeEntities(local, remote)
     expect(result.merged.map(e => e.id)).toEqual(['b', 'a', 'c'])
-  })
-})
-
-describe('syncSummary', () => {
-  it('returns "no changes" for empty result', () => {
-    const result = mergeEntities<TestEntity>([], [])
-    expect(syncSummary(result)).toBe('no changes')
-  })
-
-  it('describes all categories in summary', () => {
-    const local = [
-      entity('1', 'lo', '2026-03-30T10:00:00Z'),
-      entity('2', 'lw', '2026-03-30T14:00:00Z'),
-    ]
-    const remote = [
-      entity('2', 'rw', '2026-03-30T10:00:00Z'),
-      entity('3', 'ro', '2026-03-30T10:00:00Z'),
-    ]
-    const result = mergeEntities(local, remote)
-    const summary = syncSummary(result)
-    expect(summary).toContain('1 local-only')
-    expect(summary).toContain('1 remote-only')
-    expect(summary).toContain('1 local-wins')
   })
 })

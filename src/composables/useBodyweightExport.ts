@@ -9,7 +9,6 @@
  * sharing isn't available (desktop).
  */
 
-import { type Ref } from 'vue'
 import { useShareFlow, isShareCancellation, type ShareResult } from './useShareFlow'
 import { useAnalytics } from './useAnalytics'
 import { useWeightUnit } from './useWeightUnit'
@@ -21,13 +20,7 @@ import { todayISO } from '../lib/dates'
 /** Title shown in the share sheet above the attached CSV. */
 const SHARE_TITLE = 'Logbook bodyweight export'
 
-export interface UseBodyweightExportReturn {
-  exportCsv: () => Promise<ShareResult>
-  isExporting: Ref<boolean>
-  lastError: Ref<Error | null>
-}
-
-export function useBodyweightExport(): UseBodyweightExportReturn {
+export function useBodyweightExport() {
   const { isSharing, lastError, run } = useShareFlow()
   const { logEvent } = useAnalytics()
   const { weightUnit } = useWeightUnit()

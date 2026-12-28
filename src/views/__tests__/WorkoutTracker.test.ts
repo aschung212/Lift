@@ -1191,7 +1191,7 @@ describe('WorkoutTracker', () => {
       await wrapper.vm.$nextTick()
 
       expect(wrapper.find('.wtPlateHint').exists()).toBe(true)
-      expect(wrapper.find('.wtPlateHintText').text()).toContain('plate calculator')
+      expect(wrapper.find('.wtPlateHint .wtTipText').text()).toContain('plate calculator')
     })
 
     it('hides plate calculator hint when exercise is in plate mode (LIFT-388)', async () => {
@@ -1223,7 +1223,7 @@ describe('WorkoutTracker', () => {
       await logBtns[0].trigger('click')
       await wrapper.vm.$nextTick()
 
-      await wrapper.find('.wtPlateHintDismiss').trigger('click')
+      await wrapper.find('.wtPlateHint .wtTipDismiss').trigger('click')
       await wrapper.vm.$nextTick()
 
       expect(localStorageMock.getItem('plate-calc-hint-dismissed')).toBe('true')
@@ -1240,7 +1240,7 @@ describe('WorkoutTracker', () => {
       mockState.exercises = createSampleExercises()
       const wrapper = mountTracker()
       expect(wrapper.find('.wtChartTip').exists()).toBe(true)
-      expect(wrapper.find('.wtChartTipText').text()).toContain('progress chart')
+      expect(wrapper.find('.wtChartTip .wtTipText').text()).toContain('progress chart')
     })
 
     it('does not show the chart tip for real users (no sample-data flag) (LIFT-1086)', () => {
@@ -1275,7 +1275,7 @@ describe('WorkoutTracker', () => {
       localStorageMock.setItem('sample-data', 'true')
       mockState.exercises = createSampleExercises()
       const wrapper = mountTracker()
-      await wrapper.find('.wtChartTipDismiss').trigger('click')
+      await wrapper.find('.wtChartTip .wtTipDismiss').trigger('click')
       await wrapper.vm.$nextTick()
       expect(localStorageMock.getItem('explore-chart-tip-dismissed')).toBe('true')
       expect(wrapper.find('.wtChartTip').exists()).toBe(false)

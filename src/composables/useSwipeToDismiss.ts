@@ -8,8 +8,6 @@ interface SwipeToDismissOptions {
   threshold?: number
   /** Called when swipe exceeds threshold */
   onDismiss: () => void
-  /** Direction of dismissal. Default: 'down' */
-  direction?: 'down'
 }
 
 /**
@@ -22,16 +20,8 @@ interface SwipeToDismissOptions {
  * element while using the container for scroll checks and animation.
  * The second form avoids interfering with native scroll inside the container.
  */
-export interface UseSwipeToDismissReturn {
-  offsetY: Ref<number>
-  isDragging: Ref<boolean>
-  attach: (container: HTMLElement, handle?: HTMLElement) => void
-  detach: () => void
-  dragStyle: () => { transform?: string }
-}
-
-export function useSwipeToDismiss(options: SwipeToDismissOptions): UseSwipeToDismissReturn {
-  const { threshold = 80, onDismiss, direction = 'down' } = options
+export function useSwipeToDismiss(options: SwipeToDismissOptions) {
+  const { threshold = 80, onDismiss } = options
 
   const el = ref<HTMLElement | null>(null) as Ref<HTMLElement | null>
   const offsetY = ref(0)
@@ -64,7 +54,7 @@ export function useSwipeToDismiss(options: SwipeToDismissOptions): UseSwipeToDis
     const delta = currentY - startY
 
     if (!isDragging.value) {
-      if (direction === 'down' && delta > 0 && container.scrollTop <= 0) {
+      if (delta > 0 && container.scrollTop <= 0) {
         isDragging.value = true
         container.style.transition = 'none'
       } else {
@@ -72,12 +62,8 @@ export function useSwipeToDismiss(options: SwipeToDismissOptions): UseSwipeToDis
       }
     }
 
-    if (direction === 'down') {
-      offsetY.value = Math.max(0, delta)
-      if (delta > 0) {
-        e.preventDefault()
-      }
-    }
+    offsetY.value = Math.max(0, delta)
+    if (delta > 0) e.preventDefault()
   }
 
   function onTouchEnd() {
@@ -93,7 +79,7 @@ export function useSwipeToDismiss(options: SwipeToDismissOptions): UseSwipeToDis
     const velocity = delta / Math.max(elapsed, 1) // px/ms
 
     // Dismiss if dragged past threshold OR fast flick (velocity > 0.5 px/ms)
-    if ((direction === 'down' && delta > threshold) || (direction === 'down' && velocity > 0.5 && delta > 20)) {
+    if (delta > threshold || (velocity > 0.5 && delta > 20)) {
       // Animate out
       container.style.transition = 'transform 0.15s ease-in'
       offsetY.value = container.offsetHeight

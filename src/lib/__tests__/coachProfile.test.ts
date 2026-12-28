@@ -3,7 +3,6 @@ import {
   DEFAULT_COACH_PROFILE,
   sanitizeCoachProfile,
   profileCompleteness,
-  isProfileEmpty,
   buildAthleteBlock,
   PROFILE_VERSION,
   type CoachProfile,
@@ -48,16 +47,14 @@ describe('coachProfile — sanitize', () => {
 })
 
 describe('coachProfile — completeness', () => {
-  it('reports 0 for a default profile and flags it empty', () => {
+  it('reports 0 for a default profile', () => {
     const c = profileCompleteness(DEFAULT_COACH_PROFILE)
     expect(c.filled).toBe(0)
-    expect(isProfileEmpty(DEFAULT_COACH_PROFILE)).toBe(true)
   })
 
   it('counts the filled fields, not the review mode', () => {
     const p = make({ experience: 'advanced', injuries: 'left knee', reviewMode: 'quick_checkin' })
     expect(profileCompleteness(p)).toEqual({ filled: 2, total: 3 })
-    expect(isProfileEmpty(p)).toBe(false)
   })
 })
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { searchExerciseDatabase, EXERCISE_DB_COUNT } from '../exerciseDatabase'
+import { searchExerciseDatabase } from '../exerciseDatabase'
 
 describe('exerciseDatabase', () => {
   describe('searchExerciseDatabase', () => {
@@ -51,13 +51,6 @@ describe('exerciseDatabase', () => {
       const pullups = results.find(r => r.name === 'Pull-ups')
       expect(pullups).toBeDefined()
       expect(pullups!.inputMode).toBeUndefined()
-    })
-  })
-
-  describe('EXERCISE_DB_COUNT', () => {
-    it('has a reasonable number of exercises (80-120)', () => {
-      expect(EXERCISE_DB_COUNT).toBeGreaterThanOrEqual(80)
-      expect(EXERCISE_DB_COUNT).toBeLessThanOrEqual(120)
     })
   })
 })

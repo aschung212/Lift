@@ -46,8 +46,6 @@ export interface UseExerciseFiltersReturn {
   activeGymFilter: Ref<string | null>
   /** The gym selection actually applied — inert until the gym exists in the list. */
   effectiveGymFilter: ComputedRef<string | null>
-  /** Active exercises narrowed to the effective gym — the base for every list surface. */
-  gymFilteredExercises: ComputedRef<Exercise[]>
   /** Exercise count per tag within the active gym; a tag at 0 gets no chip. */
   tagCounts: ComputedRef<Record<string, number>>
   /** Tag chips to render, narrowed by the search query. */
@@ -291,7 +289,6 @@ export function useExerciseFilters(
     activeTagFilters,
     activeGymFilter,
     effectiveGymFilter,
-    gymFilteredExercises,
     tagCounts,
     filteredTags,
     exercisesByRecency,

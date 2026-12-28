@@ -3,7 +3,6 @@ import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
 import { sentryVitePlugin } from '@sentry/vite-plugin'
 import { readFileSync } from 'fs'
-import themeStripPlugin from './vite-plugin-theme-split'
 import preloadDefaultViewPlugin from './vite-plugin-preload-default-view'
 import sitemapLastmodPlugin from './vite-plugin-sitemap-lastmod'
 import versionStampPlugin from './vite-plugin-version-stamp'
@@ -34,7 +33,6 @@ export default defineConfig({
   },
   plugins: [
     vue(),
-    themeStripPlugin(),
     preloadDefaultViewPlugin(),
     sitemapLastmodPlugin(),
     versionStampPlugin(),

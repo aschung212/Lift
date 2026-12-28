@@ -7,11 +7,7 @@ import { useSound } from './useSound'
  * weigh-in). A set logged from the log sheet goes through `useSetLogCeremony`
  * instead, which picks its own single haptic and sound.
  */
-export interface UseSaveFeedbackReturn {
-  confirmSave: () => void
-}
-
-export function useSaveFeedback(): UseSaveFeedbackReturn {
+export function useSaveFeedback() {
   const { impactLight } = useHaptics()
   const { playSound } = useSound()
   return {

@@ -48,12 +48,7 @@ export interface FocusTrapActivateOptions {
   focusContainer?: boolean
 }
 
-export interface UseFocusTrapReturn {
-  activate: (el: HTMLElement, opts?: FocusTrapActivateOptions) => void
-  deactivate: () => void
-}
-
-export function useFocusTrap(): UseFocusTrapReturn {
+export function useFocusTrap() {
   let trapEl: HTMLElement | null = null
   let previouslyFocused: HTMLElement | null = null
 

@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   broadcastStoreUpdate,
   broadcastSyncStatus,
-  broadcastSWUpdate,
   onCrossTabMessage,
   _resetChannel,
   type CrossTabMessage,
@@ -35,10 +34,6 @@ describe('crossTabSync', () => {
     expect(() => broadcastSyncStatus('synced')).not.toThrow()
     expect(() => broadcastSyncStatus('error')).not.toThrow()
     expect(() => broadcastSyncStatus('offline')).not.toThrow()
-  })
-
-  it('broadcastSWUpdate posts an sw-update message', () => {
-    expect(() => broadcastSWUpdate()).not.toThrow()
   })
 
   it('onCrossTabMessage returns an unsubscribe function', () => {
@@ -82,7 +77,6 @@ describe('crossTabSync — no BroadcastChannel', () => {
   it('gracefully degrades when BroadcastChannel is unavailable', () => {
     expect(() => broadcastStoreUpdate('workout')).not.toThrow()
     expect(() => broadcastSyncStatus('synced')).not.toThrow()
-    expect(() => broadcastSWUpdate()).not.toThrow()
   })
 
   it('onCrossTabMessage returns a no-op unsubscribe', () => {

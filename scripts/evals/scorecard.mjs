@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { buildApp, launch, openAsGuest, serve, workouts } from './browser.mjs'
 import { contrast } from './contrast.mjs'
+import { simplicity } from './simplicity.mjs'
 import { ACTIONS, speed } from './speed.mjs'
 
 const baseline = JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url), 'utf8'))
@@ -27,7 +28,7 @@ function held(name, value, base, { unit = '', higherIsBetter = false } = {}) {
   worse ||= bad
   rows.push([name, `${value}${unit}`, `${base}${unit}`, bad ? 'WORSE' : value === base ? '' : 'better'])
 }
-const shown = (name, value) => rows.push([name, value, '', ''])
+const shown = (name, value, base = '') => rows.push([name, value, base, ''])
 
 function replayScores() {
   const dir = mkdtempSync(join(tmpdir(), 'replay-'))
@@ -66,6 +67,12 @@ for (const [name, base] of Object.entries(baseline.invented)) {
 for (const name of Object.keys(replayed).filter(n => !(n in baseline.invented))) {
   shown(`One-tap rate, ${name}`, `${replayed[name].oneTap}%`)
   shown(`Session guess, ${name}`, `${replayed[name].sessionGuess}%`)
+}
+
+// Shown, not held: a new feature is allowed to add code.
+const { parts, branches, knotted } = simplicity()
+for (const [name, value] of Object.entries({ parts, branches, knotted: knotted.length })) {
+  shown(`Simplicity, ${name}`, String(value), String(baseline.simplicity[name]))
 }
 
 const app = buildApp()

@@ -1,5 +1,4 @@
-import { computed, watch, type Ref, type ComputedRef } from 'vue'
-import { loadThemeCSS } from '../lib/themeLoader'
+import { computed, watch, type ComputedRef } from 'vue'
 import { usePreferencesStore } from '../stores/preferences'
 import {
   THEMES, THEME_PREVIEWS, THEME_META_COLORS,
@@ -18,7 +17,6 @@ const isBrowser = typeof document !== 'undefined'
 function applyTheme(id: ThemeId): void {
   if (!isBrowser) return
   document.documentElement.setAttribute('data-theme', id)
-  loadThemeCSS(id)
   updateMetaColor()
   localStorage.setItem('app-theme', id)
 }
@@ -128,15 +126,7 @@ export function connectThemeStore(): void {
   })
 }
 
-export interface UseThemeReturn {
-  currentTheme: Ref<ThemeId>
-  THEMES: typeof THEMES
-  THEME_PREVIEWS: typeof THEME_PREVIEWS
-  colorMode: Ref<ColorMode>
-  resolvedMode: ComputedRef<'dark' | 'light'>
-}
-
-export function useTheme(): UseThemeReturn {
+export function useTheme() {
   const prefs = usePreferencesStore()
 
   // The preferences store is the single source of truth (LIFT-1177). These are

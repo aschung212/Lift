@@ -16,14 +16,7 @@ let _tabStart = Date.now()
  */
 export type SupportFunnelStage = 'impression' | 'tap'
 
-export interface UseAnalyticsReturn {
-  logEvent: (name: string, props?: Record<string, AllowedPropertyValues>) => void
-  tabSwitch: (fromTab: string, toTab: string) => void
-  flushEngagement: () => void
-  supportFunnel: (stage: SupportFunnelStage, props?: Record<string, AllowedPropertyValues>) => void
-}
-
-export function useAnalytics(): UseAnalyticsReturn {
+export function useAnalytics() {
   function logEvent(name: string, props: Record<string, AllowedPropertyValues> = {}): void {
     try { track(name, props) } catch { /* offline or blocked */ }
   }

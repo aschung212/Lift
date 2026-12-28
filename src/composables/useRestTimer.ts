@@ -1,11 +1,5 @@
-import { computed, type Ref } from 'vue'
+import { computed } from 'vue'
 import { usePreferencesStore } from '../stores/preferences'
-
-export interface UseRestTimerReturn {
-  restTimerEnabled: Ref<boolean>
-  restTimerAutoStart: Ref<boolean>
-  setRestTimerEnabled: (enabled: boolean) => void
-}
 
 /**
  * Rest-timer settings accessor. The preferences store is the single source of
@@ -15,7 +9,7 @@ export interface UseRestTimerReturn {
  * This composable no longer holds its own module-scope refs or touches
  * localStorage directly.
  */
-export function useRestTimer(): UseRestTimerReturn {
+export function useRestTimer() {
   const prefs = usePreferencesStore()
 
   const restTimerEnabled = computed<boolean>({

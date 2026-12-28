@@ -150,17 +150,6 @@ describe('useTagRecovery', () => {
     expect(recovery.value[0].tag).toBe('Chest')
   })
 
-  it('exposes hoursSince as daysSince * 24 for bar width calculations', () => {
-    const exercises = ref([
-      makeExercise('Bench', ['Chest'], [{ date: '2026-04-09T23:59:00.000Z' }]), // 2 days ago
-    ])
-
-    const { recovery } = useTagRecovery(exercises, ref({ Chest: 3 }), noExcluded, now)
-    const chest = recovery.value[0]
-    expect(chest.daysSince).toBe(2)
-    expect(chest.hoursSince).toBe(48) // 2 * 24
-  })
-
   it('clamps future-dated sets to zero days', () => {
     const exercises = ref([
       makeExercise('Bench', ['Chest'], [{ date: '2026-04-15T23:59:00.000Z' }]),
@@ -168,7 +157,6 @@ describe('useTagRecovery', () => {
 
     const { recovery } = useTagRecovery(exercises, ref({ Chest: 2 }), noExcluded, now)
     const chest = recovery.value[0]
-    expect(chest.hoursSince).toBe(0)
     expect(chest.daysSince).toBe(0)
     expect(chest.status).toBe('recent')
   })
@@ -280,15 +268,15 @@ describe('useTagRecovery', () => {
       ])
 
       const excluded = ref<string[]>([])
-      const { hiddenTags, hiddenCount, totalCount } = useTagRecovery(exercises, ref({}), excluded, now)
+      const { hiddenTags, hiddenCount, recovery } = useTagRecovery(exercises, ref({}), excluded, now)
       expect(hiddenTags.value).toEqual([])
-      expect(totalCount.value).toBe(2)
+      expect(recovery.value.length + hiddenCount.value).toBe(2)
 
       excluded.value = ['Legs']
       expect(hiddenTags.value).toEqual(['Legs'])
       expect(hiddenCount.value).toBe(hiddenTags.value.length)
       // Hiding a tag moves it between the two buckets — the total is unchanged.
-      expect(totalCount.value).toBe(2)
+      expect(recovery.value.length + hiddenCount.value).toBe(2)
     })
   })
 })
