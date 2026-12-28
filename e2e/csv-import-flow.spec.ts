@@ -47,7 +47,7 @@ test.describe('CSV Import', () => {
     const result = page.locator('.settingsImportSuccess')
     await expect(result).toBeVisible()
     await expect(result).toContainText('2 exercises')
-    await expect(result).toContainText('3 sets')
+    await expect(result).toContainText('3 new sets')
     await expect(result).toContainText('strong')
 
     // Confirm the imported exercises hydrated the store and render on the
@@ -63,7 +63,7 @@ test.describe('CSV Import', () => {
     const result = page.locator('.settingsImportSuccess')
     await expect(result).toBeVisible()
     await expect(result).toContainText('2 exercises')
-    await expect(result).toContainText('2 sets')
+    await expect(result).toContainText('2 new sets')
     await expect(result).toContainText('hevy')
 
     await closeSettings(page)
@@ -77,7 +77,7 @@ test.describe('CSV Import', () => {
     const result = page.locator('.settingsImportSuccess')
     await expect(result).toBeVisible()
     await expect(result).toContainText('2 exercises')
-    await expect(result).toContainText('3 sets')
+    await expect(result).toContainText('3 new sets')
     await expect(result).toContainText('logbook')
 
     await closeSettings(page)
