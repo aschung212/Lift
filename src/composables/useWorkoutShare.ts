@@ -12,7 +12,7 @@
  *   4. Always unmount and revoke the object URL.
  */
 
-import { createApp, h, type Component, type Ref, nextTick } from 'vue'
+import { createApp, h, type Component, nextTick } from 'vue'
 import {
   renderNodeToBlob,
   createWatermarkElement,
@@ -156,14 +156,7 @@ async function renderCardOffscreen(req: ShareCardRequest): Promise<Blob> {
   }
 }
 
-export interface UseWorkoutShareReturn {
-  shareCard: (req: ShareCardRequest) => Promise<ShareResult>
-  downloadCard: (req: ShareCardRequest) => Promise<ShareResult>
-  isSharing: Ref<boolean>
-  lastError: Ref<Error | null>
-}
-
-export function useWorkoutShare(): UseWorkoutShareReturn {
+export function useWorkoutShare() {
   const { isSharing, lastError, run } = useShareFlow()
   const { logEvent } = useAnalytics()
 

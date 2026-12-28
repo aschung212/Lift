@@ -1,4 +1,4 @@
-import { computed, watch, type Ref, type ComputedRef } from 'vue'
+import { computed, watch, type ComputedRef } from 'vue'
 import { loadThemeCSS } from '../lib/themeLoader'
 import { usePreferencesStore } from '../stores/preferences'
 import {
@@ -128,15 +128,7 @@ export function connectThemeStore(): void {
   })
 }
 
-export interface UseThemeReturn {
-  currentTheme: Ref<ThemeId>
-  THEMES: typeof THEMES
-  THEME_PREVIEWS: typeof THEME_PREVIEWS
-  colorMode: Ref<ColorMode>
-  resolvedMode: ComputedRef<'dark' | 'light'>
-}
-
-export function useTheme(): UseThemeReturn {
+export function useTheme() {
   const prefs = usePreferencesStore()
 
   // The preferences store is the single source of truth (LIFT-1177). These are

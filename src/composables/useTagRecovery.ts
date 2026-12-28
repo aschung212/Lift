@@ -1,4 +1,4 @@
-import { computed, type ComputedRef, type Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 import type { Exercise } from '../stores/workout'
 import { localDateKey, setDayKey } from '../lib/dates'
 import { useToday } from '../lib/today'
@@ -18,20 +18,12 @@ export interface TagRecovery {
  * Tags in the excluded list are omitted entirely.
  * If a recovery window (in days) is set for the tag, classifies status accordingly.
  */
-export interface UseTagRecoveryReturn {
-  recovery: ComputedRef<TagRecovery[]>
-  hasData: ComputedRef<boolean>
-  hiddenTags: ComputedRef<string[]>
-  hiddenCount: ComputedRef<number>
-  totalCount: ComputedRef<number>
-}
-
 export function useTagRecovery(
   exercises: Ref<Exercise[]>,
   tagRecoveryDays: Ref<Record<string, number>>,
   excludedTags: Ref<string[]>,
   now?: Ref<Date>
-): UseTagRecoveryReturn {
+) {
   const today = useToday()
 
   const recovery = computed((): TagRecovery[] => {

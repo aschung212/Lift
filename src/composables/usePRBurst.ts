@@ -80,14 +80,7 @@ function dismissPRBurst(): void {
   }, 200)
 }
 
-export interface UsePRBurstReturn {
-  visible: Ref<boolean>
-  payload: Ref<PRBurstPayload | null>
-  presentPRBurst: (p: PRBurstPayload) => void
-  dismissPRBurst: () => void
-}
-
-export function usePRBurst(): UsePRBurstReturn {
+export function usePRBurst() {
   return {
     visible,
     payload,

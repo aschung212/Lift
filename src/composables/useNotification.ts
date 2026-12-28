@@ -11,7 +11,7 @@
  * Android Chrome and iOS 16.4+ PWAs), falling back to the Notification constructor.
  */
 
-import { ref, onUnmounted, type Ref } from 'vue'
+import { ref, onUnmounted } from 'vue'
 
 const PERMISSION_KEY = 'notification-permission-asked'
 
@@ -136,13 +136,7 @@ function hasAskedBefore(): boolean {
  * Used by the rest timer to know if a notification should fire even though the
  * app is now visible (because JS was suspended while backgrounded).
  */
-export interface UseBackgroundTrackerReturn {
-  wasBackgrounded: Ref<boolean>
-  startTracking: () => void
-  stopTracking: () => void
-}
-
-export function useBackgroundTracker(): UseBackgroundTrackerReturn {
+export function useBackgroundTracker() {
   const wasBackgrounded = ref(false)
 
   function onVisibilityChange() {
@@ -167,17 +161,7 @@ export function useBackgroundTracker(): UseBackgroundTrackerReturn {
   return { wasBackgrounded, startTracking, stopTracking }
 }
 
-export interface UseNotificationReturn {
-  isSupported: () => boolean
-  hasPermission: () => boolean
-  isDenied: () => boolean
-  isBackgrounded: () => boolean
-  hasAskedBefore: () => boolean
-  requestPermission: () => Promise<boolean>
-  notify: (title: string, options?: NotificationOptions & { wasBackgrounded?: boolean; actions?: NotifAction[] }) => Promise<boolean>
-}
-
-export function useNotification(): UseNotificationReturn {
+export function useNotification() {
   return {
     isSupported,
     hasPermission,

@@ -17,7 +17,6 @@
 import { isNative } from '../lib/platform'
 import { appUrlWithRef, APP_NAME, APP_TAGLINE, SHARE_REF } from '../lib/appMeta'
 import { useShareFlow, isShareCancellation, type ShareResult } from './useShareFlow'
-import type { Ref } from 'vue'
 
 /** @deprecated Use the shared {@link ShareResult}; kept as an alias for clarity at call sites. */
 export type AppShareResult = ShareResult
@@ -34,13 +33,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
   return false
 }
 
-export interface UseAppShareReturn {
-  shareApp: () => Promise<ShareResult>
-  isSharing: Ref<boolean>
-  lastError: Ref<Error | null>
-}
-
-export function useAppShare(): UseAppShareReturn {
+export function useAppShare() {
   const { isSharing, lastError, run } = useShareFlow()
 
   function shareApp(): Promise<ShareResult> {

@@ -91,16 +91,7 @@ async function notification(type: 'success' | 'warning' | 'error' = 'success'): 
   vibrate(patternMap[type])
 }
 
-export interface UseHapticsReturn {
-  impactLight: () => Promise<void>
-  impactMedium: () => Promise<void>
-  impactHeavy: () => Promise<void>
-  notifySuccess: () => Promise<void>
-  notifyWarning: () => Promise<void>
-  notifyError: () => Promise<void>
-}
-
-export function useHaptics(): UseHapticsReturn {
+export function useHaptics() {
   return {
     /** Light tap — use for routine actions like logging a set */
     impactLight: () => impact('light'),

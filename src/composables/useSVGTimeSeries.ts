@@ -1,4 +1,4 @@
-import { computed, type ComputedRef, type Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 import { daysBetweenISO, formatAxisMonth, formatHistoryDate, formatShortDate } from '../lib/dates'
 import { useToday } from '../lib/today'
 
@@ -36,30 +36,6 @@ export interface SVGTimeSeriesOptions {
   extraYExpansionFactor?: number
 }
 
-export interface UseSVGTimeSeriesReturn {
-  W: number
-  H: number
-  PAD_L: number
-  PAD_R: number
-  PAD_T: number
-  PAD_B: number
-  chartW: number
-  chartH: number
-  minVal: ComputedRef<number>
-  maxVal: ComputedRef<number>
-  midVal: ComputedRef<number>
-  points: ComputedRef<GraphPoint[]>
-  linePoints: ComputedRef<string>
-  areaPoints: ComputedRef<string>
-  gridYs: ComputedRef<number[]>
-  visibleLabelIndices: ComputedRef<number[]>
-  shouldShowLabel: (i: number) => boolean
-  valueToY: (value: number) => number
-  formatDate: (iso: string) => string
-  formatAxisDate: (iso: string) => string
-  readoutBox: (point: { x: number; y: number }, label: string) => ReadoutBox
-}
-
 /** Geometry for a floating value-readout bubble anchored to a chart point. */
 export interface ReadoutBox {
   /** Top-left x of the bubble rect. */
@@ -79,7 +55,7 @@ export interface ReadoutBox {
 export function useSVGTimeSeries(
   data: Ref<TimeSeriesEntry[]>,
   options: SVGTimeSeriesOptions = {},
-): UseSVGTimeSeriesReturn {
+) {
   const { W, H, PAD_L, PAD_R, PAD_T, PAD_B, MIN_GAP } = GRAPH_DEFAULTS
   const chartW = W - PAD_L - PAD_R
   const chartH = H - PAD_T - PAD_B

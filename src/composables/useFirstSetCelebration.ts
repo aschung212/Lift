@@ -54,13 +54,7 @@ function dismissFirstSetCelebration(): void {
   }
 }
 
-export interface UseFirstSetCelebrationReturn {
-  visible: Ref<boolean>
-  presentFirstSetCelebration: () => void
-  dismissFirstSetCelebration: () => void
-}
-
-export function useFirstSetCelebration(): UseFirstSetCelebrationReturn {
+export function useFirstSetCelebration() {
   return {
     visible,
     presentFirstSetCelebration,

@@ -1,12 +1,6 @@
-import { computed, type Ref } from 'vue'
+import { computed } from 'vue'
 import { usePreferencesStore } from '../stores/preferences'
 import type { WeightUnit } from '../lib/themes'
-
-export interface UseWeightUnitReturn {
-  weightUnit: Ref<WeightUnit>
-  displayWeight: (lbs: number) => number
-  toLbs: (value: number) => number
-}
 
 /**
  * Weight-unit accessor. The preferences store is the single source of truth
@@ -15,7 +9,7 @@ export interface UseWeightUnitReturn {
  * the blob + legacy `weight-unit` key + Supabase). This composable no longer holds
  * its own module-scope ref or touches localStorage directly.
  */
-export function useWeightUnit(): UseWeightUnitReturn {
+export function useWeightUnit() {
   const prefs = usePreferencesStore()
 
   // No `as WeightUnit` here: the store's state carries the union (LIFT-1494), so

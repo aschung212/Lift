@@ -107,10 +107,6 @@ function playSound(name: SoundName): void {
   } catch { /* audio not available */ }
 }
 
-export interface UseSoundReturn {
-  playSound: (name: SoundName) => void
-}
-
-export function useSound(): UseSoundReturn {
+export function useSound() {
   return { playSound }
 }

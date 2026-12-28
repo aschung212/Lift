@@ -1,4 +1,4 @@
-import { ref, readonly, type DeepReadonly, type Ref } from 'vue'
+import { ref, readonly } from 'vue'
 
 export interface UndoToast {
   id: number
@@ -49,15 +49,7 @@ function destroy() {
   activeToast.value = null
 }
 
-export interface UseUndoToastReturn {
-  toast: DeepReadonly<Ref<UndoToast | null>>
-  show: (message: string, undo: () => void, commit: () => void) => void
-  performUndo: () => void
-  dismiss: () => void
-  destroy: () => void
-}
-
-export function useUndoToast(): UseUndoToastReturn {
+export function useUndoToast() {
   return {
     toast: readonly(activeToast),
     show,

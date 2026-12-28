@@ -51,12 +51,6 @@ async function clearBadge(): Promise<boolean> {
   }
 }
 
-export interface UseAppBadgeReturn {
-  isSupported: () => boolean
-  setBadge: (count?: number) => Promise<boolean>
-  clearBadge: () => Promise<boolean>
-}
-
-export function useAppBadge(): UseAppBadgeReturn {
+export function useAppBadge() {
   return { isSupported, setBadge, clearBadge }
 }

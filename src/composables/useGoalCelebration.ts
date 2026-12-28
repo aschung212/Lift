@@ -66,14 +66,7 @@ function dismissGoalCelebration(): void {
   }, 220)
 }
 
-export interface UseGoalCelebrationReturn {
-  visible: Ref<boolean>
-  payload: Ref<GoalCelebrationPayload | null>
-  presentGoalCelebration: (p: GoalCelebrationPayload) => void
-  dismissGoalCelebration: () => void
-}
-
-export function useGoalCelebration(): UseGoalCelebrationReturn {
+export function useGoalCelebration() {
   return {
     visible,
     payload,
