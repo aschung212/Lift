@@ -141,8 +141,8 @@ function gateOutputNameOf(jobs: Record<string, Job>): string | undefined {
 // `vercel.json`'s `ignoreCommand` decides that, and its contract is inverted:
 // exit 0 means SKIP the build. It used to be an ALLOWLIST of deployable paths
 // naming `vite.config.js` but none of the four root-level `vite-plugin-*.ts`
-// files that config imports — so a commit touching only, say, the theme-split
-// plugin (which changes the CSS actually served) matched nothing, Vercel
+// files that config imports — so a commit touching only, say, the version-stamp
+// plugin (which changes what is actually served) matched nothing, Vercel
 // skipped the build, and production kept serving the previous bundle
 // indefinitely. `package-lock.json` had the same gap.
 //
@@ -1230,8 +1230,8 @@ describe('vercel.json ignoreCommand — which commits deploy (LIFT-1354)', () =>
     // the old command and "deployed" for the new one, on the same commit.
     const oldAllowlist =
       'git diff --quiet HEAD^ HEAD -- src/ public/ api/ index.html vite.config.js package.json vercel.json'
-    expect(deploysWhenTouching(['vite-plugin-theme-split.ts'], oldAllowlist)).toBe(false)
-    expect(deploys(['vite-plugin-theme-split.ts'])).toBe(true)
+    expect(deploysWhenTouching(['vite-plugin-version-stamp.ts'], oldAllowlist)).toBe(false)
+    expect(deploys(['vite-plugin-version-stamp.ts'])).toBe(true)
   })
 
   it('the harness sees the ios/ omission too (self-test, LIFT-1438)', () => {
@@ -1433,7 +1433,6 @@ const TOP_LEVEL_DEPLOYABILITY: Record<string, Deployability> = {
   'vite-plugin-legal-pages.ts': 'deploy',
   'vite-plugin-preload-default-view.ts': 'deploy',
   'vite-plugin-sitemap-lastmod.ts': 'deploy',
-  'vite-plugin-theme-split.ts': 'deploy',
   'vite-plugin-version-stamp.ts': 'deploy',
   'vite.config.js': 'deploy',
 

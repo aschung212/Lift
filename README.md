@@ -435,7 +435,7 @@ shell.
 │   │   └── __tests__/           # Library tests (21 tests)
 │   ├── App.vue                  # Tab bar, settings sheet, theme picker, auth gate
 │   ├── main.ts                  # App entry point
-│   └── index.css                # All theme tokens, glass tokens, component styles
+│   └── index.css                # Glass tokens, component styles (palettes: themes/<id>.css)
 ├── supabase/
 │   └── migration.sql            # Creates exercises, sets, bodyweight_entries with RLS
 ├── .github/

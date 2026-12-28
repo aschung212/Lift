@@ -1,5 +1,4 @@
 import { computed, watch, type ComputedRef } from 'vue'
-import { loadThemeCSS } from '../lib/themeLoader'
 import { usePreferencesStore } from '../stores/preferences'
 import {
   THEMES, THEME_PREVIEWS, THEME_META_COLORS,
@@ -18,7 +17,6 @@ const isBrowser = typeof document !== 'undefined'
 function applyTheme(id: ThemeId): void {
   if (!isBrowser) return
   document.documentElement.setAttribute('data-theme', id)
-  loadThemeCSS(id)
   updateMetaColor()
   localStorage.setItem('app-theme', id)
 }

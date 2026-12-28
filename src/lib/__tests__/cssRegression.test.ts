@@ -1537,12 +1537,13 @@ describe('component stylesheets are rem-anchored too (WCAG 1.4.4 — LIFT-1460)'
 
 describe('Custom-property token definitions', () => {
   // Every design token consumed via var(--x) must be declared somewhere in
-  // index.css (a :root block or a theme block). A reference with no matching
+  // index.css or in the theme palettes, which all define the same tokens. A reference with no matching
   // declaration and no fallback silently resolves to the initial value —
   // `background: var(--bg-tertiary)` rendered transparent in all 20 theme
   // variants for months because the token was never defined (LIFT-1094).
   const definedTokens = new Set<string>()
-  for (const m of css.matchAll(/(--[a-zA-Z0-9-]+)\s*:/g)) {
+  const eternal = readFileSync(resolve(__dirname, '../../themes/eternal.css'), 'utf-8')
+  for (const m of (css + eternal).matchAll(/(--[a-zA-Z0-9-]+)\s*:/g)) {
     definedTokens.add(m[1])
   }
 
