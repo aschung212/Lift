@@ -96,10 +96,19 @@ function parseDate(dateStr: string): string {
   return ''
 }
 
-function importStrong(rows: string[][], headers: string[]): ImportResult {
-  const col = (name: string) => headers.findIndex(h => h.toLowerCase().trim() === name.toLowerCase())
-  const iDate = col('date')
-  const iExercise = col('exercise name')
+/** Where each app keeps the fields we read. A column the file lacks is -1. */
+interface Columns {
+  date: number
+  exercise: number
+  weight: number
+  isKg?: (row: string[]) => boolean
+  tags?: number
+  attempted?: number
+}
+
+type ColumnFinder = (name: string) => number
+
+function strongColumns(col: ColumnFinder): Columns {
   // Strong exports weights in the user's app unit (LIFT-1215). Two in-file
   // signals identify kg data: a "Weight (kg)" column header (regional
   // variant), or a per-row "Weight Unit" column. A bare "weight" column with
@@ -107,126 +116,53 @@ function importStrong(rows: string[][], headers: string[]): ImportResult {
   // converted (a 100 kg squat imported as a 100 lb one) and the
   // "Weight (kg)" header variant matched nothing, silently skipping every
   // row of the file.
-  const iWeightKg = col('weight (kg)')
-  const iWeight = iWeightKg !== -1 ? iWeightKg : col('weight')
-  const iUnit = col('weight unit')
-  const iReps = col('reps')
-  const iRPE = col('rpe')
-
-  const exerciseMap = new Map<string, Exercise>()
-  let totalSets = 0
-  let skippedRows = 0
-
-  for (let r = 1; r < rows.length; r++) {
-    const row = rows[r]
-    const name = row[iExercise]?.trim()
-    const rawWeight = parseFloat(row[iWeight] || '0') || 0
-    const rowIsKg = iWeightKg !== -1 ||
-      (iUnit !== -1 && (row[iUnit] || '').toLowerCase().includes('kg'))
-    const weight = rowIsKg ? kgToLbs(rawWeight) : rawWeight
-    const reps = parseInt(row[iReps] || '0') || 0
-    const date = parseDate(row[iDate] || '')
-
-    if (!name || !date || (weight === 0 && reps === 0)) {
-      skippedRows++
-      continue
-    }
-
-    if (!exerciseMap.has(name.toLowerCase())) {
-      exerciseMap.set(name.toLowerCase(), { id: uuid(), name, tags: [], sets: [] })
-    }
-    const exercise = exerciseMap.get(name.toLowerCase())!
-    const set: WorkoutSet = {
-      id: uuid(),
-      date,
-      weight,
-      reps,
-      estimated1RM: estimated1RM(weight, reps),
-    }
-    if (iRPE !== -1) {
-      const rpe = parseFloat(row[iRPE] || '')
-      if (!isNaN(rpe) && rpe >= 6 && rpe <= 10) set.rpe = rpe
-    }
-    exercise.sets.push(set)
-    totalSets++
+  const weightKg = col('weight (kg)')
+  const unit = col('weight unit')
+  return {
+    date: col('date'),
+    exercise: col('exercise name'),
+    weight: weightKg !== -1 ? weightKg : col('weight'),
+    isKg: row => weightKg !== -1 || !!row[unit]?.toLowerCase().includes('kg'),
   }
-
-  return { exercises: [...exerciseMap.values()], totalSets, skippedRows, format: 'strong' }
 }
 
-function importHevy(rows: string[][], headers: string[]): ImportResult {
-  const col = (name: string) => headers.findIndex(h => h.toLowerCase().trim() === name.toLowerCase())
-  const iDate = col('start_time')
-  const iExercise = col('exercise_title')
-  const iWeight = col('weight_kg')
-  const iReps = col('reps')
-  const iRPE = col('rpe')
-
-  const exerciseMap = new Map<string, Exercise>()
-  let totalSets = 0
-  let skippedRows = 0
-
-  for (let r = 1; r < rows.length; r++) {
-    const row = rows[r]
-    const name = row[iExercise]?.trim()
-    const weightKg = parseFloat(row[iWeight] || '0') || 0
-    const weight = kgToLbs(weightKg)
-    const reps = parseInt(row[iReps] || '0') || 0
-    const date = parseDate(row[iDate] || '')
-
-    if (!name || !date || (weight === 0 && reps === 0)) {
-      skippedRows++
-      continue
-    }
-
-    if (!exerciseMap.has(name.toLowerCase())) {
-      exerciseMap.set(name.toLowerCase(), { id: uuid(), name, tags: [], sets: [] })
-    }
-    const exercise = exerciseMap.get(name.toLowerCase())!
-    const set: WorkoutSet = {
-      id: uuid(),
-      date,
-      weight,
-      reps,
-      estimated1RM: estimated1RM(weight, reps),
-    }
-    if (iRPE !== -1) {
-      const rpe = parseFloat(row[iRPE] || '')
-      if (!isNaN(rpe) && rpe >= 6 && rpe <= 10) set.rpe = rpe
-    }
-    exercise.sets.push(set)
-    totalSets++
-  }
-
-  return { exercises: [...exerciseMap.values()], totalSets, skippedRows, format: 'hevy' }
+function hevyColumns(col: ColumnFinder): Columns {
+  return { date: col('start_time'), exercise: col('exercise_title'), weight: col('weight_kg'), isKg: () => true }
 }
 
-function importLogbook(rows: string[][], headers: string[]): ImportResult {
-  const col = (name: string) => headers.findIndex(h => h.toLowerCase().trim() === name.toLowerCase())
-  const iExercise = col('exercise')
-  const iDate = col('date')
+function logbookColumns(col: ColumnFinder): Columns {
   // Exports label the column "Weight (lbs)" since LIFT-1215; older exports
   // used bare "Weight". Accept both so every Logbook export round-trips.
-  const iWeightLabeled = col('weight (lbs)')
-  const iWeight = iWeightLabeled !== -1 ? iWeightLabeled : col('weight')
+  const weightLabeled = col('weight (lbs)')
+  return {
+    date: col('date'),
+    exercise: col('exercise'),
+    weight: weightLabeled !== -1 ? weightLabeled : col('weight'),
+    tags: col('tags'),
+    // Appended in #1271; absent from every export written before it.
+    attempted: col('went for next rep'),
+  }
+}
+
+const COLUMNS = { strong: strongColumns, hevy: hevyColumns, logbook: logbookColumns }
+
+function importRows(rows: string[][], format: keyof typeof COLUMNS): ImportResult {
+  const col: ColumnFinder = name => rows[0].findIndex(h => h.toLowerCase().trim() === name)
+  const { date: iDate, exercise: iExercise, weight: iWeight, isKg, tags: iTags = -1, attempted = -1 } = COLUMNS[format](col)
   const iReps = col('reps')
-  const iTags = col('tags')
   const iRPE = col('rpe')
-  // Appended in #1271; absent from every export written before it, hence the
-  // -1 guard below rather than a bare read.
-  const iAttempted = col('went for next rep')
 
   const exerciseMap = new Map<string, Exercise>()
   let totalSets = 0
   let skippedRows = 0
 
-  for (let r = 1; r < rows.length; r++) {
-    const row = rows[r]
+  for (const row of rows.slice(1)) {
     const name = row[iExercise]?.trim()
-    const weight = parseFloat(row[iWeight] || '0') || 0
-    const reps = parseInt(row[iReps] || '0') || 0
+    const rawWeight = parseFloat(row[iWeight]) || 0
+    const weight = isKg?.(row) ? kgToLbs(rawWeight) : rawWeight
+    const reps = parseInt(row[iReps]) || 0
     const date = parseDate(row[iDate] || '')
-    const tags = row[iTags]?.split(';').map(t => t.trim()).filter(Boolean) || []
+    const tags = row[iTags]?.split(';').map(t => t.trim()).filter(Boolean) ?? []
 
     if (!name || !date || (weight === 0 && reps === 0)) {
       skippedRows++
@@ -234,10 +170,8 @@ function importLogbook(rows: string[][], headers: string[]): ImportResult {
     }
 
     const key = name.toLowerCase()
-    if (!exerciseMap.has(key)) {
-      exerciseMap.set(key, { id: uuid(), name, tags, sets: [] })
-    }
-    const exercise = exerciseMap.get(key)!
+    const exercise = exerciseMap.get(key) ?? { id: uuid(), name, tags, sets: [] }
+    exerciseMap.set(key, exercise)
     // Merge tags from multiple rows
     for (const tag of tags) {
       if (!exercise.tags.includes(tag)) exercise.tags.push(tag)
@@ -249,18 +183,14 @@ function importLogbook(rows: string[][], headers: string[]): ImportResult {
       reps,
       estimated1RM: estimated1RM(weight, reps),
     }
-    if (iRPE !== -1) {
-      const rpe = parseFloat(row[iRPE] || '')
-      if (!isNaN(rpe) && rpe >= 6 && rpe <= 10) set.rpe = rpe
-    }
-    if (iAttempted !== -1 && row[iAttempted]?.trim().toLowerCase() === 'yes') {
-      set.attemptedNextRep = true
-    }
+    const rpe = parseFloat(row[iRPE])
+    if (rpe >= 6 && rpe <= 10) set.rpe = rpe
+    if (row[attempted]?.trim().toLowerCase() === 'yes') set.attemptedNextRep = true
     exercise.sets.push(set)
     totalSets++
   }
 
-  return { exercises: [...exerciseMap.values()], totalSets, skippedRows, format: 'logbook' }
+  return { exercises: [...exerciseMap.values()], totalSets, skippedRows, format }
 }
 
 /**
@@ -278,14 +208,7 @@ export function importCSV(text: string): ImportResult {
     return { exercises: [], totalSets: 0, skippedRows: 0, format: 'unknown' }
   }
 
-  const headers = rows[0]
-  const format = detectFormat(headers)
-
-  switch (format) {
-    case 'strong': return importStrong(rows, headers)
-    case 'hevy': return importHevy(rows, headers)
-    case 'logbook': return importLogbook(rows, headers)
-    default:
-      return { exercises: [], totalSets: 0, skippedRows: rows.length - 1, format: 'unknown' }
-  }
+  const format = detectFormat(rows[0])
+  if (format === 'unknown') return { exercises: [], totalSets: 0, skippedRows: rows.length - 1, format }
+  return importRows(rows, format)
 }
