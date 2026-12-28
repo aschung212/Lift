@@ -11,9 +11,7 @@
  * Android Chrome and iOS 16.4+ PWAs), falling back to the Notification constructor.
  */
 
-import { ref, onUnmounted, type Ref } from 'vue'
-
-const PERMISSION_KEY = 'notification-permission-asked'
+import { ref, onUnmounted } from 'vue'
 
 /** A single notification action button (subset of the DOM NotificationAction type). */
 export interface NotifAction {
@@ -62,9 +60,7 @@ async function requestPermission(): Promise<boolean> {
   if (hasPermission()) return true
   if (isDenied()) return false
 
-  const result = await Notification.requestPermission()
-  localStorage.setItem(PERMISSION_KEY, 'true')
-  return result === 'granted'
+  return await Notification.requestPermission() === 'granted'
 }
 
 /**
@@ -126,23 +122,12 @@ async function notify(
   }
 }
 
-/** Whether we've already asked the user for permission in a previous session */
-function hasAskedBefore(): boolean {
-  return localStorage.getItem(PERMISSION_KEY) === 'true'
-}
-
 /**
  * Tracks whether the document was backgrounded since calling `startTracking()`.
  * Used by the rest timer to know if a notification should fire even though the
  * app is now visible (because JS was suspended while backgrounded).
  */
-export interface UseBackgroundTrackerReturn {
-  wasBackgrounded: Ref<boolean>
-  startTracking: () => void
-  stopTracking: () => void
-}
-
-export function useBackgroundTracker(): UseBackgroundTrackerReturn {
+export function useBackgroundTracker() {
   const wasBackgrounded = ref(false)
 
   function onVisibilityChange() {
@@ -167,24 +152,6 @@ export function useBackgroundTracker(): UseBackgroundTrackerReturn {
   return { wasBackgrounded, startTracking, stopTracking }
 }
 
-export interface UseNotificationReturn {
-  isSupported: () => boolean
-  hasPermission: () => boolean
-  isDenied: () => boolean
-  isBackgrounded: () => boolean
-  hasAskedBefore: () => boolean
-  requestPermission: () => Promise<boolean>
-  notify: (title: string, options?: NotificationOptions & { wasBackgrounded?: boolean; actions?: NotifAction[] }) => Promise<boolean>
-}
-
-export function useNotification(): UseNotificationReturn {
-  return {
-    isSupported,
-    hasPermission,
-    isDenied,
-    isBackgrounded,
-    hasAskedBefore,
-    requestPermission,
-    notify,
-  }
+export function useNotification() {
+  return { isSupported, requestPermission, notify }
 }

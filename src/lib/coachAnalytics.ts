@@ -37,8 +37,6 @@ import {
   type ProgressionItem,
   type Reliable1RMItem,
   type WarmupRampItem,
-  type MuscleVolumeItem,
-  type MuscleFrequencyItem,
   type ExerciseOrderItem,
   type ReliabilityFlag,
 } from './aiCoach'
@@ -107,9 +105,9 @@ export function classifyExercise(name: string): ExerciseKind {
   return 'unknown'
 }
 
-// ---- Small numeric helpers ----
+// ---- Helpers shared with coachDigest.ts ----
 
-function round1(n: number): number {
+export function round1(n: number): number {
   return Math.round(n * 10) / 10
 }
 
@@ -124,6 +122,62 @@ function median(values: number[]): number {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
 }
 
+/** Append to the list under `key`, starting it if need be. */
+function addTo<K, V>(lists: Map<K, V[]>, key: K, value: V): void {
+  const list = lists.get(key)
+  if (list) list.push(value)
+  else lists.set(key, [value])
+}
+
+/** Whether a day key falls in the `windowDays` up to and including `now`. */
+export function dayWindow(now: Date, windowDays: number): (dayKey: string) => boolean {
+  const start = new Date(now)
+  start.setDate(now.getDate() - windowDays)
+  const startKey = localDateKey(start)
+  const nowKey = localDateKey(now)
+  return (dayKey) => dayKey >= startKey && dayKey <= nowKey
+}
+
+/** Distinct ISO weeks (Mon-anchored) covered by some local day keys. */
+export function countIsoWeeks(dayKeys: Iterable<string>): number {
+  const weeks = new Set<string>()
+  for (const key of dayKeys) {
+    const [y, m, d] = key.split('-').map(Number)
+    const date = new Date(y, (m || 1) - 1, d || 1)
+    // Shift to the week's Thursday, the ISO anchor (1=Mon..7=Sun).
+    date.setDate(date.getDate() + 4 - (date.getDay() || 7))
+    const yearStart = new Date(date.getFullYear(), 0, 1)
+    const week = Math.ceil(((date.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7)
+    weeks.add(`${date.getFullYear()}-W${week}`)
+  }
+  return weeks.size
+}
+
+/** The set with the highest e1RM; the first of them on a tie. `sets` is never empty. */
+export function bestSet(sets: WorkoutSet[]): WorkoutSet {
+  return sets.reduce((best, s) => (s.estimated1RM > best.estimated1RM ? s : best))
+}
+
+/**
+ * Per-set context from a single chronological pass:
+ *  - `isPR`: this set was an all-time e1RM PR at the moment it was performed
+ *    (stays true even if a later set beat it — it reflects PR-at-execution).
+ *  - `bestThen`: the best e1RM achieved up to AND including this set — the
+ *    denominator for intensity-at-the-time, so a hard set early in the history
+ *    isn't divided by a PR the user hadn't hit yet.
+ */
+export function prAndIntensityContext(exercise: Exercise): Map<string, { isPR: boolean; bestThen: number }> {
+  const ctx = new Map<string, { isPR: boolean; bestThen: number }>()
+  const ordered = [...exercise.sets].sort((a, b) => a.date.localeCompare(b.date))
+  let runningMax = 0
+  for (const s of ordered) {
+    const isPR = s.estimated1RM > runningMax
+    if (isPR) runningMax = s.estimated1RM
+    ctx.set(s.id, { isPR, bestThen: runningMax })
+  }
+  return ctx
+}
+
 // ---- Input ----
 
 export interface DerivedAnalyticsInput {
@@ -136,15 +190,16 @@ export interface DerivedAnalyticsInput {
   windowDays?: number
 }
 
-/** Per-exercise sets within the window, grouped by training day (day keys sorted asc). */
+/** One exercise's sets within the window; never empty. */
 interface ExerciseWindow {
   exercise: Exercise
   kind: ExerciseKind
-  /** dayKey → sets in array (≈ logged) order. */
-  days: Map<string, WorkoutSet[]>
-  dayKeys: string[]
+  /** [dayKey, sets in array (≈ logged) order], oldest day first. */
+  days: [string, WorkoutSet[]][]
   all: WorkoutSet[]
 }
+
+type Convert = (lb: number) => number
 
 /**
  * Build the `derived` block. Pure and deterministic given `now`. Every list is
@@ -158,114 +213,108 @@ export function buildDerivedAnalytics(input: DerivedAnalyticsInput): DerivedAnal
     now = new Date(),
     windowDays = 112,
   } = input
-  const conv = (lb: number) => round1(toDisplayUnits(lb))
+  const windows = windowExercises(exercises, dayWindow(now, windowDays))
+  return {
+    perExerciseProgression: progression(windows, toDisplayUnits),
+    reliable1RM: reliable1RM(windows, toDisplayUnits, bodyweightLb),
+    warmupRamp: warmupRamp(windows),
+    sessionShape: sessionShape(windows),
+    ...muscleStats(windows),
+    intensityDistribution: intensityDistribution(windows),
+    repRangeDistribution: repRangeDistribution(windows),
+    exerciseOrder: exerciseOrder(windows),
+  }
+}
 
-  const windowStart = new Date(now)
-  windowStart.setDate(now.getDate() - windowDays)
-  const windowStartKey = localDateKey(windowStart)
-  const nowKey = localDateKey(now)
-
-  // ---- window + group ----
-  const windows: ExerciseWindow[] = []
-  for (const ex of exercises) {
+function windowExercises(exercises: Exercise[], inWindow: (dayKey: string) => boolean): ExerciseWindow[] {
+  return exercises.flatMap((exercise) => {
     const days = new Map<string, WorkoutSet[]>()
-    for (const s of ex.sets) {
+    for (const s of exercise.sets) {
       const key = setDayKey(s.date)
-      if (key < windowStartKey || key > nowKey) continue
-      const bucket = days.get(key)
-      if (bucket) bucket.push(s)
-      else days.set(key, [s])
+      if (inWindow(key)) addTo(days, key, s)
     }
-    if (days.size === 0) continue
-    windows.push({
-      exercise: ex,
-      kind: resolveExerciseKind(ex),
-      days,
-      dayKeys: Array.from(days.keys()).sort(),
-      all: Array.from(days.values()).flat(),
+    if (days.size === 0) return []
+    return {
+      exercise,
+      kind: resolveExerciseKind(exercise),
+      days: [...days].sort(([a], [b]) => (a < b ? -1 : 1)),
+      all: [...days.values()].flat(),
+    }
+  })
+}
+
+/** Per-exercise progression; needs at least two training days. */
+function progression(windows: ExerciseWindow[], toDisplayUnits: Convert): ProgressionItem[] {
+  const conv = (lb: number) => round1(toDisplayUnits(lb))
+  return windows
+    .filter((w) => w.days.length >= 2)
+    .map((w) => {
+      const [firstKey, firstSets] = w.days[0]
+      const [lastKey, lastSets] = w.days[w.days.length - 1]
+      const firstE1rm = bestSet(firstSets).estimated1RM
+      const recentE1rm = bestSet(lastSets).estimated1RM
+      const best = bestSet(w.all)
+      const spanDays = daysBetweenISO(firstKey, lastKey)
+      const gainLb = recentE1rm - firstE1rm
+
+      const flags: ReliabilityFlag[] = []
+      if (best.reps > 10) flags.push('high_rep_estimate')
+      if (w.kind === 'machine' || w.kind === 'bodyweight') flags.push(w.kind)
+
+      return {
+        exerciseName: w.exercise.name,
+        sessions: w.days.length,
+        spanDays,
+        firstE1rm: conv(firstE1rm),
+        bestE1rm: conv(best.estimated1RM),
+        recentE1rm: conv(recentE1rm),
+        gain: conv(gainLb),
+        gainPct: firstE1rm > 0 ? round1((gainLb / firstE1rm) * 100) : null,
+        gainPerWeek: conv(gainLb / (spanDays / 7)),
+        ...(flags.length > 0 && { flags }),
+      }
     })
-  }
+    // Most-trained lifts first — those are the ones a review should cover.
+    .sort((a, b) => b.sessions - a.sessions)
+    .slice(0, MAX_PROGRESSION_ITEMS)
+}
 
-  // Distinct training weeks across ALL exercises — the denominator for weekly
-  // averages (weeks actually trained, not calendar weeks in the window).
-  const allDayKeys = new Set<string>()
-  for (const w of windows) for (const k of w.dayKeys) allDayKeys.add(k)
-  const weeksTrained = countIsoWeeks(allDayKeys)
-
-  // ---- per-exercise progression (needs ≥2 training days) ----
-  const progression: ProgressionItem[] = []
+/** Free-weight lifts only, from the best set at ≤6 reps. */
+function reliable1RM(
+  windows: ExerciseWindow[],
+  toDisplayUnits: Convert,
+  bodyweightLb: number | null,
+): Reliable1RMItem[] {
+  const items: Reliable1RMItem[] = []
   for (const w of windows) {
-    if (w.dayKeys.length < 2) continue
-    const firstDay = w.days.get(w.dayKeys[0])!
-    const lastDay = w.days.get(w.dayKeys[w.dayKeys.length - 1])!
-    const bestOf = (sets: WorkoutSet[]) => sets.reduce((m, s) => Math.max(m, s.estimated1RM), 0)
-    const firstE1rm = bestOf(firstDay)
-    const recentE1rm = bestOf(lastDay)
-    const windowBestSet = w.all.reduce((b, s) => (s.estimated1RM > b.estimated1RM ? s : b), w.all[0])
-    const spanDays = daysBetweenISO(w.dayKeys[0], w.dayKeys[w.dayKeys.length - 1])
-    const gainLb = recentE1rm - firstE1rm
-
-    const flags: ReliabilityFlag[] = []
-    if (windowBestSet.reps > 10) flags.push('high_rep_estimate')
-    if (w.kind === 'machine') flags.push('machine')
-    if (w.kind === 'bodyweight') flags.push('bodyweight')
-
-    const entry: ProgressionItem = {
-      exerciseName: w.exercise.name,
-      sessions: w.dayKeys.length,
-      spanDays,
-      firstE1rm: conv(firstE1rm),
-      bestE1rm: conv(bestOf(w.all)),
-      recentE1rm: conv(recentE1rm),
-      gain: conv(gainLb),
-      gainPct: firstE1rm > 0 ? round1((gainLb / firstE1rm) * 100) : null,
-      gainPerWeek: spanDays > 0 ? conv(gainLb / (spanDays / 7)) : 0,
-    }
-    if (flags.length > 0) entry.flags = flags
-    progression.push(entry)
-  }
-  // Most-trained lifts first — those are the ones a review should cover.
-  progression.sort((a, b) => b.sessions - a.sessions)
-  const perExerciseProgression = progression.slice(0, MAX_PROGRESSION_ITEMS)
-
-  // ---- reliable 1RM (free-weight lifts, best set at ≤6 reps) ----
-  const reliable: Reliable1RMItem[] = []
-  const bodyweightDisplay = bodyweightLb !== null && bodyweightLb > 0 ? toDisplayUnits(bodyweightLb) : null
-  for (const w of windows) {
-    if (w.kind !== 'free_weight') continue
     const lowRep = w.all.filter((s) => s.reps >= 1 && s.reps <= 6)
-    if (lowRep.length === 0) continue
-    const best = lowRep.reduce((b, s) => (s.estimated1RM > b.estimated1RM ? s : b), lowRep[0])
-    const entry: Reliable1RMItem = {
+    if (w.kind !== 'free_weight' || lowRep.length === 0) continue
+    const best = bestSet(lowRep)
+    const e1rm = toDisplayUnits(best.estimated1RM)
+    const item: Reliable1RMItem = {
       exerciseName: w.exercise.name,
-      e1rm: conv(best.estimated1RM),
-      weight: conv(best.weight),
+      e1rm: round1(e1rm),
+      weight: round1(toDisplayUnits(best.weight)),
       reps: best.reps,
     }
-    if (bodyweightDisplay !== null) {
-      entry.bwRatio = round2(toDisplayUnits(best.estimated1RM) / bodyweightDisplay)
-    }
-    reliable.push(entry)
+    if (bodyweightLb !== null && bodyweightLb > 0) item.bwRatio = round2(e1rm / toDisplayUnits(bodyweightLb))
+    items.push(item)
   }
-  reliable.sort((a, b) => b.e1rm - a.e1rm)
-  const reliable1RM = reliable.slice(0, MAX_RELIABLE_1RM_ITEMS)
+  return items.sort((a, b) => b.e1rm - a.e1rm).slice(0, MAX_RELIABLE_1RM_ITEMS)
+}
 
-  // ---- warm-up ramp (days with ≥2 sets; top set = heaviest of the day) ----
+/** Sets climbed through on days with ≥2 sets; the top set is the day's heaviest. */
+function warmupRamp(windows: ExerciseWindow[]): WarmupRampItem[] {
   const ramps: WarmupRampItem[] = []
   for (const w of windows) {
     const rampCounts: number[] = []
     const firstPcts: number[] = []
-    for (const key of w.dayKeys) {
-      const daySets = w.days.get(key)!
-      if (daySets.length < 2) continue
-      let topIdx = 0
-      for (let i = 1; i < daySets.length; i++) {
-        if (daySets[i].weight > daySets[topIdx].weight) topIdx = i
-      }
-      const topWeight = daySets[topIdx].weight
-      if (topWeight <= 0) continue
-      rampCounts.push(topIdx) // sets logged before the day's top set
-      firstPcts.push((daySets[0].weight / topWeight) * 100)
+    for (const [, sets] of w.days) {
+      const weights = sets.map((s) => s.weight)
+      const top = Math.max(...weights)
+      if (sets.length < 2 || top <= 0) continue
+      rampCounts.push(weights.indexOf(top)) // sets logged before the day's top set
+      firstPcts.push((weights[0] / top) * 100)
     }
     if (rampCounts.length < 3) continue // need a few sessions for a stable median
     ramps.push({
@@ -275,147 +324,118 @@ export function buildDerivedAnalytics(input: DerivedAnalyticsInput): DerivedAnal
       medianFirstPctOfTop: Math.round(median(firstPcts)),
     })
   }
-  ramps.sort((a, b) => b.sessions - a.sessions)
-  const warmupRamp = ramps.slice(0, MAX_RAMP_ITEMS)
+  return ramps.sort((a, b) => b.sessions - a.sessions).slice(0, MAX_RAMP_ITEMS)
+}
 
-  // ---- session shape (medians across training days) ----
-  const perDaySets = new Map<string, number>()
-  const perDayExercises = new Map<string, Set<string>>()
-  const perExerciseDaySets: number[] = []
+/** Medians across training days. */
+function sessionShape(windows: ExerciseWindow[]): DerivedAnalytics['sessionShape'] {
+  if (windows.length === 0) return null
+  const days = new Map<string, { sets: number; exercises: Set<string> }>()
+  const setsPerExercise: number[] = []
   for (const w of windows) {
-    for (const key of w.dayKeys) {
-      const daySets = w.days.get(key)!
-      perDaySets.set(key, (perDaySets.get(key) ?? 0) + daySets.length)
-      let names = perDayExercises.get(key)
-      if (!names) {
-        names = new Set<string>()
-        perDayExercises.set(key, names)
-      }
-      names.add(w.exercise.name)
-      perExerciseDaySets.push(daySets.length)
+    for (const [key, sets] of w.days) {
+      const day = days.get(key) ?? { sets: 0, exercises: new Set() }
+      day.sets += sets.length
+      day.exercises.add(w.exercise.name)
+      days.set(key, day)
+      setsPerExercise.push(sets.length)
     }
   }
-  const sessionShape = perDaySets.size > 0
-    ? {
-        setsPerSessionMedian: round1(median(Array.from(perDaySets.values()))),
-        exercisesPerSessionMedian: round1(median(Array.from(perDayExercises.values()).map((s) => s.size))),
-        setsPerExerciseMedian: round1(median(perExerciseDaySets)),
-      }
-    : null
+  const sessions = [...days.values()]
+  return {
+    setsPerSessionMedian: round1(median(sessions.map((d) => d.sets))),
+    exercisesPerSessionMedian: round1(median(sessions.map((d) => d.exercises.size))),
+    setsPerExerciseMedian: round1(median(setsPerExercise)),
+  }
+}
 
-  // ---- weekly volume + frequency per muscle tag ----
-  const tagSets = new Map<string, number>()
-  const tagDays = new Map<string, Set<string>>()
+/** Weekly volume and frequency per muscle tag, over the weeks actually trained. */
+function muscleStats(
+  windows: ExerciseWindow[],
+): Pick<DerivedAnalytics, 'weeklyVolumeByMuscle' | 'weeklyFrequencyByMuscle'> {
+  const weeksTrained = countIsoWeeks(windows.flatMap((w) => w.days.map(([key]) => key)))
+  const byTag = new Map<string, { sets: number; days: Set<string> }>()
   for (const w of windows) {
-    const tags = w.exercise.tags ?? []
-    if (tags.length === 0) continue
-    for (const key of w.dayKeys) {
-      const count = w.days.get(key)!.length
-      for (const tag of tags) {
-        tagSets.set(tag, (tagSets.get(tag) ?? 0) + count)
-        let days = tagDays.get(tag)
-        if (!days) {
-          days = new Set<string>()
-          tagDays.set(tag, days)
+    for (const tag of w.exercise.tags ?? []) {
+      const stat = byTag.get(tag) ?? { sets: 0, days: new Set() }
+      stat.sets += w.all.length
+      for (const [key] of w.days) stat.days.add(key)
+      byTag.set(tag, stat)
+    }
+  }
+  return {
+    weeklyVolumeByMuscle: [...byTag]
+      .map(([tagName, stat]) => ({ tagName, avgWeeklySets: round1(stat.sets / weeksTrained) }))
+      .sort((a, b) => b.avgWeeklySets - a.avgWeeklySets)
+      .slice(0, MAX_MUSCLE_STAT_ITEMS),
+    weeklyFrequencyByMuscle: [...byTag]
+      .map(([tagName, stat]) => {
+        const days = [...stat.days].sort()
+        const gaps = days.slice(1).map((day, i) => daysBetweenISO(days[i], day))
+        return {
+          tagName,
+          avgDaysPerWeek: round1(days.length / weeksTrained),
+          medianGapDays: gaps.length > 0 ? round1(median(gaps)) : null,
         }
-        days.add(key)
-      }
-    }
+      })
+      .sort((a, b) => b.avgDaysPerWeek - a.avgDaysPerWeek)
+      .slice(0, MAX_MUSCLE_STAT_ITEMS),
   }
-  const weeklyVolumeByMuscle: MuscleVolumeItem[] = Array.from(tagSets.entries())
-    .map(([tagName, total]) => ({
-      tagName,
-      avgWeeklySets: weeksTrained > 0 ? round1(total / weeksTrained) : 0,
-    }))
-    .sort((a, b) => b.avgWeeklySets - a.avgWeeklySets)
-    .slice(0, MAX_MUSCLE_STAT_ITEMS)
+}
 
-  const weeklyFrequencyByMuscle: MuscleFrequencyItem[] = Array.from(tagDays.entries())
-    .map(([tagName, days]) => {
-      const sorted = Array.from(days).sort()
-      const gaps: number[] = []
-      for (let i = 1; i < sorted.length; i++) gaps.push(daysBetweenISO(sorted[i - 1], sorted[i]))
-      return {
-        tagName,
-        avgDaysPerWeek: weeksTrained > 0 ? round1(sorted.length / weeksTrained) : 0,
-        medianGapDays: gaps.length > 0 ? round1(median(gaps)) : null,
-      }
-    })
-    .sort((a, b) => b.avgDaysPerWeek - a.avgDaysPerWeek)
-    .slice(0, MAX_MUSCLE_STAT_ITEMS)
-
-  // ---- intensity + rep-range distributions (set counts) ----
-  // Intensity uses the same at-the-time denominator as the payload's per-set
-  // intensityPct: the best e1RM achieved up to AND including that set.
-  let below60 = 0
-  let from60to85 = 0
-  let above85 = 0
-  let anyIntensity = false
+/**
+ * Set counts by intensity, with the same at-the-time denominator as the
+ * payload's per-set intensityPct.
+ */
+function intensityDistribution(windows: ExerciseWindow[]): DerivedAnalytics['intensityDistribution'] {
+  const counts = { below60: 0, from60to85: 0, above85: 0 }
+  let any = false
   for (const w of windows) {
-    const ordered = [...w.exercise.sets].sort((a, b) => a.date.localeCompare(b.date))
-    let runningMax = 0
-    const bestThenById = new Map<string, number>()
-    for (const s of ordered) {
-      if (s.estimated1RM > runningMax) runningMax = s.estimated1RM
-      bestThenById.set(s.id, runningMax)
-    }
+    const context = prAndIntensityContext(w.exercise)
     for (const s of w.all) {
-      const bestThen = bestThenById.get(s.id) ?? 0
+      const { bestThen } = context.get(s.id)!
       if (bestThen <= 0) continue
+      any = true
       const pct = (s.weight / bestThen) * 100
-      anyIntensity = true
-      if (pct < 60) below60++
-      else if (pct <= 85) from60to85++
-      else above85++
+      counts[pct < 60 ? 'below60' : pct <= 85 ? 'from60to85' : 'above85']++
     }
   }
-  const intensityDistribution = anyIntensity ? { below60, from60to85, above85 } : null
+  return any ? counts : null
+}
 
-  let low = 0
-  let mid = 0
-  let high = 0
-  let anySets = false
-  for (const w of windows) {
-    for (const s of w.all) {
-      anySets = true
-      if (s.reps <= 6) low++
-      else if (s.reps <= 12) mid++
-      else high++
-    }
-  }
-  const repRangeDistribution = anySets ? { low, mid, high } : null
+function repRangeDistribution(windows: ExerciseWindow[]): DerivedAnalytics['repRangeDistribution'] {
+  if (windows.length === 0) return null
+  const counts = { low: 0, mid: 0, high: 0 }
+  for (const s of windows.flatMap((w) => w.all)) counts[s.reps <= 6 ? 'low' : s.reps <= 12 ? 'mid' : 'high']++
+  return counts
+}
 
-  // ---- exercise order (timestamped sets ONLY — see module doc) ----
-  // Per day: order exercises by their earliest real createdAt; a day counts only
-  // when ≥2 exercises have timestamps (otherwise "position" is meaningless).
-  const firstTimeByDayExercise = new Map<string, Map<string, string>>()
+/**
+ * Where each exercise usually falls in a session, from timestamped sets ONLY
+ * (see module doc). A day counts only when ≥2 exercises have timestamps;
+ * otherwise "position" is meaningless.
+ */
+function exerciseOrder(windows: ExerciseWindow[]): ExerciseOrderItem[] {
+  const firstTimes = new Map<string, Map<string, string>>()
   for (const w of windows) {
-    for (const key of w.dayKeys) {
-      for (const s of w.days.get(key)!) {
-        if (!s.createdAt) continue
-        let byExercise = firstTimeByDayExercise.get(key)
-        if (!byExercise) {
-          byExercise = new Map<string, string>()
-          firstTimeByDayExercise.set(key, byExercise)
-        }
-        const prev = byExercise.get(w.exercise.name)
-        if (!prev || s.createdAt < prev) byExercise.set(w.exercise.name, s.createdAt)
-      }
+    const name = w.exercise.name
+    for (const [key, sets] of w.days) {
+      const [first] = sets.flatMap((s) => s.createdAt || []).sort()
+      if (!first) continue
+      const day = firstTimes.get(key) ?? new Map<string, string>()
+      const known = day.get(name) // two exercises can share a name
+      if (!known || first < known) day.set(name, first)
+      firstTimes.set(key, day)
     }
   }
   const positions = new Map<string, number[]>()
-  for (const byExercise of firstTimeByDayExercise.values()) {
-    if (byExercise.size < 2) continue
-    const orderedNames = Array.from(byExercise.entries())
+  for (const day of firstTimes.values()) {
+    if (day.size < 2) continue
+    ;[...day]
       .sort((a, b) => a[1].localeCompare(b[1]))
-      .map(([name]) => name)
-    orderedNames.forEach((name, i) => {
-      const list = positions.get(name)
-      if (list) list.push(i + 1)
-      else positions.set(name, [i + 1])
-    })
+      .forEach(([name], i) => addTo(positions, name, i + 1))
   }
-  const exerciseOrder: ExerciseOrderItem[] = Array.from(positions.entries())
+  return [...positions]
     .filter(([, list]) => list.length >= 2)
     .map(([exerciseName, list]) => ({
       exerciseName,
@@ -424,31 +444,4 @@ export function buildDerivedAnalytics(input: DerivedAnalyticsInput): DerivedAnal
     }))
     .sort((a, b) => a.medianPosition - b.medianPosition)
     .slice(0, MAX_ORDER_ITEMS)
-
-  return {
-    perExerciseProgression,
-    reliable1RM,
-    warmupRamp,
-    sessionShape,
-    weeklyVolumeByMuscle,
-    weeklyFrequencyByMuscle,
-    intensityDistribution,
-    repRangeDistribution,
-    exerciseOrder,
-  }
-}
-
-/** Count distinct ISO weeks (Mon-anchored) covered by a set of local day keys. */
-function countIsoWeeks(dayKeys: Set<string>): number {
-  const weeks = new Set<string>()
-  for (const key of dayKeys) {
-    const [y, m, d] = key.split('-').map(Number)
-    const date = new Date(y, (m || 1) - 1, d || 1)
-    const day = date.getDay() || 7
-    date.setDate(date.getDate() + 4 - day)
-    const yearStart = new Date(date.getFullYear(), 0, 1)
-    const week = Math.ceil(((date.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7)
-    weeks.add(`${date.getFullYear()}-W${week}`)
-  }
-  return weeks.size
 }

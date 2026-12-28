@@ -22,7 +22,14 @@ import type { Exercise, OverloadSuggestion } from '../stores/workout'
 import type { BodyweightEntry } from '../stores/bodyweight'
 import { setDayKey, localDateKey } from './dates'
 import { computeWeeklyGoal } from './weeklyGoal'
-import { buildDerivedAnalytics } from './coachAnalytics'
+import {
+  bestSet,
+  buildDerivedAnalytics,
+  countIsoWeeks,
+  dayWindow,
+  prAndIntensityContext,
+  round1,
+} from './coachAnalytics'
 import {
   MAX_SETS,
   MAX_PR_ITEMS,
@@ -38,7 +45,6 @@ import {
   type FocusItem,
   type BodyweightBlock,
   type SessionDigest,
-  type WeightUnit,
 } from './aiCoach'
 
 /** Default history window the client sends — long enough for real progression analysis. */
@@ -56,18 +62,6 @@ export interface CoachEligibility {
   weeksWithData: number
 }
 
-/** ISO-week key "YYYY-Www" (Mon-anchored) for a local day key, for distinct-week counting. */
-function isoWeekKey(dayKey: string): string {
-  const [y, m, d] = dayKey.split('-').map(Number)
-  // Local date; the day-key already encodes the user's local calendar day.
-  const date = new Date(y, (m || 1) - 1, d || 1)
-  const day = date.getDay() || 7 // 1=Mon..7=Sun
-  date.setDate(date.getDate() + 4 - day) // shift to the week's Thursday (ISO anchor)
-  const yearStart = new Date(date.getFullYear(), 0, 1)
-  const week = Math.ceil(((date.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7)
-  return `${date.getFullYear()}-W${String(week).padStart(2, '0')}`
-}
-
 /**
  * Decide whether the AI Review button should appear. Mirrors how the Suggestions
  * drawer only shows lenses with data: require both a couple training weeks AND
@@ -78,23 +72,10 @@ export function coachReviewEligibility(
   now: Date = new Date(),
   windowDays: number = DEFAULT_WINDOW_DAYS,
 ): CoachEligibility {
-  const windowStart = new Date(now)
-  windowStart.setDate(now.getDate() - windowDays)
-  const windowStartKey = localDateKey(windowStart)
-  const nowKey = localDateKey(now)
-
-  let totalSets = 0
-  const weeks = new Set<string>()
-  for (const ex of exercises) {
-    for (const s of ex.sets) {
-      const key = setDayKey(s.date)
-      if (key < windowStartKey || key > nowKey) continue
-      totalSets++
-      weeks.add(isoWeekKey(key))
-    }
-  }
-
-  const weeksWithData = weeks.size
+  const inWindow = dayWindow(now, windowDays)
+  const days = exercises.flatMap((ex) => ex.sets.map((s) => setDayKey(s.date))).filter(inWindow)
+  const totalSets = days.length
+  const weeksWithData = countIsoWeeks(days)
   const eligible = totalSets >= MIN_SETS_FOR_REVIEW && weeksWithData >= MIN_WEEKS_FOR_REVIEW
   return { eligible, totalSets, weeksWithData }
 }
@@ -123,10 +104,6 @@ export interface CoachDigestInput {
   windowDays?: number
 }
 
-function round1(n: number): number {
-  return Math.round(n * 10) / 10
-}
-
 /** Local "HH:MM" for a real ISO timestamp, or undefined when absent/unparseable. */
 function localTimeOfDay(iso: string | undefined): string | undefined {
   if (!iso) return undefined
@@ -150,26 +127,6 @@ function currentWeekKeys(now: Date): Set<string> {
 }
 
 /**
- * Per-set context from a single chronological pass:
- *  - `isPR`: this set was an all-time e1RM PR at the moment it was performed
- *    (stays true even if a later set beat it — it reflects PR-at-execution).
- *  - `bestThen`: the best e1RM achieved up to AND including this set — the
- *    denominator for intensity-at-the-time, so a hard set early in the history
- *    isn't divided by a PR the user hadn't hit yet.
- */
-function prAndIntensityContext(exercise: Exercise): Map<string, { isPR: boolean; bestThen: number }> {
-  const ctx = new Map<string, { isPR: boolean; bestThen: number }>()
-  const ordered = [...exercise.sets].sort((a, b) => a.date.localeCompare(b.date))
-  let runningMax = 0
-  for (const s of ordered) {
-    const isPR = s.estimated1RM > runningMax
-    if (isPR) runningMax = s.estimated1RM
-    ctx.set(s.id, { isPR, bestThen: runningMax })
-  }
-  return ctx
-}
-
-/**
  * Build the full Coach payload from raw store data. Pure and deterministic given
  * `now`.
  */
@@ -186,178 +143,153 @@ export function buildCoachPayload(input: CoachDigestInput): CoachPayload {
     windowDays = DEFAULT_WINDOW_DAYS,
   } = input
 
-  const unit: WeightUnit = weightUnit === 'kg' ? 'kg' : 'lb'
   const conv = (lb: number) => round1(toDisplayUnits(lb))
+  const inWindow = dayWindow(now, windowDays)
+  const weighIns = bodyweightEntries
+    .filter((e) => inWindow(setDayKey(e.date)))
+    .sort((a, b) => (setDayKey(a.date) < setDayKey(b.date) ? -1 : 1))
 
-  const windowStart = new Date(now)
-  windowStart.setDate(now.getDate() - windowDays)
-  const windowStartKey = localDateKey(windowStart)
-  const nowKey = localDateKey(now)
+  return {
+    unit: weightUnit === 'kg' ? 'kg' : 'lb',
+    sets: setRecords(exercises, inWindow, conv),
+    personalRecords: personalRecords(exercises, conv),
+    volume: weeklyVolume(exercises, now),
+    consistency: consistency(exercises, weeklyTarget, streakWeeks, now),
+    focus: focusItems(overloads, conv),
+    bodyweight: bodyweightTrend(weighIns, toDisplayUnits),
+    sessions: sessionDigests(exercises, inWindow),
+    // Pre-computed so the model synthesizes instead of doing arithmetic over
+    // hundreds of sets (#931 phase B). The latest in-window bodyweight powers the
+    // strength ratios; the bodyweight opt-out passes entries=[] → no ratio.
+    derived: buildDerivedAnalytics({
+      exercises,
+      bodyweightLb: weighIns.length > 0 ? weighIns[weighIns.length - 1].weight : null,
+      toDisplayUnits,
+      now,
+      windowDays,
+    }),
+  }
+}
 
-  // ---- sets (core ground truth) + personalRecords + per-day sessions ----
-  // sortTime carries the set's real timestamp so the window can be ordered by
-  // actual within-day sequence once capture lands; '' (today) keeps stable order.
-  const setItems: Array<{ rec: SetRecord; sortTime: string }> = []
-  const personalRecords: PRItem[] = []
-  const sessionMap = new Map<string, { tags: Set<string>; setCount: number }>()
+type Convert = (lb: number) => number
+type DayFilter = (dayKey: string) => boolean
 
+/** Every set in the window, oldest first: the core ground truth. */
+function setRecords(exercises: Exercise[], inWindow: DayFilter, conv: Convert): SetRecord[] {
+  const items: Array<{ rec: SetRecord; day: string; time: string }> = []
   for (const ex of exercises) {
-    if (ex.sets.length === 0) continue
-
-    const bestE1rm = ex.sets.reduce((m, s) => Math.max(m, s.estimated1RM), 0)
-    const prBestSet = ex.sets.reduce((best, s) => (s.estimated1RM > best.estimated1RM ? s : best), ex.sets[0])
-    const ctx = prAndIntensityContext(ex)
-
-    personalRecords.push({
-      exerciseName: ex.name,
-      bestE1rm: conv(bestE1rm),
-      bestWeight: conv(prBestSet.weight),
-      bestReps: prBestSet.reps,
-      date: setDayKey(prBestSet.date),
-    })
-
+    const context = prAndIntensityContext(ex)
     for (const s of ex.sets) {
-      const key = setDayKey(s.date)
-      if (key < windowStartKey || key > nowKey) continue
-
-      // Per-day session summary (split + cadence).
-      let session = sessionMap.get(key)
-      if (!session) {
-        session = { tags: new Set<string>(), setCount: 0 }
-        sessionMap.set(key, session)
-      }
-      session.setCount++
-      for (const tag of ex.tags ?? []) session.tags.add(tag)
-
-      const c = ctx.get(s.id)
+      const day = setDayKey(s.date)
+      if (!inWindow(day)) continue
+      const { isPR, bestThen } = context.get(s.id)!
       const rec: SetRecord = {
         exerciseName: ex.name,
         weight: conv(s.weight),
         reps: s.reps,
         e1rm: conv(s.estimated1RM),
-        date: key,
+        date: day,
       }
       // Intensity relative to the best e1RM AS OF this set (not the lifetime best),
       // so historical sets reflect how hard they were when performed.
-      if (c && c.bestThen > 0) rec.intensityPct = Math.round((s.weight / c.bestThen) * 100)
-      if (c?.isPR) rec.isPR = true
-      const t = localTimeOfDay(s.createdAt)
-      if (t) rec.timeOfDay = t
-      setItems.push({ rec, sortTime: s.createdAt ?? '' })
+      if (bestThen > 0) rec.intensityPct = Math.round((s.weight / bestThen) * 100)
+      if (isPR) rec.isPR = true
+      const timeOfDay = localTimeOfDay(s.createdAt)
+      if (timeOfDay) rec.timeOfDay = timeOfDay
+      // A set with no captured time (pre-#846) sorts after the timed sets of its
+      // day: a known time never lands behind an unknown one. The sort is stable,
+      // so sets without one keep their logged order.
+      items.push({ rec, day, time: s.createdAt || '~' })
     }
   }
+  return items
+    .sort((a, b) => a.day.localeCompare(b.day) || (a.time < b.time ? -1 : a.time > b.time ? 1 : 0))
+    .slice(-MAX_SETS)
+    .map((it) => it.rec)
+}
 
-  // Order by day, then by real log time within the day when available. A naive
-  // localeCompare would sort the empty sortTime ('' = legacy/never-synced set,
-  // no captured time) BEFORE any real ISO timestamp — inverting order on a day
-  // that mixes a pre-#846 set with a freshly timestamped one. Instead, untimestamped
-  // sets sort AFTER timestamped ones (a known time never lands behind an unknown
-  // one); a stable sort preserves per-exercise logged order among equally-(un)timestamped sets.
-  setItems.sort((a, b) => {
-    const d = (a.rec.date ?? '').localeCompare(b.rec.date ?? '')
-    if (d !== 0) return d
-    if (a.sortTime && b.sortTime) return a.sortTime.localeCompare(b.sortTime)
-    if (a.sortTime) return -1
-    if (b.sortTime) return 1
-    return 0
-  })
-  const orderedSets = setItems.map((it) => it.rec)
-  const cappedSets = orderedSets.length > MAX_SETS ? orderedSets.slice(orderedSets.length - MAX_SETS) : orderedSets
+/** Lifetime bests, highest first. */
+function personalRecords(exercises: Exercise[], conv: Convert): PRItem[] {
+  return exercises
+    .filter((ex) => ex.sets.length > 0)
+    .map((ex) => {
+      const best = bestSet(ex.sets)
+      return {
+        exerciseName: ex.name,
+        bestE1rm: conv(best.estimated1RM),
+        bestWeight: conv(best.weight),
+        bestReps: best.reps,
+        date: setDayKey(best.date),
+      }
+    })
+    .sort((a, b) => b.bestE1rm - a.bestE1rm)
+    .slice(0, MAX_PR_ITEMS)
+}
 
-  // Highest-impact PRs first, capped.
-  personalRecords.sort((a, b) => b.bestE1rm - a.bestE1rm)
-  const cappedPRs = personalRecords.slice(0, MAX_PR_ITEMS)
-
-  // ---- volume (current week, sets per tag) ----
+/** Sets per tag in the current week. */
+function weeklyVolume(exercises: Exercise[], now: Date): VolumeItem[] {
   const weekKeys = currentWeekKeys(now)
-  const tagCounts: Record<string, number> = {}
+  const counts = new Map<string, number>()
   for (const ex of exercises) {
-    if (!ex.tags || ex.tags.length === 0) continue
-    let n = 0
-    for (const s of ex.sets) {
-      if (weekKeys.has(setDayKey(s.date))) n++
-    }
-    if (n === 0) continue
-    for (const tag of ex.tags) tagCounts[tag] = (tagCounts[tag] || 0) + n
+    const sets = ex.sets.filter((s) => weekKeys.has(setDayKey(s.date))).length
+    if (sets === 0) continue
+    for (const tag of ex.tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + sets)
   }
-  const volume: VolumeItem[] = Object.entries(tagCounts)
+  return [...counts]
     .map(([tagName, weeklyVolume]) => ({ tagName, weeklyVolume }))
     .sort((a, b) => b.weeklyVolume - a.weeklyVolume)
     .slice(0, MAX_VOLUME_ITEMS)
+}
 
-  // ---- consistency ----
-  let consistency: ConsistencyBlock | null = null
-  if (weeklyTarget > 0) {
-    const goal = computeWeeklyGoal(exercises, weeklyTarget, now)
-    consistency = {
-      workoutDaysThisWeek: goal.trained,
-      weeklyTarget: goal.target,
-      streakWeeks,
-      goalMet: goal.met,
+function consistency(
+  exercises: Exercise[],
+  weeklyTarget: number,
+  streakWeeks: number,
+  now: Date,
+): ConsistencyBlock | null {
+  if (weeklyTarget <= 0) return null
+  const goal = computeWeeklyGoal(exercises, weeklyTarget, now)
+  return { workoutDaysThisWeek: goal.trained, weeklyTarget: goal.target, streakWeeks, goalMet: goal.met }
+}
+
+/** High-confidence overload suggestions only. */
+function focusItems(overloads: ExerciseOverload[], conv: Convert): FocusItem[] {
+  return overloads
+    .flatMap(({ exerciseName, suggestion }) => suggestion?.confidence === 'high'
+      ? {
+          exerciseName,
+          type: suggestion.type,
+          suggestedWeight: conv(suggestion.weight),
+          suggestedReps: suggestion.reps,
+          reason: suggestion.reason,
+        }
+      : [])
+    .slice(0, MAX_FOCUS_ITEMS)
+}
+
+/** Trend and change over the window, from weigh-ins sorted oldest first. */
+function bodyweightTrend(weighIns: BodyweightEntry[], toDisplayUnits: Convert): BodyweightBlock | null {
+  if (weighIns.length < 2) return null
+  const change = toDisplayUnits(weighIns[weighIns.length - 1].weight) - toDisplayUnits(weighIns[0].weight)
+  const deltaLbs = round1(change)
+  return { trendDirection: deltaLbs > 0.05 ? 'up' : deltaLbs < -0.05 ? 'down' : 'flat', deltaLbs }
+}
+
+/** Per-day split and set count, oldest first; the gaps between dates are the rest days. */
+function sessionDigests(exercises: Exercise[], inWindow: DayFilter): SessionDigest[] {
+  const sessions = new Map<string, { tags: Set<string>; setCount: number }>()
+  for (const ex of exercises) {
+    for (const s of ex.sets) {
+      const day = setDayKey(s.date)
+      if (!inWindow(day)) continue
+      const session = sessions.get(day) ?? { tags: new Set(), setCount: 0 }
+      session.setCount++
+      for (const tag of ex.tags ?? []) session.tags.add(tag)
+      sessions.set(day, session)
     }
   }
-
-  // ---- focus (high-confidence overload suggestions only) ----
-  const focus: FocusItem[] = overloads
-    .filter((o): o is { exerciseName: string; suggestion: OverloadSuggestion } =>
-      o.suggestion !== null && o.suggestion.confidence === 'high')
-    .map((o) => ({
-      exerciseName: o.exerciseName,
-      type: o.suggestion.type,
-      suggestedWeight: conv(o.suggestion.weight),
-      suggestedReps: o.suggestion.reps,
-      reason: o.suggestion.reason,
-    }))
-    .slice(0, MAX_FOCUS_ITEMS)
-
-  // ---- bodyweight (trend + delta over the window) ----
-  let bodyweight: BodyweightBlock | null = null
-  const windowEntries = bodyweightEntries
-    .filter((e) => {
-      const key = setDayKey(e.date)
-      return key >= windowStartKey && key <= nowKey
-    })
-    .sort((a, b) => (setDayKey(a.date) < setDayKey(b.date) ? -1 : 1))
-  if (windowEntries.length >= 2) {
-    const first = windowEntries[0].weight
-    const last = windowEntries[windowEntries.length - 1].weight
-    const deltaLbs = round1(toDisplayUnits(last) - toDisplayUnits(first))
-    const trendDirection = deltaLbs > 0.05 ? 'up' : deltaLbs < -0.05 ? 'down' : 'flat'
-    bodyweight = { trendDirection, deltaLbs }
-  }
-
-  // ---- sessions (oldest first; rest-day cadence = gaps between dates, split = tags/day) ----
-  const allSessions: SessionDigest[] = Array.from(sessionMap.entries())
-    .map(([date, s]) => ({ date, tags: Array.from(s.tags), setCount: s.setCount }))
+  return [...sessions]
+    .map(([date, s]) => ({ date, tags: [...s.tags], setCount: s.setCount }))
     .sort((a, b) => a.date.localeCompare(b.date))
-  const sessions = allSessions.length > MAX_SESSION_ITEMS
-    ? allSessions.slice(allSessions.length - MAX_SESSION_ITEMS)
-    : allSessions
-
-  // ---- derived analytics (#931 phase B) ----
-  // Pre-computed so the model synthesizes instead of doing arithmetic over
-  // hundreds of sets. Latest in-window bodyweight (lbs) powers the strength-to-
-  // bodyweight ratios; the bodyweight opt-out passes entries=[] → no ratio.
-  const latestBodyweightLb = windowEntries.length > 0
-    ? windowEntries[windowEntries.length - 1].weight
-    : null
-  const derived = buildDerivedAnalytics({
-    exercises,
-    bodyweightLb: latestBodyweightLb,
-    toDisplayUnits,
-    now,
-    windowDays,
-  })
-
-  return {
-    unit,
-    sets: cappedSets,
-    personalRecords: cappedPRs,
-    volume,
-    consistency,
-    focus,
-    bodyweight,
-    sessions,
-    derived,
-  }
+    .slice(-MAX_SESSION_ITEMS)
 }

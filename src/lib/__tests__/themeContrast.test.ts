@@ -1,19 +1,10 @@
 /**
  * WCAG 2.1 AA contrast ratio audit for all 10 Logbook themes (20 variants).
  *
- * The theme palettes are parsed directly from src/index.css at test time —
- * index.css is the single source of truth, so the audit can never validate a
- * stale duplicate of the design tokens (LIFT-1095). If a theme block gains,
- * loses, or renames a token, this suite either re-audits the real value or
- * fails loudly on the missing token.
- *
- * That single-source claim only holds because of the parity guard below: every
- * theme ALSO exists as src/themes/<id>.css, which is what `loadThemeCSS`
- * injects at runtime and what `vite-plugin-theme-split` leaves behind after it
- * strips the non-eternal blocks out of the bundled index.css. For 9 of the 10
- * themes the per-theme file is the palette that actually renders, so an audit
- * that reads index.css alone would be measuring dead CSS the moment the two
- * copies diverged (LIFT-1096).
+ * The palettes are parsed from src/themes/<id>.css at test time. Each palette
+ * exists once, so the audit always reads the colors the app draws. If a theme
+ * block gains, loses, or renames a token, this suite either re-audits the real
+ * value or fails loudly on the missing token.
  *
  * Checks every critical text/background pair against WCAG AA thresholds:
  *   - Normal text (< 18px): 4.5:1
@@ -64,7 +55,7 @@ function contrastRatio(fg: string, bg: string): number {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
-// ── Theme parsing (single source of truth: src/index.css) ────────────
+// ── Theme parsing ────────────────────────────────────────────────────
 
 interface ThemeColors {
   bgPrimary: string
@@ -83,7 +74,7 @@ interface ThemeColors {
 
 /**
  * CSS custom-property name → ThemeColors field. Every field the audit reads
- * must be a hex-valued token in index.css; a missing one fails the parse.
+ * must be a hex-valued token; a missing one fails the parse.
  */
 const TOKEN_MAP: Record<string, keyof ThemeColors> = {
   '--bg-primary': 'bgPrimary',
@@ -103,7 +94,7 @@ const TOKEN_MAP: Record<string, keyof ThemeColors> = {
 const HEX_TOKEN = /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/
 
 /**
- * Parse every `[data-theme="X"][data-mode="Y"]` token block out of index.css.
+ * Parse every `[data-theme="X"][data-mode="Y"]` token block.
  * Blocks contain only flat `--token: value;` declarations (no nested braces),
  * so a non-greedy brace match is sufficient and unambiguous.
  */
@@ -143,19 +134,12 @@ function parseThemesFromCss(css: string): Record<string, ThemeColors> {
   return out
 }
 
+// Read off the directory rather than a theme-id list, so a new theme is audited
+// the moment its file lands.
 const cssPath = resolve(__dirname, '../../index.css')
-const themes = parseThemesFromCss(readFileSync(cssPath, 'utf8'))
-
-/**
- * The lazy-loaded twin of each index.css theme block. Read off the directory
- * rather than a theme-id list: a new theme is then audited the moment its file
- * lands, and an enumeration can't fall behind the one it is meant to pin.
- */
 const themesDir = resolve(__dirname, '../../themes')
-const themeFilePalettes: Record<string, ThemeColors> = {}
-for (const file of readdirSync(themesDir).filter(f => f.endsWith('.css'))) {
-  Object.assign(themeFilePalettes, parseThemesFromCss(readFileSync(resolve(themesDir, file), 'utf8')))
-}
+const themeCss = readdirSync(themesDir).map(f => readFileSync(resolve(themesDir, f), 'utf8')).join('\n')
+const themes = parseThemesFromCss(themeCss)
 
 // ── Contrast pair definitions ────────────────────────────────────────
 
@@ -202,7 +186,7 @@ const normalText: ContrastPair[] = [
   // amethyst-dark's 2.87:1 (LIFT-1096).
   ...onEveryRestingSurface('text-muted', t => t.textMuted),
   // --danger and --success are semantic TEXT colours as often as they are fills:
-  // .settingsSignOut (15px), .deleteConfirmError (12px), .wtClearBtn (13px),
+  // .settingsSignOut (15px), .deleteConfirmError (12px),
   // .wtPrBadge (11px), .wtSet1RM (15px), .wtPRConnector (12px). None of those reach
   // the large-text threshold, so 3:1 never applied to them either.
   ...onEveryRestingSurface('danger', t => t.danger),
@@ -236,24 +220,10 @@ const MIN_TIER_SEPARATION = 1.0
 // ── Tests ────────────────────────────────────────────────────────────
 
 describe('theme contrast audit (WCAG 2.1 AA)', () => {
-  it('parses all 10 themes (20 variants) from index.css', () => {
+  it('parses all 10 themes (20 variants)', () => {
     // 10 themes × light/dark. Guards against a parser regression silently
     // dropping variants and leaving the audit green on an empty set.
     expect(Object.keys(themes).length).toBe(20)
-  })
-
-  // Auditing index.css only proves anything about the running app while the
-  // lazy-loaded twin agrees with it. `loadThemeCSS` appends src/themes/<id>.css
-  // as a <link> AFTER the bundled stylesheet — equal specificity, later in source
-  // order, so it wins — and the build plugin deletes the non-eternal blocks from
-  // the bundled index.css outright. Without this, a token fixed in one file and
-  // missed in the other reads as a clean pass on a palette no user ever sees.
-  it('every theme file matches its index.css block token-for-token', () => {
-    expect(Object.keys(themeFilePalettes).length).toBe(20)
-    for (const [name, fileColors] of Object.entries(themeFilePalettes)) {
-      expect(themes[name], `src/themes has ${name}, index.css does not`).toBeDefined()
-      expect(fileColors, `src/themes/*.css and index.css disagree for ${name}`).toEqual(themes[name])
-    }
   })
 
   for (const [name, colors] of Object.entries(themes)) {
@@ -298,11 +268,10 @@ describe('theme contrast audit (WCAG 2.1 AA)', () => {
 // the text color than any plain surface. The tint is an rgba, so the pairs above
 // cannot see it.
 describe('accent text on an accent tint', () => {
-  const css = readFileSync(cssPath, 'utf8')
   for (const [name, colors] of Object.entries(themes)) {
     it(`${name} ≥ 4.5:1 on every resting surface`, () => {
       const [theme, mode] = name.split('-')
-      const block = css.split(`[data-theme="${theme}"][data-mode="${mode}"] {`)[1].split('}')[0]
+      const block = themeCss.split(`[data-theme="${theme}"][data-mode="${mode}"] {`)[1].split('}')[0]
       const [r, g, b, a] = block.match(/--accent-subtle:\s*rgba\(([^)]+)\)/)![1].split(',').map(Number)
       for (const surface of RESTING) {
         const base = hexToRgb(surface.bg(colors))
@@ -315,7 +284,7 @@ describe('accent text on an accent tint', () => {
 })
 
 describe('text color rules (#1689)', () => {
-  const root = resolve(cssPath, '../..')
+  const root = resolve(__dirname, '../../..')
   const files = readdirSync(resolve(root, 'src'), { recursive: true, encoding: 'utf8' })
     .filter(f => /\.(css|vue)$/.test(f) && !f.includes('share/cards/'))
 

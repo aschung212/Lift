@@ -136,23 +136,22 @@ export function useNewExerciseForm() {
     nextTick(() => newTagInputEl.value?.focus())
   }
 
-  function addNewExerciseTag() {
+  function commitNewTag() {
     const tag = newExerciseTagInput.value.trim()
     if (tag) {
       if (!newExerciseSessionTags.value.includes(tag)) newExerciseSessionTags.value.push(tag)
       if (!newExerciseTags.value.includes(tag)) newExerciseTags.value.push(tag)
     }
     newExerciseTagInput.value = ''
+  }
+
+  function addNewExerciseTag() {
+    commitNewTag()
     nextTick(() => newTagInputEl.value?.focus())
   }
 
   function finishNewTagAdd() {
-    const tag = newExerciseTagInput.value.trim()
-    if (tag) {
-      if (!newExerciseSessionTags.value.includes(tag)) newExerciseSessionTags.value.push(tag)
-      if (!newExerciseTags.value.includes(tag)) newExerciseTags.value.push(tag)
-    }
-    newExerciseTagInput.value = ''
+    commitNewTag()
     newTagAdding.value = false
   }
 

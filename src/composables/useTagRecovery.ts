@@ -1,4 +1,4 @@
-import { computed, type ComputedRef, type Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 import type { Exercise } from '../stores/workout'
 import { localDateKey, setDayKey } from '../lib/dates'
 import { useToday } from '../lib/today'
@@ -6,7 +6,6 @@ import { useToday } from '../lib/today'
 export interface TagRecovery {
   tag: string
   lastTrainedDate: string
-  hoursSince: number
   daysSince: number
   recoveryDays: number | null
   status: 'recovered' | 'recovering' | 'recent' | 'unknown'
@@ -18,20 +17,12 @@ export interface TagRecovery {
  * Tags in the excluded list are omitted entirely.
  * If a recovery window (in days) is set for the tag, classifies status accordingly.
  */
-export interface UseTagRecoveryReturn {
-  recovery: ComputedRef<TagRecovery[]>
-  hasData: ComputedRef<boolean>
-  hiddenTags: ComputedRef<string[]>
-  hiddenCount: ComputedRef<number>
-  totalCount: ComputedRef<number>
-}
-
 export function useTagRecovery(
   exercises: Ref<Exercise[]>,
   tagRecoveryDays: Ref<Record<string, number>>,
   excludedTags: Ref<string[]>,
   now?: Ref<Date>
-): UseTagRecoveryReturn {
+) {
   const today = useToday()
 
   const recovery = computed((): TagRecovery[] => {
@@ -62,7 +53,6 @@ export function useTagRecovery(
     for (const [tag, dateStr] of Object.entries(latestByTag)) {
       const lastMs = new Date(dateStr + 'T00:00:00').getTime()
       const daysSince = Math.max(0, Math.round((todayMs - lastMs) / 86_400_000))
-      const hoursSince = daysSince * 24
       const recDays = tagRecoveryDays.value[tag] ?? null
 
       let status: TagRecovery['status']
@@ -76,7 +66,7 @@ export function useTagRecovery(
         status = 'recent'
       }
 
-      results.push({ tag, lastTrainedDate: dateStr, hoursSince, daysSince, recoveryDays: recDays, status })
+      results.push({ tag, lastTrainedDate: dateStr, daysSince, recoveryDays: recDays, status })
     }
 
     // Sort: recovered first (most days desc), then unknown (most days desc), then recovering, then recent
@@ -116,10 +106,7 @@ export function useTagRecovery(
 
   const hiddenCount = computed((): number => hiddenTags.value.length)
 
-  // Total tags with data (visible + hidden)
-  const totalCount = computed(() => recovery.value.length + hiddenCount.value)
+  const hasData = computed(() => recovery.value.length + hiddenCount.value > 0)
 
-  const hasData = computed(() => totalCount.value > 0)
-
-  return { recovery, hasData, hiddenTags, hiddenCount, totalCount }
+  return { recovery, hasData, hiddenTags, hiddenCount }
 }

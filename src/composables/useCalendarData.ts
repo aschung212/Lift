@@ -1,4 +1,4 @@
-import { computed, type ComputedRef, type Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 import type { Exercise, WorkoutSet } from '../stores/workout'
 import { effectiveSetWeight } from '../lib/bodyweightLoad'
 import { setDayKey } from '../lib/dates'
@@ -33,16 +33,6 @@ export interface UseCalendarDataOptions {
   displayWeight: (value: number) => number
 }
 
-export interface UseCalendarDataReturn {
-  trainingMap: ComputedRef<Record<string, string[]>>
-  prMap: ComputedRef<Record<string, Set<string>>>
-  daySummary: ComputedRef<DaySummary | null>
-  isPRExercise: (dateStr: string, exName: string) => boolean
-  hasPR: (dateStr: string) => boolean
-  getSetsForDay: (dateStr: string, exName: string) => CalendarSet[]
-  getSetCount: (dateStr: string, exName: string) => number
-}
-
 /**
  * Owns the calendar's domain derivation — the training map, PR-date resolution,
  * and per-day summary — so the view is left with only view state and rendering.
@@ -50,7 +40,7 @@ export interface UseCalendarDataReturn {
  * PR-date resolution honours the baseline window and awards the record to the
  * EARLIEST date a set reached the PR e1RM; later ties are not new records.
  */
-export function useCalendarData(options: UseCalendarDataOptions): UseCalendarDataReturn {
+export function useCalendarData(options: UseCalendarDataOptions) {
   const { exercises, selectedDay, prBaselineDate, getExercisePR, displayWeight } = options
 
   // Map YYYY-MM-DD → unique exercise names trained that day.
@@ -165,7 +155,6 @@ export function useCalendarData(options: UseCalendarDataOptions): UseCalendarDat
 
   return {
     trainingMap,
-    prMap,
     daySummary,
     isPRExercise,
     hasPR,

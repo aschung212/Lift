@@ -41,28 +41,6 @@ describe('useNotification', () => {
     })
   })
 
-  describe('hasPermission', () => {
-    it('returns true when permission is granted', () => {
-      Object.defineProperty(globalThis, 'Notification', {
-        value: { permission: 'granted' },
-        writable: true,
-        configurable: true,
-      })
-      const { hasPermission } = useNotification()
-      expect(hasPermission()).toBe(true)
-    })
-
-    it('returns false when permission is denied', () => {
-      Object.defineProperty(globalThis, 'Notification', {
-        value: { permission: 'denied' },
-        writable: true,
-        configurable: true,
-      })
-      const { hasPermission } = useNotification()
-      expect(hasPermission()).toBe(false)
-    })
-  })
-
   describe('requestPermission', () => {
     it('resolves to true when permission is granted', async () => {
       Object.defineProperty(globalThis, 'Notification', {
@@ -261,27 +239,6 @@ describe('useNotification', () => {
       // Should not throw, just return false
       const result = await notify('Test')
       expect(result).toBe(false)
-    })
-  })
-
-  describe('hasAskedBefore', () => {
-    it('returns false initially', () => {
-      const { hasAskedBefore } = useNotification()
-      expect(hasAskedBefore()).toBe(false)
-    })
-
-    it('returns true after permission is requested', async () => {
-      Object.defineProperty(globalThis, 'Notification', {
-        value: {
-          permission: 'default',
-          requestPermission: vi.fn().mockResolvedValue('denied'),
-        },
-        writable: true,
-        configurable: true,
-      })
-      const { requestPermission, hasAskedBefore } = useNotification()
-      await requestPermission()
-      expect(hasAskedBefore()).toBe(true)
     })
   })
 })

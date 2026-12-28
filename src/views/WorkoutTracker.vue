@@ -119,10 +119,10 @@
     <!-- Explore-path one-time tip: point new users at the payoff charts
          they'd otherwise miss (the sample journey is only demonstrative if
          they open an exercise). Shown only while sample data is present. (LIFT-1086) -->
-    <div v-if="showChartTip" class="wtChartTip" role="note">
-      <svg class="wtChartTipIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
-      <span class="wtChartTipText">Tap any exercise to see its progress chart</span>
-      <button class="wtChartTipDismiss" @click="dismissChartTip" aria-label="Dismiss tip">×</button>
+    <div v-if="showChartTip" class="wtTip wtChartTip" role="note">
+      <svg class="wtTipIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+      <span class="wtTipText">Tap any exercise to see its progress chart</span>
+      <button class="wtTipDismiss" @click="dismissChartTip" aria-label="Dismiss tip">×</button>
     </div>
 
     <ul v-if="filteredExercises.length > 0" class="wtExerciseList">
@@ -830,16 +830,16 @@
           <!-- One-time hint: plate calculator discoverability (LIFT-388) -->
           <div
             v-if="showPlateHint"
-            class="wtPlateHint"
+            class="wtTip wtPlateHint"
             role="button"
             tabindex="0"
             @click="openSettingsFromHint"
             @keydown.enter="openSettingsFromHint"
             @keydown.space.prevent="openSettingsFromHint"
           >
-            <svg class="wtPlateHintIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
-            <span class="wtPlateHintText">Tip: Enable the plate calculator in exercise settings</span>
-            <button class="wtPlateHintDismiss" @click.stop="dismissPlateHint" aria-label="Dismiss hint">×</button>
+            <svg class="wtTipIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+            <span class="wtTipText">Tip: Enable the plate calculator in exercise settings</span>
+            <button class="wtTipDismiss" @click.stop="dismissPlateHint" aria-label="Dismiss hint">×</button>
           </div>
 
           <!--

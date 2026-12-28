@@ -26,14 +26,7 @@ export function sanitizeGymName(value: unknown): string | null {
  * case-preserving dedupe, capped at MAX_GYMS. Non-array input degrades to [].
  */
 export function sanitizeGymList(value: unknown): string[] {
-  if (!Array.isArray(value)) return []
-  const out: string[] = []
-  for (const entry of value) {
-    const name = sanitizeGymName(entry)
-    if (name && !out.includes(name)) out.push(name)
-    if (out.length >= MAX_GYMS) break
-  }
-  return out
+  return sanitizeExerciseGyms(value).slice(0, MAX_GYMS)
 }
 
 /**

@@ -95,12 +95,7 @@ export interface SetLogCeremonyHost {
   startRestTimer: () => void
 }
 
-export interface UseSetLogCeremonyReturn {
-  captureSetCeremony: (exerciseId: string) => SetCeremonySnapshot
-  runSetCeremony: (input: SetCeremonyInput, before: SetCeremonySnapshot) => SetCeremonyDecision
-}
-
-export function useSetLogCeremony(host: SetLogCeremonyHost): UseSetLogCeremonyReturn {
+export function useSetLogCeremony(host: SetLogCeremonyHost) {
   const store = useWorkoutStore()
   const progressionStore = useProgressionStore()
   const { logEvent } = useAnalytics()
