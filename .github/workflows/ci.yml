@@ -868,7 +868,7 @@ jobs:
           fi
           supabase db push --linked --include-all --yes
         env:
-          CONFIRMED_THROUGH: '20261226010000'
+          CONFIRMED_THROUGH: '20261228000000'
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
 

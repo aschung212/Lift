@@ -89,7 +89,7 @@ function bareSetRow(
   id: string, exerciseId: string,
   set: { date: string; weight: number; reps: number; estimated_1rm: number },
 ) {
-  return { id, user_id: USER, exercise_id: exerciseId, ...set, attempted_next_rep: false }
+  return { id, user_id: USER, exercise_id: exerciseId, ...set, attempted_next_rep: false, bodyweight: null }
 }
 
 describe('migrateLocalStorageToSupabase', () => {
@@ -203,7 +203,7 @@ describe('migrateLocalStorageToSupabase', () => {
     }])
     expect(upserted('sets')).toEqual([{
       id: 's-dip', user_id: USER, exercise_id: 'ex-dip', date: '2026-05-30T23:59:10.000Z',
-      weight: 25, reps: 8, estimated_1rm: 250, attempted_next_rep: true,
+      weight: 25, reps: 8, estimated_1rm: 250, attempted_next_rep: true, bodyweight: 180,
       created_at: '2026-05-30T18:04:00.000Z',
     }])
   })

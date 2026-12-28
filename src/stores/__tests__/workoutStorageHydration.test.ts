@@ -28,6 +28,7 @@ vi.mock('../../lib/syncQueue', () => ({
 }))
 vi.mock('../../lib/durableStorage', () => ({
   backupToIDB: vi.fn(),
+  updateInIDB: vi.fn(),
 }))
 
 describe('workout store secondary-state hydration (real Pinia)', () => {

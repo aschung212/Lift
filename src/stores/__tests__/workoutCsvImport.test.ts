@@ -31,6 +31,7 @@ vi.mock('../../lib/supabase', () => ({
 // IndexedDB isn't available under happy-dom and isn't the subject here.
 vi.mock('../../lib/durableStorage', () => ({
   backupToIDB: vi.fn(),
+  updateInIDB: vi.fn(),
   restoreFromIDB: vi.fn(() => Promise.resolve(null)),
 }))
 

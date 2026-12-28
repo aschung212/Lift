@@ -153,8 +153,8 @@ function create(): UseSyncStatusReturn {
   // "Sign-in expired" reads the same decision as App.vue's banner: auth-js
   // refused the refresh (LIFT-1549). A read that came back 401 is not that. Its
   // refresh usually heals it, and one the network blocked keeps the session.
-  // The only way to "sign in again" is Sign Out, which clears every change not
-  // yet synced, so this must not ask for it while the network is the problem.
+  // Signing in again needs a connection, so this must not ask for it while the
+  // network is the problem.
   const isAuthFailure = computed(() => status.value === 'error' && authNeedsReauth.value)
 
   const headline = computed(() => {

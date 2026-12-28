@@ -124,6 +124,21 @@ export function backupToIDB(key: string, value: string, options?: { localWriteFa
 }
 
 /**
+ * Replace a value with one worked out from the value stored now, in a single
+ * transaction. IndexedDB runs those one at a time across every tab, so two tabs
+ * changing the same key both keep their change. Fire-and-forget.
+ */
+export function updateInIDB(key: string, change: (stored: string | null) => string): void {
+  withDB(database => {
+    const store = database.transaction(STORE_NAME, 'readwrite').objectStore(STORE_NAME)
+    const request = store.get(key)
+    request.onsuccess = () => { store.put(change(request.result ?? null), key) }
+  }).catch(() => {
+    // IndexedDB unavailable — silently fail
+  })
+}
+
+/**
  * Close the cached IndexedDB connection.
  *
  * `indexedDB.deleteDatabase()` is blocked indefinitely while any connection to

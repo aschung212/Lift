@@ -7,7 +7,7 @@ import { mergeEntities } from '../lib/conflictResolver'
 import { uuid, endOfDayISO } from '../lib/uuid'
 import { logError, logWarn } from '../lib/logger'
 import { reportFetchError } from '../lib/fetchErrorClassifier'
-import { addTombstone, removeTombstone, isTombstoned, cleanupTombstones } from '../lib/tombstones'
+import { addTombstone, removeTombstone, isTombstoned, tombstonedIds, cleanupTombstones, reloadTombstones } from '../lib/tombstones'
 import { epley } from '../lib/epley'
 import { todayISO, setDayKey } from '../lib/dates'
 import { loadJSON, isPlainObject } from '../lib/storage'
@@ -31,6 +31,7 @@ import { createServerMirror } from '../lib/serverMirror'
 import { sameRow } from '../lib/sameRow'
 import { chunkUniformRows } from '../lib/bulkUpsert'
 import { releaseStrandedImports } from '../lib/strandedImports'
+import { isExploringSampleData } from '../lib/sampleData'
 import { bodyweightFold, effectiveSetWeight } from '../lib/bodyweightLoad'
 import { attemptedNextRep, pickTopSet } from '../lib/setEffort'
 import { useBodyweightStore } from './bodyweight'
@@ -62,11 +63,23 @@ export interface WorkoutSet {
   /**
    * Bodyweight (lbs) folded into this set's effective load for a
    * bodyweight-loaded exercise (LIFT-834). Captured at log time so history stays
-   * stable as the lifter's weight drifts; absent for normal exercises. Persisted
-   * locally only — the stored `estimated1RM` already carries the fold, so it does
-   * not round-trip through Supabase (see `effectiveSetWeight`).
+   * stable as the lifter's weight drifts; absent for normal exercises. Synced
+   * (#1569), since another device cannot work it out from `estimated1RM`.
    */
   bodyweight?: number
+  /**
+   * The exercise row the server files this set under, when that is not the one
+   * it is shown under: a merge of same-named rows is for display only. Every
+   * write of the set keeps this parent (#1370, #1528). Set by each fetch, never
+   * sent as a field of its own.
+   */
+  exerciseId?: string
+  /**
+   * Part of the "Explore first" demo. It outlives the exercise's own `sample`
+   * flag, which goes with the first real set logged to it, so the demo's sets
+   * still never reach the account and can still be cleared (#1531).
+   */
+  sample?: boolean
   /**
    * The lifter went for one more rep past `reps` and missed it (#1271) — an
    * "8 + failed 9th" rather than a clean 8 re-racked with reps in reserve.
@@ -158,7 +171,8 @@ export function currentExerciseId(exercises: readonly Exercise[], id: string): s
 
 /**
  * An exercise `removeSampleExercises` took out, with the index it held, so the
- * sample-data undo can put it back where it was (LIFT-1527).
+ * sample-data undo can put it back where it was (LIFT-1527). For an exercise the
+ * user has made their own only its demo sets were taken, and it holds just those.
  */
 export interface RemovedExercise {
   exercise: Exercise
@@ -427,6 +441,7 @@ export const useWorkoutStore = defineStore('workout', () => {
 
   /** Re-read state from localStorage (called by cross-tab sync listener). */
   function _reloadFromStorage() {
+    reloadTombstones()
     exercises.value = load()
     _invalidateDayCounts()
     // On corrupt storage, keep the current in-memory value rather than resetting.
@@ -571,9 +586,14 @@ export const useWorkoutStore = defineStore('workout', () => {
     }
   }
 
-  /** Clear sample flag and push exercise + all its sets to Supabase. */
+  /**
+   * Clear the sample flag and push the exercise. Its demo sets keep a flag of
+   * their own and stay on the device (#1531). Sets are pushed only when the row
+   * was never the demo, i.e. an import an older build flagged (LIFT-1526).
+   */
   function _adoptExercise(exercise: Exercise) {
     delete exercise.sample
+    if (isExploringSampleData()) for (const set of exercise.sets) set.sample = true
     if (supabase && !isPreviewMode.value && _userId) {
       const userId = _userId
       _enqueueExerciseUpsert(exercise, userId)
@@ -589,6 +609,7 @@ export const useWorkoutStore = defineStore('workout', () => {
    */
   function _enqueueExerciseUpsert(exercise: Exercise, userId: string) {
     const row = _buildExerciseUpsert(exercise, userId)
+    if (exerciseMirror.isRestorePending(exercise.id)) return _enqueueRowRestore({ table: 'exercises', row })
     syncQueue.enqueue(
       `exercise:${exercise.id}`,
       () => supabase!.from('exercises').upsert(row),
@@ -604,18 +625,19 @@ export const useWorkoutStore = defineStore('workout', () => {
   function _buildSetUpsert(
     set: {
       id: string; date: string; weight: number; reps: number; estimated1RM: number
-      createdAt?: string; attemptedNextRep?: boolean
+      createdAt?: string; attemptedNextRep?: boolean; bodyweight?: number; exerciseId?: string
     },
     exerciseId: string,
     userId: string,
   ) {
     return {
-      id: set.id, user_id: userId, exercise_id: exerciseId,
+      id: set.id, user_id: userId, exercise_id: set.exerciseId ?? exerciseId,
       date: set.date, weight: set.weight, reps: set.reps,
       estimated_1rm: set.estimated1RM,
       // ALWAYS sent (like `bodyweight_loaded` on exercises) so un-toggling the
       // flag propagates instead of leaving a stale `true` on the server (#1271).
       attempted_next_rep: set.attemptedNextRep ?? false,
+      bodyweight: set.bodyweight ?? null,
       // Persist the real log-time timestamp so an offline set logged at 6pm but
       // synced hours later keeps its training time instead of the DB insert-time
       // default (#846). Omitted when absent so editing a legacy set (no local
@@ -626,11 +648,14 @@ export const useWorkoutStore = defineStore('workout', () => {
 
   /** Durable set upsert with a journaled descriptor (LIFT-706). */
   function _enqueueSetUpsert(
-    set: Parameters<typeof _buildSetUpsert>[0],
+    set: WorkoutSet,
     exerciseId: string,
     userId: string,
   ) {
+    if (set.sample) return
     const row = _buildSetUpsert(set, exerciseId, userId)
+    // Editing a set whose undo is still queued takes that write's place.
+    if (setMirror.isRestorePending(set.id)) return _enqueueRowRestore({ table: 'sets', row })
     syncQueue.enqueue(
       `set:${set.id}`,
       () => supabase!.from('sets').upsert(row),
@@ -697,7 +722,7 @@ export const useWorkoutStore = defineStore('workout', () => {
         }
         const wanted = new Set(setIds)
         for (const set of exercise.sets) {
-          if (wanted.has(set.id) && !landedSets.has(set.id)) {
+          if (wanted.has(set.id) && !set.sample && !landedSets.has(set.id)) {
             setRows.push(_buildSetUpsert(set, exercise.id, userId))
           }
         }
@@ -737,37 +762,69 @@ export const useWorkoutStore = defineStore('workout', () => {
   function _buildUpdateDescriptor<T extends SyncTable>(
     table: T,
     values: TablesUpdate<T>,
-    match: Record<string, string>,
+    match: Record<string, string | null>,
   ): SyncDescriptor {
     return { op: 'update', table, values, match } as SyncDescriptor
   }
 
-  function _enqueueSoftDelete(key: string, table: 'sets' | 'exercises', match: Record<string, string>) {
-    const deletedAt = new Date().toISOString()
+  function _enqueueSoftDelete(key: string, table: 'sets' | 'exercises', match: Record<string, string | null>, deletedAt = new Date().toISOString()) {
+    // Once the server has it, the tombstone has done its job. Left in place, it
+    // would delete the row a second time after another device brought it back.
+    const onLanded = () => {
+      if (match.id) removeTombstone(table === 'sets' ? 'sets' : TOMBSTONE_STORE, match.id)
+    }
     const values = { deleted_at: deletedAt }
     syncQueue.enqueueDelete(
       key,
       () => {
         let q = supabase!.from(table).update(values)
-        for (const [col, val] of Object.entries(match)) q = q.eq(col, val)
-        return q
+        for (const [col, val] of Object.entries(match)) q = val === null ? q.is(col, null) : q.eq(col, val)
+        return _whenLanded(q, onLanded)
       },
       _buildUpdateDescriptor(table, values, match),
     )
   }
 
   /** Durable soft-delete restore (UPDATE { deleted_at: null }) (LIFT-706). */
-  function _enqueueRestore(key: string, table: 'sets' | 'exercises', match: Record<string, string>) {
+  function _enqueueRestore(key: string, table: 'sets' | 'exercises', match: Record<string, string>, onLanded?: () => void) {
     const values = { deleted_at: null }
     syncQueue.enqueue(
       key,
       () => {
         let q = supabase!.from(table).update(values)
         for (const [col, val] of Object.entries(match)) q = q.eq(col, val)
-        return q
+        return _whenLanded(q, onLanded)
       },
       _buildUpdateDescriptor(table, values, match),
     )
+  }
+
+  /**
+   * Undo the delete of one row by sending the whole row, not just a cleared
+   * `deleted_at`. The delete took the place of whatever write was still queued
+   * for the row, so an edit made with no signal, or the row itself, would
+   * otherwise never reach the account.
+   */
+  function _enqueueRowRestore(
+    write:
+      | { table: 'sets'; row: ReturnType<typeof _buildSetUpsert> }
+      | { table: 'exercises'; row: ReturnType<typeof _buildExerciseUpsert> },
+  ) {
+    const onLanded = () => (write.table === 'sets' ? setMirror : exerciseMirror).restoreLanded([write.row.id])
+    if (write.table === 'sets') {
+      const row = { ...write.row, deleted_at: null }
+      syncQueue.enqueue(`set:${row.id}`, () => _whenLanded(supabase!.from('sets').upsert(row), onLanded), { op: 'upsert', table: 'sets', row })
+    } else {
+      const row = { ...write.row, deleted_at: null }
+      syncQueue.enqueue(`exercise:${row.id}`, () => _whenLanded(supabase!.from('exercises').upsert(row), onLanded), { op: 'upsert', table: 'exercises', row })
+    }
+  }
+
+  /** Run `onLanded` once the server has accepted the write. */
+  async function _whenLanded<R extends { error: unknown }>(write: PromiseLike<R>, onLanded?: () => void): Promise<R> {
+    const result = await write
+    if (!result.error) onLanded?.()
+    return result
   }
 
   // ── Actions ────────────────────────────────────────────────────────
@@ -781,6 +838,11 @@ export const useWorkoutStore = defineStore('workout', () => {
     _userId = userId
   }
 
+  /** The session ended but the data stays here (#1557): stop pushing. */
+  function unbindUser() {
+    _userId = null
+  }
+
   async function init(userId: string) {
     bindUser(userId)
     await _fetchFromSupabase()
@@ -789,6 +851,12 @@ export const useWorkoutStore = defineStore('workout', () => {
   async function _fetchFromSupabase() {
     if (!supabase || !_userId) return
     const userId = _userId
+
+    // A delete that lands while the read is out clears its tombstone, but the
+    // reply may still show the row.
+    const deletedAtStart = { exercises: tombstonedIds(TOMBSTONE_STORE), sets: tombstonedIds('sets') }
+    const isDeletedHere = (table: 'exercises' | 'sets', id: string) =>
+      deletedAtStart[table].has(id) || isTombstoned(table === 'sets' ? 'sets' : TOMBSTONE_STORE, id)
 
     syncing.value = true
     let exResult: Awaited<ReturnType<typeof exerciseMirror.read>>
@@ -829,21 +897,25 @@ export const useWorkoutStore = defineStore('workout', () => {
 
     // Follow deletions made on another device before anything is merged, so
     // nothing below can mistake those rows for ones the server is missing.
-    const liveSetIds = new Set(sets.map(s => s.id))
-    const isUnsent = (set: WorkoutSet) => !liveSetIds.has(set.id) && !serverSetsView.isDeleted(set.id)
+    const liveSets = new Map(sets.map(s => [s.id, s]))
+    const isUnsent = (set: WorkoutSet) => !set.sample && !liveSets.has(set.id) && !serverSetsView.isDeleted(set.id)
+    // Deleting an exercise deletes its sets, so one still there with a later
+    // stamp was logged since, on a device that did not know. The exercise comes
+    // back for it, or the set would sit where no device ever shows it.
+    const outlived = new Set(sets.filter(s => serverExercises.deletedBefore(s.exercise_id, s)).map(s => s.exercise_id))
     const localExercises = exercises.value
       .map(ex => ex.sets.some(s => serverSetsView.shouldRemove(s.id))
         ? { ...ex, sets: ex.sets.filter(s => !serverSetsView.shouldRemove(s.id)) }
         : ex)
-      // An exercise deleted elsewhere stays while it holds a set the server has
-      // never seen. That set was logged here and exists nowhere else.
-      .filter(ex => !serverExercises.shouldRemove(ex.id) || ex.sets.some(isUnsent))
+      // An exercise deleted elsewhere stays while it holds a set the server had
+      // not seen by then. That set was logged here and exists nowhere else.
+      .filter(ex => !serverExercises.shouldRemove(ex.id) || outlived.has(ex.id) || ex.sets.some(isUnsent))
 
     // Filter out tombstoned exercises (deleted offline, not yet synced)
     const remoteIds = new Set(remoteExData.map(ex => ex.id))
     cleanupTombstones(TOMBSTONE_STORE, remoteIds)
     const filteredExercises = remoteExData.filter(
-      ex => !isTombstoned(TOMBSTONE_STORE, ex.id)
+      ex => !isDeletedHere('exercises', ex.id)
     )
 
     // Map + validate remote rows at the boundary (LIFT-1135): every column is
@@ -860,7 +932,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     // under — what per-set conflict resolution reads below (LIFT-1523).
     const serverSets = new Map<string, ServerSetCopy>()
     for (const s of sets) {
-      if (isTombstoned('sets', s.id)) {
+      if (isDeletedHere('sets', s.id)) {
         // Re-enqueue the soft-delete for tombstoned sets still visible on remote
         _enqueueSoftDelete(`set:${s.id}`, 'sets', { id: s.id, user_id: userId })
         continue
@@ -895,8 +967,18 @@ export const useWorkoutStore = defineStore('workout', () => {
 
     // Merge with local state using last-write-wins conflict resolution
     // (#1 fix: local exercises now carry updated_at from mutations)
+    //
+    // A set shown under a merged duplicate goes back to its own row first, and
+    // returns with it below if the two still share a name. Left where it was, it
+    // would show twice once they no longer do.
+    const remoteExerciseIds = new Set(remoteExercises.map(ex => ex.id))
+    const belongsElsewhere = (set: WorkoutSet, exerciseId: string) => {
+      const parent = serverSets.get(set.id)?.exerciseId
+      return parent !== undefined && parent !== exerciseId && remoteExerciseIds.has(parent)
+    }
     const localWithTimestamps = localExercises.map(ex => ({
       ...ex,
+      sets: ex.sets.filter(set => !belongsElsewhere(set, ex.id)),
       updated_at: ex.updated_at || new Date(0).toISOString()
     }))
 
@@ -918,7 +1000,7 @@ export const useWorkoutStore = defineStore('workout', () => {
         const otherSets = (ex === localEx || ex.updated_at === localEx.updated_at) ? remoteEx.sets : localEx.sets
         let setsMerged = false
         for (const set of otherSets) {
-          if (!setIds.has(set.id) && !isTombstoned('sets', set.id)) {
+          if (!setIds.has(set.id) && !isDeletedHere('sets', set.id)) {
             ex.sets.push(set)
             setIds.add(set.id)
             setsMerged = true
@@ -969,6 +1051,16 @@ export const useWorkoutStore = defineStore('workout', () => {
     // the alternative, patching the union loop alone, would leave the same hole
     // open for any future path that adopts a remote set.
     restoreLocalOnlySetFields(deduped.exercises, localOnlySetFields)
+
+    // Note which row the server files each set under, where the merge above shows
+    // it under another, so a later write leaves it there (#1370, #1528).
+    for (const ex of deduped.exercises) {
+      for (const set of ex.sets) {
+        const parent = serverSets.get(set.id)?.exerciseId
+        if (parent && parent !== ex.id) set.exerciseId = parent
+        else delete set.exerciseId
+      }
+    }
 
     // Clear the bar weight the `bar_weight NOT NULL DEFAULT 45` column default
     // invented, on the server's copy of these rows as well as the local one
@@ -1034,7 +1126,8 @@ export const useWorkoutStore = defineStore('workout', () => {
       _enqueueBulkUpload(filteredLocalOnly.map(ex => ({
         exerciseId: ex.id,
         includeRow: true,
-        setIds: ex.sets.map(s => s.id),
+        // Sets it absorbed from a row the server has are already there (#1528).
+        setIds: ex.sets.filter(s => !remoteSetIds.has(s.id)).map(s => s.id),
       })))
     }
 
@@ -1046,8 +1139,11 @@ export const useWorkoutStore = defineStore('workout', () => {
       if (!serverExercises.isDeleted(ex.id)) continue
       const unsent = ex.sets.filter(isUnsent)
       if (unsent.length === 0) continue
-      _enqueueRestore(`exercise:${ex.id}`, 'exercises', { id: ex.id, user_id: userId })
+      outlived.add(ex.id)
       for (const set of unsent) _enqueueSetUpsert(set, ex.id, userId)
+    }
+    for (const id of outlived) {
+      if (!isDeletedHere('exercises', id)) _enqueueRestore(`exercise:${id}`, 'exercises', { id, user_id: userId })
     }
 
     // Push local-wins exercise ROWS back to Supabase (offline edits to the
@@ -1109,7 +1205,7 @@ export const useWorkoutStore = defineStore('workout', () => {
         // as already present on the server.
         if (!remoteExMap.has(ex.id)) continue
         for (const set of ex.sets) {
-          if (remoteSetIds.has(set.id) || serverSetsView.isDeleted(set.id) || isTombstoned('sets', set.id)) continue
+          if (remoteSetIds.has(set.id) || serverSetsView.isDeleted(set.id) || isDeletedHere('sets', set.id)) continue
           _enqueueSetUpsert(set, ex.id, userId)
         }
       }
@@ -1117,11 +1213,10 @@ export const useWorkoutStore = defineStore('workout', () => {
 
     // Process active tombstones: ensure pending deletes are synced
     const tombstoneExercises = remoteExData
-      .filter(ex => isTombstoned(TOMBSTONE_STORE, ex.id))
+      .filter(ex => isDeletedHere('exercises', ex.id))
     if (tombstoneExercises.length > 0) {
       for (const ex of tombstoneExercises) {
-        _enqueueSoftDelete(`exercise-sets:${ex.id}`, 'sets', { exercise_id: ex.id, user_id: userId })
-        _enqueueSoftDelete(`exercise:${ex.id}`, 'exercises', { id: ex.id, user_id: userId })
+        _syncDeleteExerciseRows([ex.id], userId)
       }
     }
   }
@@ -1350,7 +1445,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     weight: number,
     reps: number,
     dateStr?: string,
-    { sync = true, rpe, attemptedNextRep }: { sync?: boolean; rpe?: number; attemptedNextRep?: boolean } = {},
+    { sync = true, rpe, attemptedNextRep, bodyweight: recorded }: { sync?: boolean; rpe?: number; attemptedNextRep?: boolean; bodyweight?: number } = {},
   ): string | undefined {
     const exercise = exercises.value.find((e: Exercise) => e.id === exerciseId)
     if (!exercise) return undefined
@@ -1365,8 +1460,9 @@ export const useWorkoutStore = defineStore('workout', () => {
     const id = uuid()
     // For a bodyweight-loaded exercise, capture the lifter's current bodyweight
     // onto the set and fold it into the stored e1RM so PR/volume math counts the
-    // true load (LIFT-834). Normal exercises store nothing extra.
-    const bodyweight = exercise.bodyweightLoaded ? _currentBodyweight() : undefined
+    // true load (LIFT-834). Normal exercises store nothing extra. An imported
+    // set brings the one recorded when it was lifted (#1542).
+    const bodyweight = recorded ?? (exercise.bodyweightLoaded ? _currentBodyweight() : undefined)
     const estimated1RM = epley(effectiveSetWeight({ weight, bodyweight }, exercise), reps)
     // Real wall-clock log time, distinct from `date` (stamped end-of-day for the
     // chosen calendar day, no time-of-day, per #746). Drives time-of-day +
@@ -1416,14 +1512,32 @@ export const useWorkoutStore = defineStore('workout', () => {
    * - `logSet` is called with `sync: false`, which only skips its own
    *   per-set write: the whole import is uploaded by one `_enqueueBulkUpload`,
    *   with the exercise rows first. The store is persisted once.
+   * - A set that is already here is not added again (#1535): same exercise, day,
+   *   weight and reps. They are counted, so three equal sets in the file and
+   *   two here adds one. Returns how many were added and how many were here.
    */
   function importHistory(
     imported: readonly {
       name: string
       tags: readonly string[]
-      sets: readonly Pick<WorkoutSet, 'date' | 'weight' | 'reps' | 'rpe' | 'attemptedNextRep'>[]
+      bodyweightLoaded?: boolean
+      sets: readonly Pick<WorkoutSet, 'date' | 'weight' | 'reps' | 'rpe' | 'attemptedNextRep' | 'bodyweight'>[]
     }[],
-  ) {
+  ): { added: number; alreadyHere: number } {
+    let added = 0
+    let alreadyHere = 0
+    // `fround` because a weight that has been to the server comes back as a float4.
+    const sameLift = (set: Pick<WorkoutSet, 'date' | 'weight' | 'reps'>) =>
+      `${setDayKey(set.date)}|${Math.fround(set.weight)}|${set.reps}`
+    const here = new Map<string, Map<string, number>>()
+    for (const exercise of exercises.value) {
+      const counts = new Map<string, number>()
+      for (const set of exercise.sets) {
+        if (exercise.sample || set.sample) continue
+        counts.set(sameLift(set), (counts.get(sameLift(set)) ?? 0) + 1)
+      }
+      here.set(exercise.id, counts)
+    }
     const byName = new Map(exercises.value.map(e => [e.name.toLowerCase(), e]))
     const uploads: { exerciseId: string; includeRow: boolean; setIds: string[] }[] = []
     _batchPersist(() => {
@@ -1436,6 +1550,7 @@ export const useWorkoutStore = defineStore('workout', () => {
         let includeRow = false
         if (!exercise) {
           exercise = { id: uuid(), name, tags: [...entry.tags], sets: [], updated_at: new Date().toISOString() }
+          if (entry.bodyweightLoaded) exercise.bodyweightLoaded = true
           exercises.value.push(exercise)
           byName.set(name.toLowerCase(), exercise)
           includeRow = true
@@ -1444,11 +1559,20 @@ export const useWorkoutStore = defineStore('workout', () => {
           includeRow = true
         }
         const setIds: string[] = []
+        const counts = here.get(exercise.id)
         for (const set of entry.sets) {
+          const left = counts?.get(sameLift(set)) ?? 0
+          if (left > 0) {
+            counts!.set(sameLift(set), left - 1)
+            alreadyHere++
+            continue
+          }
+          added++
           const id = logSet(exercise.id, set.weight, set.reps, setDayKey(set.date), {
             sync: false,
             rpe: set.rpe,
             attemptedNextRep: set.attemptedNextRep,
+            bodyweight: set.bodyweight,
           })
           if (id) setIds.push(id)
         }
@@ -1458,6 +1582,7 @@ export const useWorkoutStore = defineStore('workout', () => {
       _persist()
     })
     _enqueueBulkUpload(uploads)
+    return { added, alreadyHere }
   }
 
   /**
@@ -1479,6 +1604,8 @@ export const useWorkoutStore = defineStore('workout', () => {
     const set = exercise.sets.find((s: WorkoutSet) => s.id === setId)
     if (!set) return
     if (exercise.sample) _adoptExercise(exercise)
+    // An edited demo set is the user's own now.
+    delete set.sample
     set.weight = weight
     set.reps = reps
     // Preserve the bodyweight captured at log time; only capture now if this set
@@ -1536,8 +1663,11 @@ export const useWorkoutStore = defineStore('workout', () => {
   }
 
   function restoreSet(exerciseId: string, set: WorkoutSet) {
-    const exercise = exercises.value.find((e: Exercise) => e.id === exerciseId)
+    // A sync since the delete may have merged the exercise into another row.
+    const currentId = currentExerciseId(exercises.value, exerciseId)
+    const exercise = exercises.value.find((e: Exercise) => e.id === currentId)
     if (!exercise) return
+    if (currentId !== exerciseId) set = { ...set, exerciseId: set.exerciseId ?? exerciseId }
     removeTombstone('sets', set.id)
     setMirror.markRestored([set.id])
     exercise.sets.push(set)
@@ -1545,14 +1675,18 @@ export const useWorkoutStore = defineStore('workout', () => {
     _publishExercises()
     _persist()
 
-    // Soft-delete restore: clear deleted_at on server. Uses the same key as
-    // deleteSet so an in-flight delete is superseded (last-write-wins). If
-    // the delete already flushed, this un-soft-deletes the row.
-    if (supabase && !isPreviewMode.value && _userId) {
-      _enqueueRestore(`set:${set.id}`, 'sets', { id: set.id, user_id: _userId })
+    // Same key as deleteSet, so a delete still in the queue is superseded. If it
+    // was already sent, this un-deletes the row.
+    if (supabase && !isPreviewMode.value && _userId && !set.sample) {
+      _enqueueRowRestore({ table: 'sets', row: _buildSetUpsert(set, exerciseId, _userId) })
     }
   }
 
+  /**
+   * Rename. The new name also goes to the same-named rows merged into this one:
+   * the user renamed what they see as a single exercise, and a row left with the
+   * old name would come back as a second one, taking its sets with it.
+   */
   function renameExercise(exerciseId: string, newName: string) {
     const trimmed = newName.trim()
     if (!trimmed) return
@@ -1566,6 +1700,14 @@ export const useWorkoutStore = defineStore('workout', () => {
 
     if (supabase && _userId) {
       _enqueueExerciseUpsert(exercise, _userId)
+      for (const id of exercise.mergedFrom ?? []) {
+        const match = { id, user_id: _userId }
+        syncQueue.enqueue(
+          `exercise-name:${id}`,
+          () => supabase!.from('exercises').update({ name: trimmed }).eq('id', match.id).eq('user_id', match.user_id),
+          _buildUpdateDescriptor('exercises', { name: trimmed }, match),
+        )
+      }
     }
   }
 
@@ -1612,12 +1754,12 @@ export const useWorkoutStore = defineStore('workout', () => {
     // back through the fetch filter and the exercise reappears with its sets.
     const serverIds = exerciseServerIds(exercises.value[idx])
     for (const id of serverIds) addTombstone(TOMBSTONE_STORE, id)
-    exercises.value.splice(idx, 1)
+    const [removed] = exercises.value.splice(idx, 1)
     _publishExercises()
     _persist()
 
     if (sync && supabase && !isPreviewMode.value && _userId) {
-      _syncDeleteExerciseRows(serverIds, _userId)
+      _syncDeleteExerciseRows(serverIds, _userId, removed.sets)
     }
   }
 
@@ -1627,9 +1769,16 @@ export const useWorkoutStore = defineStore('workout', () => {
    * (`syncDeleteExercise`) so the two can't disagree about which rows a delete
    * reaches — the drift that let a merged duplicate survive its own deletion.
    */
-  function _syncDeleteExerciseRows(serverIds: string[], userId: string) {
+  const _setsDeletedAt = new Map<string, string>()
+  const _droppedSetWrites = new Set<string>()
+  function _syncDeleteExerciseRows(serverIds: string[], userId: string, sets: readonly WorkoutSet[] = []) {
+    for (const key of syncQueue.discard(sets.map(s => `set:${s.id}`))) _droppedSetWrites.add(key)
     for (const id of serverIds) {
-      _enqueueSoftDelete(`exercise-sets:${id}`, 'sets', { exercise_id: id, user_id: userId })
+      // One stamp for all the sets that go with the exercise, so an undo can
+      // bring back those and leave the ones deleted earlier alone.
+      const stamp = _setsDeletedAt.get(id) ?? new Date().toISOString()
+      _setsDeletedAt.set(id, stamp)
+      _enqueueSoftDelete(`exercise-sets:${id}`, 'sets', { exercise_id: id, user_id: userId, deleted_at: null }, stamp)
       _enqueueSoftDelete(`exercise:${id}`, 'exercises', { id, user_id: userId })
     }
   }
@@ -1650,18 +1799,23 @@ export const useWorkoutStore = defineStore('workout', () => {
     _publishExercises()
     _persist()
 
-    // Soft-delete restore: clear deleted_at on both the exercise and its sets.
-    // Uses the same keys as deleteExercise so in-flight deletes are superseded.
-    // If the delete already flushed, these un-soft-delete.
-    //
-    // Note: restoring sets by exercise_id will also resurrect sets that were
-    // individually soft-deleted before the exercise delete. Edge case; the
-    // alternative (tracking per-cascade timestamps) is complexity without
-    // matching benefit for immediate-undo UX.
-    if (supabase && !isPreviewMode.value && _userId) {
+    // Same keys as deleteExercise, so deletes still in the queue are superseded.
+    // Usually nothing was sent yet and the sets are untouched. If it was, only
+    // the sets deleted with the exercise come back.
+    if (supabase && !isPreviewMode.value && _userId && !exercise.sample) {
       for (const id of serverIds) {
-        _enqueueRestore(`exercise-sets:${id}`, 'sets', { exercise_id: id, user_id: _userId })
-        _enqueueRestore(`exercise:${id}`, 'exercises', { id, user_id: _userId })
+        const sets = exercise.sets.filter(s => (s.exerciseId ?? exercise.id) === id)
+        const setIds = sets.map(s => s.id)
+        const stamp = _setsDeletedAt.get(id)
+        if (stamp) {
+          _enqueueRestore(`exercise-sets:${id}`, 'sets', { exercise_id: id, user_id: _userId, deleted_at: stamp }, () => {
+            _setsDeletedAt.delete(id)
+            setMirror.restoreLanded(setIds)
+          })
+          for (const set of sets) if (_droppedSetWrites.delete(`set:${set.id}`)) _enqueueSetUpsert(set, exercise.id, _userId)
+        } else setMirror.restoreLanded(setIds)
+        if (id === exercise.id) _enqueueRowRestore({ table: 'exercises', row: _buildExerciseUpsert(exercise, _userId) })
+        else _enqueueRestore(`exercise:${id}`, 'exercises', { id, user_id: _userId }, () => exerciseMirror.restoreLanded([id]))
       }
     }
   }
@@ -1678,41 +1832,60 @@ export const useWorkoutStore = defineStore('workout', () => {
    * and no enqueue. The sample-data banner used to call `deleteExercise` on
    * EVERY exercise instead, which soft-deleted the user's real ones on the
    * server, including a sample exercise a real set had already adopted, along
-   * with that set. Anything adopted is real now and is left alone.
+   * with that set. An adopted exercise is real now and stays; only the demo
+   * sets still in it go (#1531).
    */
   function removeSampleExercises(): RemovedExercise[] {
     const removed: RemovedExercise[] = []
     const kept: Exercise[] = []
     exercises.value.forEach((exercise, index) => {
-      if (exercise.sample) removed.push({ exercise, index })
-      else kept.push(exercise)
+      if (exercise.sample) {
+        removed.push({ exercise, index })
+        return
+      }
+      const demoSets = exercise.sets.filter(s => s.sample)
+      if (demoSets.length > 0) {
+        removed.push({ exercise: { ...exercise, sets: demoSets }, index })
+        exercise.sets = exercise.sets.filter(s => !s.sample)
+      }
+      kept.push(exercise)
     })
     if (removed.length === 0) return removed
     exercises.value = kept
     _invalidateDayCounts()
+    _publishExercises()
     _persist()
     return removed
   }
 
   /**
    * Undo `removeSampleExercises`, putting each exercise back at the index it
-   * held. Local-only for the same reason the removal is. An id that is already
-   * present is skipped, so a second undo cannot duplicate a row.
+   * held, or its demo sets back into it. Local-only for the same reason the
+   * removal is. What is already present is skipped, so a second undo cannot
+   * duplicate anything.
    */
   function restoreSampleExercises(removed: readonly RemovedExercise[]) {
-    const present = new Set(exercises.value.map(e => e.id))
+    const present = new Map(exercises.value.map(e => [e.id, e]))
     const next = [...exercises.value]
     // Re-inserting in ascending index order rebuilds the original order exactly
     // when nothing else changed in between; if something did, the clamp keeps
     // every row, just not necessarily in its old slot.
     for (const { exercise, index } of [...removed].sort((a, b) => a.index - b.index)) {
-      if (present.has(exercise.id)) continue
+      const existing = present.get(exercise.id)
+      if (existing) {
+        const ids = new Set(existing.sets.map(s => s.id))
+        existing.sets = [...exercise.sets.filter(s => !ids.has(s.id)), ...existing.sets]
+          .sort((a, b) => a.date.slice(0, 10).localeCompare(b.date.slice(0, 10)))
+        continue
+      }
+      // The user's own exercise, deleted since: its demo sets have no home.
+      if (!exercise.sample) continue
       next.splice(Math.min(index, next.length), 0, exercise)
-      present.add(exercise.id)
+      present.set(exercise.id, exercise)
     }
-    if (next.length === exercises.value.length) return
     exercises.value = next
     _invalidateDayCounts()
+    _publishExercises()
     _persist()
   }
 
@@ -1762,9 +1935,9 @@ export const useWorkoutStore = defineStore('workout', () => {
    * from `exercises.value`, so `mergedFrom` can only arrive from the copy the
    * undo toast is holding.
    */
-  function syncDeleteExercise(exercise: Pick<Exercise, 'id' | 'mergedFrom'>) {
+  function syncDeleteExercise(exercise: Pick<Exercise, 'id' | 'mergedFrom' | 'sets'>) {
     if (supabase && _userId) {
-      _syncDeleteExerciseRows(exerciseServerIds(exercise), _userId)
+      _syncDeleteExerciseRows(exerciseServerIds(exercise), _userId, exercise.sets)
     }
   }
 
@@ -2385,6 +2558,7 @@ export const useWorkoutStore = defineStore('workout', () => {
     // Actions
     $reset,
     bindUser,
+    unbindUser,
     init,
     // Exposed so a recovered connection / session can re-run the read without
     // re-running init's migration work (LIFT-1226).

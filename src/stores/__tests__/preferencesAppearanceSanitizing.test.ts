@@ -55,6 +55,7 @@ vi.mock('../../lib/syncQueue', () => ({
 
 vi.mock('../../lib/durableStorage', () => ({
   backupToIDB: vi.fn(),
+  updateInIDB: vi.fn(),
 }))
 
 import { usePreferencesStore } from '../preferences'

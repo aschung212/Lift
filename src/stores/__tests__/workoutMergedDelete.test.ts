@@ -31,7 +31,7 @@ const localStorageMock = getLocalStorageMock()
 
 const { fakeSupabase } = await vi.hoisted(async () => {
   const { createFakeSupabase } = await import('../../__tests__/fakeSupabase')
-  return { fakeSupabase: createFakeSupabase({ mode: 'ok' }) }
+  return { fakeSupabase: createFakeSupabase({ mode: 'ok', serverClock: () => new Date().toISOString() }) }
 })
 
 vi.mock('../../lib/supabase', () => ({
@@ -47,7 +47,7 @@ vi.mock('../../lib/syncQueue', () => {
     Promise.resolve(op()).catch(() => {})
   }
   return {
-    syncQueue: { enqueue: vi.fn(invoke), enqueueDelete: vi.fn(invoke), clear: vi.fn() },
+    syncQueue: { enqueue: vi.fn(invoke), enqueueDelete: vi.fn(invoke), discard: vi.fn(() => []), clear: vi.fn() },
   }
 })
 

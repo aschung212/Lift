@@ -7,6 +7,7 @@ import { getLocalStorageMock } from '../../__tests__/helpers'
 
 vi.mock('../../lib/durableStorage', () => ({
   backupToIDB: vi.fn(),
+  updateInIDB: vi.fn(),
 }))
 
 const localStorageMock = getLocalStorageMock()

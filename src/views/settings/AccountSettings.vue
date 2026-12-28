@@ -54,6 +54,7 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { useAuth } from '../../composables/useAuth'
 import { useAnalytics } from '../../composables/useAnalytics'
 import { useFocusTrap } from '../../composables/useFocusTrap'
+import { syncQueueStats } from '../../lib/syncActivity'
 
 const emit = defineEmits<{
   /** SettingsSheet hosts the one confirmation dialog. */
@@ -111,12 +112,17 @@ async function executeDeleteAccount() {
   }
 }
 
+// Signing out wipes the device, so say when that loses something (#1557).
+const unsentChanges = computed(() => Math.max(syncQueueStats.value.pending, syncQueueStats.value.journaled))
+
 function confirmSignOut() {
   // App.vue routes a guest here to `exitGuestMode()`, which keeps every logged
   // workout on the device — so say so, next to a row that erases them.
   const message = isGuest.value
     ? 'Exit guest mode? Your workouts stay on this device.'
-    : 'Sign out?'
+    : unsentChanges.value > 0
+      ? `Sign out? ${unsentChanges.value === 1 ? '1 change has' : `${unsentChanges.value} changes have`} not reached your account yet and will be lost.`
+      : 'Sign out?'
   emit('confirm', message, () => {
     emit('close')
     emit('sign-out')

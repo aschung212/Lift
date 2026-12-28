@@ -1,4 +1,5 @@
 import type { Exercise } from '../stores/workout'
+import { setDayKey } from './dates'
 
 interface BodyweightEntry {
   date: string
@@ -22,11 +23,15 @@ export interface JsonExportData extends ExportMetadata {
   exercises: {
     name: string
     tags: string[]
+    /** The lifter's bodyweight counts toward the load; `weight` is what was added. */
+    bodyweightLoaded?: boolean
     sets: {
       date: string
       weight: number
       reps: number
       estimated1RM: number
+      /** The lifter's own weight when a bodyweight-loaded set was logged. */
+      bodyweight?: number
       rpe?: number
       /** Went for one more rep past `reps` and missed it (#1271); omitted when re-racked. */
       attemptedNextRep?: boolean
@@ -56,11 +61,13 @@ export function buildJsonExport(
     exercises: exercises.map(e => ({
       name: e.name,
       tags: e.tags,
+      ...(e.bodyweightLoaded ? { bodyweightLoaded: true } : {}),
       sets: e.sets.map(s => ({
         date: s.date,
         weight: s.weight,
         reps: s.reps,
         estimated1RM: s.estimated1RM,
+        ...(s.bodyweight != null ? { bodyweight: s.bodyweight } : {}),
         ...(s.rpe != null ? { rpe: s.rpe } : {}),
         ...(s.attemptedNextRep ? { attemptedNextRep: true } : {}),
       })),
@@ -111,18 +118,18 @@ export function buildCsvExport(
     // header so re-imports never guess (LIFT-1215). importLogbook accepts both
     // the labeled header and the legacy bare "Weight" for old exports.
     `# Logbook Export — ${timestamp} — v${metadata.appVersion} — ${metadata.userIdHash} — weights in lbs`,
-    // "Went For Next Rep" is appended LAST so every column an older importer
-    // looks up by header keeps its meaning; importLogbook resolves by name, and
-    // third-party tools that read by position ignore the trailing field.
-    'Exercise,Date,Weight (lbs),Reps,Estimated 1RM,Tags,RPE,Went For Next Rep',
+    // New columns are appended LAST so every column an older importer looks up
+    // by header keeps its meaning; importLogbook resolves by name, and
+    // third-party tools that read by position ignore the trailing fields.
+    'Exercise,Date,Weight (lbs),Reps,Estimated 1RM,Tags,RPE,Went For Next Rep,Bodyweight Loaded,Lifter Weight (lbs)',
   ]
   for (const ex of exercises) {
     for (const s of ex.sets) {
-      const date = s.date.slice(0, 10)
+      const date = setDayKey(s.date)
       const tags = ex.tags.join(';')
       const rpe = s.rpe != null ? String(s.rpe) : ''
       const attempted = s.attemptedNextRep ? 'yes' : ''
-      lines.push(`${csvEscape(ex.name)},${date},${s.weight},${s.reps},${s.estimated1RM},${csvEscape(tags)},${rpe},${attempted}`)
+      lines.push(`${csvEscape(ex.name)},${date},${s.weight},${s.reps},${s.estimated1RM},${csvEscape(tags)},${rpe},${attempted},${ex.bodyweightLoaded ? 'yes' : ''},${s.bodyweight ?? ''}`)
     }
   }
   if (bodyweight.length > 0) {

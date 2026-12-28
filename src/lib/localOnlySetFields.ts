@@ -36,7 +36,7 @@ import type { Exercise, WorkoutSet } from '../stores/workout'
  * localStorage (and the IDB mirror) like everything else, so they survive a
  * reload — only the remote round-trip cannot carry them.
  */
-export const LOCAL_ONLY_SET_FIELDS = ['rpe', 'bodyweight'] as const
+export const LOCAL_ONLY_SET_FIELDS = ['rpe', 'exerciseId', 'sample'] as const
 
 export type LocalOnlySetField = (typeof LOCAL_ONLY_SET_FIELDS)[number]
 
@@ -63,7 +63,7 @@ export function captureLocalOnlySetFields(
         const value = set[field]
         if (value === undefined) continue
         fields ??= {}
-        fields[field] = value
+        Object.assign(fields, { [field]: value })
       }
       if (fields) captured.set(set.id, fields)
     }
@@ -97,7 +97,7 @@ export function restoreLocalOnlySetFields(
       for (const field of LOCAL_ONLY_SET_FIELDS) {
         const value = fields[field]
         if (value === undefined || set[field] !== undefined) continue
-        set[field] = value
+        Object.assign(set, { [field]: value })
         restored++
       }
     }

@@ -37,6 +37,7 @@ vi.mock('../../lib/syncQueue', () => ({
 vi.mock('../../lib/crossTabSync', () => ({
   broadcastStoreUpdate: vi.fn(),
   broadcastSyncStatus: vi.fn(),
+  broadcastQueuedWrites: vi.fn(),
 }))
 
 vi.mock('../../lib/logger', () => ({

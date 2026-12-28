@@ -43,7 +43,7 @@
       </div>
       <div v-if="importResult" class="settingsImportResult" role="status">
         <span v-if="importResult.error" class="settingsImportError">{{ importResult.error }}</span>
-        <span v-else class="settingsImportSuccess">Imported {{ importResult.exercises }} exercise{{ importResult.exercises !== 1 ? 's' : '' }} with {{ importResult.sets }} sets ({{ importResult.format }})</span>
+        <span v-else class="settingsImportSuccess">Imported {{ importResult.exercises }} exercise{{ importResult.exercises !== 1 ? 's' : '' }} with {{ importResult.sets }} new set{{ importResult.sets !== 1 ? 's' : '' }} ({{ importResult.format }}).{{ importResult.alreadyHere ? ` ${importResult.alreadyHere} already in Logbook.` : '' }}</span>
       </div>
     </div>
 
@@ -176,7 +176,7 @@ function downloadFile(filename: string, content: string, mimeType: string) {
 
 // ── CSV Import ──────────────────────────────────────────────────
 const importFileInput = ref<HTMLInputElement | null>(null)
-const importResult = ref<{ exercises: number; sets: number; format: string; error?: string } | null>(null)
+const importResult = ref<{ exercises: number; sets: number; alreadyHere?: number; format: string; error?: string } | null>(null)
 
 function triggerImport() {
   importResult.value = null
@@ -194,8 +194,8 @@ function handleImportFile(event: Event) {
       importResult.value = { exercises: 0, sets: 0, format: 'unknown', error: 'Unrecognized format. Supported: Strong, Hevy, Logbook CSV.' }
       return
     }
-    workoutStore.importHistory(result.exercises)
-    importResult.value = { exercises: result.exercises.length, sets: result.totalSets, format: result.format }
+    const { added, alreadyHere } = workoutStore.importHistory(result.exercises)
+    importResult.value = { exercises: result.exercises.length, sets: added, alreadyHere, format: result.format }
     logEvent('data_import', { format: result.format, exercises: result.exercises.length, sets: result.totalSets })
   }
   reader.readAsText(file)

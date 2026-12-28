@@ -8,6 +8,7 @@
 | `npm run eval:speed` | Tap to next screen update for four actions, with 500 and 5,000 sets, on a processor slowed four times |
 | `npm run eval:contrast` | Text contrast as drawn, on five screens in every theme, light and dark |
 | `npm run eval:simplicity` | How much code there is to understand |
+| `npm run eval:data` | Data safety: how many drills and random histories end with no set lost, doubled or changed. Not part of the scorecard, because `npm test` already fails on it |
 
 `npm run eval:deploy` is separate from the scorecard, because it scores past merges rather than your working copy: how long each took to go live, and which jobs decided it. It needs the `gh` CLI, signed in.
 
@@ -34,6 +35,21 @@ HISTORY=~/Downloads/logbook-export.json MISSES=30 npm run eval:replay   # list t
 ### Climbing it
 
 A climb is a loop, not one change: list the misses, try one rule, keep it only if it earns its place, and go again on top of what was kept. Keep a rule when it gains at least half a point and helps in most of five separate stretches of the history. Stop at the target, or after three ideas in a row that fail that test. Score the hidden weeks once, at the end. What was tried and dropped is in [`architecture/training.md`](architecture/training.md).
+
+## Data safety
+
+The score is how many drills pass, and it has to be all of them. A drill is something that happens to a real lifter: training through a dead spot, using two phones, opening a second tab, letting a session expire, importing the same file twice. `src/__tests__/dataSafety/world.ts` gives each device its own localStorage, IndexedDB and tabs, and runs the app's real stores, sync queue and sign-in on it against one shared fake server.
+
+Drills only cover what somebody thought of, so `dataSafetyRandom.test.ts` plays random histories on two phones and checks the same rule at the end. `npm test` plays 12 and `npm run eval:data` plays 500:
+
+```sh
+DATA_SAFETY_SEEDS=6000 npm run eval:data
+DATA_SAFETY_FIRST_SEED=2150 DATA_SAFETY_SEEDS=1 npm run eval:data   # play one again
+```
+
+A failure prints its steps. Reproduce it as a drill, fix it, and go again. The first run of the loop (December 2026) went from 10 of 20 drills to all 31, and the random histories turned up seven bugs nobody had reported.
+
+What it does not cover: the fake server answers instantly and in order, so races between two requests are out of its reach. And when two phones change the same set, either change may win. The check is only that one of them does.
 
 ## Simplicity
 

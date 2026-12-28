@@ -47,6 +47,7 @@ vi.mock('../lib/supabase', () => ({
 // and both the queue and the store depend on several of its exports.) (LIFT-1010)
 vi.mock('../lib/durableStorage', () => ({
   backupToIDB: vi.fn(),
+  updateInIDB: vi.fn(),
   restoreFromIDB: vi.fn(() => Promise.resolve(null)),
 }))
 
@@ -185,14 +186,16 @@ describe('Sync Pipeline Integration (LIFT-654 / LIFT-1010)', () => {
       vi.clearAllMocks()
 
       store.deleteSet(exerciseId, setId)
+      // The tombstone lasts until the server has the delete.
+      expect(isTombstoned('sets', setId)).toBe(true)
       await tick()
 
       // 1. Set removed from store
       const exercise = store.exercises.find(e => e.id === exerciseId)!
       expect(exercise.sets).toHaveLength(0)
 
-      // 2. Tombstone recorded
-      expect(isTombstoned('sets', setId)).toBe(true)
+      // 2. The delete landed, so its tombstone is gone
+      expect(isTombstoned('sets', setId)).toBe(false)
 
       // 3. localStorage persisted (set gone)
       const stored = JSON.parse(localStorageMock.getItem('workout-exercises') as string)

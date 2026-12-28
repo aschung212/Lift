@@ -2768,7 +2768,7 @@ describe('Invariant: every WorkoutSet field is synced or locally preserved (#135
     // `bodyweight` both carry multi-line blocks that name other fields.
     expect(fields.has('createdAt')).toBe(true)
     expect(mappedFields(REMOTE_ROWS, 'export function mapRemoteSet').has('estimated1RM')).toBe(true)
-    expect(preservedFields()).toEqual(new Set(['rpe', 'bodyweight']))
+    expect(preservedFields()).toEqual(new Set(['rpe', 'exerciseId', 'sample']))
   })
 
   it('the derivation flags a field that is neither synced nor preserved (self-test)', () => {
