@@ -55,7 +55,7 @@ const MIN_TAG_SHARE = 0.15
 /** Shrinks a signal that rests on very little evidence. */
 const PRIOR = 0.5
 
-interface Session extends SessionCombo {
+export interface Session extends SessionCombo {
   day: string
   /** Sets per exercise, for checking a combo against today's work so far. */
   work: Map<Exercise, number>
@@ -124,7 +124,8 @@ const similarity = (a: SessionCombo, b: SessionCombo): number =>
 
 const comboKey = (c: SessionCombo): string => JSON.stringify([c.gym, [...c.tags].sort()])
 
-function readSessions(input: SuggestionInput): Session[] {
+/** Past training days, oldest first, each described by its gym and tags. */
+export function readSessions(input: SuggestionInput): Session[] {
   const { exercises, knownGyms, gymByDay, todayKey } = input
   const workByDay = new Map<string, Map<Exercise, number>>()
   const exercisesPerTag = new Map<string, number>()

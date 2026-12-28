@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { followPlan, isSameSet, type PlannedSet } from '../nextSet'
+import { continueSets, followPlan, isSameSet, type PlannedSet } from '../nextSet'
 
 /** "185x8 185x8" → planned sets. */
 function sets(text: string): PlannedSet[] {
@@ -56,5 +56,29 @@ describe('isSameSet', () => {
   it('compares weight with tolerance and reps exactly', () => {
     expect(isSameSet({ weightLbs: 220.46, reps: 5 }, { weightLbs: 220.5, reps: 5 })).toBe(true)
     expect(isSameSet({ weightLbs: 185, reps: 5 }, { weightLbs: 185, reps: 6 })).toBe(false)
+  })
+})
+
+describe('continueSets', () => {
+  const after = (today: string, heaviestBefore: number | null = null) => {
+    const n = continueSets(sets(today), heaviestBefore)
+    return n && `${n.weightLbs}x${n.reps}`
+  }
+
+  it.each([
+    ['has nothing to go on before the first set', '', null],
+    ['repeats a single set', '95x10', '95x10'],
+    ['goes up by the same step, at the same reps', '60x15 90x12', '120x12'],
+    ['uses the latest step', '45x10 135x10 185x8', '235x8'],
+    ['repeats straight sets', '135x10 185x8 185x8', '185x8'],
+    ['repeats after a back-off set', '185x8 225x5 135x12', '135x12'],
+    ['does not read kg rounding drift as a climb', '220.46x5 220.5x5', '220.5x5'],
+  ])('%s', (_name, today, expected) => {
+    expect(after(today)).toBe(expected)
+  })
+
+  it('climbs up to the heaviest earlier set and not past it', () => {
+    expect(after('135x8 185x8', 235)).toBe('235x8')
+    expect(after('135x8 185x8', 225)).toBe('185x8')
   })
 })
