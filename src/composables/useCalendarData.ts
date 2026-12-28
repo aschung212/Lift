@@ -155,7 +155,6 @@ export function useCalendarData(options: UseCalendarDataOptions) {
 
   return {
     trainingMap,
-    prMap,
     daySummary,
     isPRExercise,
     hasPR,

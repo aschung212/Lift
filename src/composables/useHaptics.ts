@@ -11,8 +11,6 @@
 
 import { usePreferencesStore } from '../stores/preferences'
 
-type ImpactStyle = 'light' | 'medium' | 'heavy'
-
 interface CapacitorHaptics {
   impact(options: { style: string }): Promise<void>
   notification(options: { type: string }): Promise<void>
@@ -53,57 +51,21 @@ function vibrate(ms: number | number[]): void {
   }
 }
 
-async function impact(style: ImpactStyle = 'light'): Promise<void> {
+/** `fallback` is the vibration used where there is no native haptic engine. */
+async function play(native: (haptics: CapacitorHaptics) => Promise<void>, fallback: number | number[]): Promise<void> {
   if (!hapticsAllowed()) return
   const haptics = await getCapacitorHaptics()
-  if (haptics) {
-    const styleMap: Record<ImpactStyle, string> = {
-      light: 'Light',
-      medium: 'Medium',
-      heavy: 'Heavy',
-    }
-    await haptics.impact({ style: styleMap[style] })
-    return
-  }
-  // Web Vibration API fallback
-  const durationMap: Record<ImpactStyle, number> = { light: 10, medium: 25, heavy: 40 }
-  vibrate(durationMap[style])
-}
-
-async function notification(type: 'success' | 'warning' | 'error' = 'success'): Promise<void> {
-  if (!hapticsAllowed()) return
-  const haptics = await getCapacitorHaptics()
-  if (haptics) {
-    const typeMap: Record<string, string> = {
-      success: 'Success',
-      warning: 'Warning',
-      error: 'Error',
-    }
-    await haptics.notification({ type: typeMap[type] })
-    return
-  }
-  // Web Vibration API fallback — pattern varies by type
-  const patternMap: Record<string, number | number[]> = {
-    success: [15, 50, 15],
-    warning: [30, 50, 30],
-    error: [50, 30, 50, 30, 50],
-  }
-  vibrate(patternMap[type])
+  if (haptics) await native(haptics)
+  else vibrate(fallback)
 }
 
 export function useHaptics() {
   return {
     /** Light tap — use for routine actions like logging a set */
-    impactLight: () => impact('light'),
-    /** Medium tap — use for notable events like a new PR */
-    impactMedium: () => impact('medium'),
+    impactLight: () => play(h => h.impact({ style: 'Light' }), 10),
     /** Heavy tap — use for significant milestones */
-    impactHeavy: () => impact('heavy'),
+    impactHeavy: () => play(h => h.impact({ style: 'Heavy' }), 40),
     /** Success notification pattern — use for PR celebrations */
-    notifySuccess: () => notification('success'),
-    /** Warning notification pattern */
-    notifyWarning: () => notification('warning'),
-    /** Error notification pattern */
-    notifyError: () => notification('error'),
+    notifySuccess: () => play(h => h.notification({ type: 'Success' }), [15, 50, 15]),
   }
 }

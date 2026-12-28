@@ -13,8 +13,6 @@
 
 import { ref, onUnmounted } from 'vue'
 
-const PERMISSION_KEY = 'notification-permission-asked'
-
 /** A single notification action button (subset of the DOM NotificationAction type). */
 export interface NotifAction {
   action: string
@@ -62,9 +60,7 @@ async function requestPermission(): Promise<boolean> {
   if (hasPermission()) return true
   if (isDenied()) return false
 
-  const result = await Notification.requestPermission()
-  localStorage.setItem(PERMISSION_KEY, 'true')
-  return result === 'granted'
+  return await Notification.requestPermission() === 'granted'
 }
 
 /**
@@ -126,11 +122,6 @@ async function notify(
   }
 }
 
-/** Whether we've already asked the user for permission in a previous session */
-function hasAskedBefore(): boolean {
-  return localStorage.getItem(PERMISSION_KEY) === 'true'
-}
-
 /**
  * Tracks whether the document was backgrounded since calling `startTracking()`.
  * Used by the rest timer to know if a notification should fire even though the
@@ -162,13 +153,5 @@ export function useBackgroundTracker() {
 }
 
 export function useNotification() {
-  return {
-    isSupported,
-    hasPermission,
-    isDenied,
-    isBackgrounded,
-    hasAskedBefore,
-    requestPermission,
-    notify,
-  }
+  return { isSupported, requestPermission, notify }
 }

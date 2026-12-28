@@ -30,10 +30,8 @@ export const GRAPH_DEFAULTS = {
 export interface SVGTimeSeriesOptions {
   /** Override the time axis range instead of deriving from data endpoints. */
   timeRange?: Ref<{ t0: number; t1: number } | null>
-  /** Values to include in the y-axis range calculation (e.g. goal lines). */
+  /** Values to include in the y-axis range (e.g. goal lines), stretching it by at most the data's own range. */
   extraYValues?: Ref<number[]>
-  /** Cap y-axis expansion from extraYValues to N× the data range. Default 1. */
-  extraYExpansionFactor?: number
 }
 
 /** Geometry for a floating value-readout bubble anchored to a chart point. */
@@ -60,7 +58,6 @@ export function useSVGTimeSeries(
   const chartW = W - PAD_L - PAD_R
   const chartH = H - PAD_T - PAD_B
   const today = useToday()
-  const expansionFactor = options.extraYExpansionFactor ?? 1
 
   const minVal = computed(() => {
     const vals = data.value.map(d => d.value)
@@ -72,7 +69,7 @@ export function useSVGTimeSeries(
     const dataRange = dataMax - dataMin || 1
     let min = dataMin
     for (const g of extras) {
-      if (g < dataMin) min = Math.max(g, dataMin - dataRange * expansionFactor)
+      if (g < dataMin) min = Math.max(g, dataMin - dataRange)
     }
     return min
   })
@@ -87,7 +84,7 @@ export function useSVGTimeSeries(
     const dataRange = dataMax - dataMin || 1
     let max = dataMax
     for (const g of extras) {
-      if (g > dataMax) max = Math.min(g, dataMax + dataRange * expansionFactor)
+      if (g > dataMax) max = Math.min(g, dataMax + dataRange)
     }
     return max
   })

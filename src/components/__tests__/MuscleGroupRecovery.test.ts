@@ -5,9 +5,9 @@ import MuscleGroupRecovery from '../MuscleGroupRecovery.vue'
 import type { TagRecovery } from '../../composables/useTagRecovery'
 
 const sampleRecovery: TagRecovery[] = [
-  { tag: 'Legs', lastTrainedDate: '2026-04-08', hoursSince: 72, daysSince: 3, recoveryDays: 3, status: 'recovered' },
-  { tag: 'Chest', lastTrainedDate: '2026-04-09', hoursSince: 48, daysSince: 2, recoveryDays: null, status: 'unknown' },
-  { tag: 'Shoulders', lastTrainedDate: '2026-04-10', hoursSince: 24, daysSince: 1, recoveryDays: 2, status: 'recovering' },
+  { tag: 'Legs', lastTrainedDate: '2026-04-08', daysSince: 3, recoveryDays: 3, status: 'recovered' },
+  { tag: 'Chest', lastTrainedDate: '2026-04-09', daysSince: 2, recoveryDays: null, status: 'unknown' },
+  { tag: 'Shoulders', lastTrainedDate: '2026-04-10', daysSince: 1, recoveryDays: 2, status: 'recovering' },
 ]
 
 function mountRecovery(props?: Partial<{ recovery: TagRecovery[]; hiddenCount: number; hiddenTags: string[] }>) {
