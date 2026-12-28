@@ -231,6 +231,7 @@ All interactive elements meet Apple's 44pt minimum touch target. Font sizes are 
 ```bash
 npm test           # run all tests
 npx vitest --ui    # interactive test explorer
+npm run scorecard  # logging, speed and contrast scores (docs/evals.md)
 ```
 
 ### CI Pipeline

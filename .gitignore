@@ -32,6 +32,9 @@ playwright-report/
 .vscode/
 .idea/
 
+# Training exports, used by the evals (docs/evals.md)
+logbook-export-*
+
 # migration output
 scripts/output/
 

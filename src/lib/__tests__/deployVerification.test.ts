@@ -1457,6 +1457,7 @@ const TOP_LEVEL_DEPLOYABILITY: Record<string, Deployability> = {
   'supabase': 'skip',
   'test-results': 'skip',
   'vitest.browser.config.js': 'skip',
+  'vitest.evals.config.js': 'skip',
   'vitest.config.js': 'skip',
   'vitest.integration.config.js': 'skip',
 }
