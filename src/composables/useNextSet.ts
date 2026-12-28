@@ -1,7 +1,7 @@
 import { computed, onUnmounted, ref, type ComputedRef } from 'vue'
 import { useWorkoutStore } from '../stores/workout'
 import { setDayKey } from '../lib/dates'
-import { followPlan, isSameSet, isSameWeight, type PlannedSet } from '../lib/nextSet'
+import { continueSets, followPlan, isSameSet, isSameWeight, type PlannedSet } from '../lib/nextSet'
 import { useToday } from '../lib/today'
 import { useHaptics } from './useHaptics'
 import { useWeightUnit } from './useWeightUnit'
@@ -12,8 +12,8 @@ import type { UsualLadderState } from './useUsualLadder'
 /**
  * The set the lifter is most likely about to do, offered as a one-tap save.
  *
- * It comes from the routine, else from last session, else it repeats the set
- * just logged. `followLastSession` is true while the sheet shows the Last lens,
+ * It comes from the routine, else from last session, else it carries on from the
+ * sets just logged (`continueSets`). `followLastSession` is true while the sheet shows the Last lens,
  * so Save always agrees with the chip that is highlighted.
  */
 export function useNextSet(
@@ -60,13 +60,16 @@ export function useNextSet(
     date.value === today.value ? lastSessionProgress.value.states : [],
   )
 
+  const heaviestBefore = computed<number | null>(() => {
+    const earlier = (selectedExercise.value?.sets ?? []).filter(s => setDayKey(s.date) < today.value)
+    return earlier.length ? Math.max(...earlier.map(s => s.weight)) : null
+  })
+
   const nextSet = computed<PlannedSet | null>(() => {
     if (!isLogForExercise.value) return null
-    let planned: PlannedSet | null = null
-    if (date.value === today.value) {
-      planned = ladderActive.value && !followLastSession.value ? nextRung.value : lastSessionProgress.value.next
-    }
-    return planned ?? previousSet.value
+    if (date.value !== today.value) return previousSet.value
+    const planned = ladderActive.value && !followLastSession.value ? nextRung.value : lastSessionProgress.value.next
+    return planned ?? continueSets(daySets.value, heaviestBefore.value)
   })
 
   /** The set just logged, when Save isn't already offering it. */

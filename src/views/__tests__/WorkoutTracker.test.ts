@@ -1654,6 +1654,15 @@ describe('WorkoutTracker', () => {
       expect(wrapper.find('.wtRepeatSetBtn').exists()).toBe(false)
     })
 
+    it('keeps climbing on a new lift, and offers the last set as a repeat', async () => {
+      mockState.exercises[0].sets = []
+      seedTodaySets([60, 90])
+      const wrapper = mountTracker()
+      await openBenchModal(wrapper)
+      expect(saveButton(wrapper).text()).toBe('Save 120 × 10')
+      expect(wrapper.find('.wtRepeatSetBtn').text()).toBe('Repeat 90 × 10')
+    })
+
     it('offers nothing on an exercise with no sets at all', async () => {
       mockState.exercises[0].sets = []
       const wrapper = mountTracker()

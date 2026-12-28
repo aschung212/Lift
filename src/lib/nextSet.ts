@@ -27,6 +27,22 @@ export function isSameSet(a: PlannedSet, b: PlannedSet): boolean {
   return isSameWeight(a.weightLbs, b.weightLbs) && a.reps === b.reps
 }
 
+/**
+ * The set after the last planned one. A lifter who just went up goes up again by
+ * the same step; anyone else repeats the set just logged. With `heaviestBefore`,
+ * the heaviest set before today, a climb never goes past it: one tap should not
+ * save a weight this lifter has never lifted. Null means there is no such set.
+ */
+export function continueSets(today: readonly PlannedSet[], heaviestBefore: number | null): PlannedSet | null {
+  const last = today[today.length - 1]
+  const before = today[today.length - 2]
+  if (!last) return null
+  if (!before || last.weightLbs <= before.weightLbs || isSameWeight(last.weightLbs, before.weightLbs)) return last
+  const weightLbs = 2 * last.weightLbs - before.weightLbs
+  if (heaviestBefore !== null && weightLbs > heaviestBefore + SAME_WEIGHT_LBS) return last
+  return { weightLbs, reps: last.reps }
+}
+
 export interface PlanProgress {
   states: PlannedSetState[]
   /** The set to do now, or null once the plan is finished. */
