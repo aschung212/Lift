@@ -697,7 +697,7 @@ describe('CSS regression tests', () => {
     })
 
     it('draws its accent from theme custom properties, never a literal', () => {
-      expect(lines.some(l => l.startsWith('color:') && l.includes('var(--accent)'))).toBe(true)
+      expect(lines.some(l => l.startsWith('color:') && l.includes('var(--accent-text)'))).toBe(true)
       expect(lines.some(l => l.startsWith('border:') && l.includes('var(--accent)'))).toBe(true)
       expect(lines.some(l => /#[0-9a-f]{3,8}\b/i.test(l))).toBe(false)
     })

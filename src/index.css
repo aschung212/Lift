@@ -13,6 +13,7 @@
   --text-secondary:  #9d9d9d;
   --text-muted:      #8b8b8b;
   --accent:          #ff6363;
+  --accent-text:     #ff6363;
   --accent-hover:    #ff4444;
   --accent-subtle:   rgba(255, 99, 99, 0.10);
   --danger:          #ff5a5a;
@@ -44,6 +45,7 @@
   --text-secondary:  #6e5858;
   --text-muted:      #7c6767;
   --accent:          #ca313f;
+  --accent-text:     #ba2d3a;
   --accent-hover:    #c82333;
   --accent-subtle:   rgba(220, 53, 69, 0.08);
   --danger:          #d12222;
@@ -77,6 +79,7 @@
   --text-secondary:  #98a5c7;
   --text-muted:      #8793ad;
   --accent:          #2070d8;
+  --accent-text:     #679fe9;
   --accent-hover:    #1860c0;
   --accent-subtle:   rgba(32, 112, 216, 0.12);
   --danger:          #f87171;
@@ -108,6 +111,7 @@
   --text-secondary:  #505088;
   --text-muted:      #636384;
   --accent:          #005ce5;
+  --accent-text:     #0054d1;
   --accent-hover:    #0052cc;
   --accent-subtle:   rgba(0, 102, 255, 0.08);
   --danger:          #c52020;
@@ -142,6 +146,7 @@
   --text-secondary:  #88a898;
   --text-muted:      #718e7b;
   --accent:          #d4af37;
+  --accent-text:     #d4af37;
   --accent-hover:    #e0c04a;
   --accent-subtle:   rgba(212, 175, 55, 0.12);
   --danger:          #f04b4b;
@@ -173,6 +178,7 @@
   --text-secondary:  #3a5a48;
   --text-muted:      #597666;
   --accent:          #4a6058;
+  --accent-text:     #4a6058;
   --accent-hover:    #3a5048;
   --accent-subtle:   rgba(74, 96, 88, 0.08);
   --danger:          #d82323;
@@ -206,6 +212,7 @@
   --text-secondary:  #b0a870;
   --text-muted:      #938145;
   --accent:          #ffd700;
+  --accent-text:     #ffd700;
   --accent-hover:    #ffe640;
   --accent-subtle:   rgba(255, 215, 0, 0.10);
   --danger:          #f87171;
@@ -237,6 +244,7 @@
   --text-secondary:  #6a6030;
   --text-muted:      #7a7147;
   --accent:          #837000;
+  --accent-text:     #7b6900;
   --accent-hover:    #6f5f00;
   --accent-subtle:   rgba(160, 136, 0, 0.08);
   --danger:          #da2323;
@@ -270,6 +278,7 @@
   --text-secondary:  #a09878;
   --text-muted:      #8e856b;
   --accent:          #c8a84c;
+  --accent-text:     #c8a84c;
   --accent-hover:    #d8b85c;
   --accent-subtle:   rgba(200, 168, 76, 0.10);
 
@@ -302,6 +311,7 @@
   --text-secondary:  #6a6050;
   --text-muted:      #797062;
   --accent:          #886e20;
+  --accent-text:     #7e661e;
   --accent-hover:    #746010;
   --accent-subtle:   rgba(138, 112, 32, 0.08);
   --danger:          #da2323;
@@ -335,6 +345,7 @@
   --text-secondary:  #9e9ec6;
   --text-muted:      #8b8bb6;
   --accent:          #7c50e6;
+  --accent-text:     #a789ee;
   --accent-hover:    #6c3ad8;
   --accent-subtle:   rgba(124, 80, 230, 0.13);
   --danger:          #f87171;
@@ -366,6 +377,7 @@
   --text-secondary:  #5c5890;
   --text-muted:      #6c6889;
   --accent:          #7c3aed;
+  --accent-text:     #7834ec;
   --accent-hover:    #6d28d9;
   --accent-subtle:   rgba(124, 58, 237, 0.08);
   --danger:          #d12222;
@@ -400,6 +412,7 @@
   --text-secondary:  #a0a0a0;
   --text-muted:      #8a8a8a;
   --accent:          #d0d0d0;
+  --accent-text:     #d0d0d0;
   --accent-hover:    #e0e0e0;
   --accent-subtle:   rgba(208, 208, 208, 0.10);
   --danger:          #f05252;
@@ -431,6 +444,7 @@
   --text-secondary:  #606060;
   --text-muted:      #6f6f6f;
   --accent:          #505050;
+  --accent-text:     #505050;
   --accent-hover:    #404040;
   --accent-subtle:   rgba(80, 80, 80, 0.08);
   --danger:          #d82323;
@@ -464,6 +478,7 @@
   --text-secondary:  #8e96b9;
   --text-muted:      #7d85a3;
   --accent:          #8898d0;
+  --accent-text:     #8898d0;
   --accent-hover:    #a0b0e0;
   --accent-subtle:   rgba(136, 152, 208, 0.10);
   --danger:          #f87171;
@@ -495,6 +510,7 @@
   --text-secondary:  #484870;
   --text-muted:      #686888;
   --accent:          #5060a0;
+  --accent-text:     #4f5f9f;
   --accent-hover:    #404888;
   --accent-subtle:   rgba(80, 96, 160, 0.08);
   --danger:          #cf2121;
@@ -528,6 +544,7 @@
   --text-secondary:  #503e80;
   --text-muted:      #725e80;
   --accent:          #b82c76;
+  --accent-text:     #a9286c;
   --accent-hover:    #b02068;
   --accent-subtle:   rgba(200, 48, 128, 0.08);
   --danger:          #c62020;
@@ -560,6 +577,7 @@
   --text-secondary:  #b297cb;
   --text-muted:      #9b88ae;
   --accent:          #f472b6;
+  --accent-text:     #f474b7;
   --accent-hover:    #ec4899;
   --accent-subtle:   rgba(244, 114, 182, 0.12);
   --danger:          #f87171;
@@ -592,6 +610,7 @@
   --text-secondary:  #a99384;
   --text-muted:      #97826f;
   --accent:          #906040;
+  --accent-text:     #b8835f;
   --accent-hover:    #a87050;
   --accent-subtle:   rgba(144, 96, 64, 0.12);
   --danger:          #ef4949;
@@ -623,6 +642,7 @@
   --text-secondary:  #6a5444;
   --text-muted:      #7d695a;
   --accent:          #7a5438;
+  --accent-text:     #7a5438;
   --accent-hover:    #684428;
   --accent-subtle:   rgba(122, 84, 56, 0.08);
   --danger:          #d32222;
@@ -814,7 +834,7 @@ button, [role="tab"], [role="switch"], a {
   clip: auto;
   white-space: nowrap;
   background: var(--bg-primary);
-  color: var(--accent);
+  color: var(--accent-text);
   border: 2px solid var(--accent);
   border-radius: 8px;
   font-size: 0.875rem;  /* 14px */
@@ -871,7 +891,7 @@ button, [role="tab"], [role="switch"], a {
   padding: 8px 16px;
   font-size: var(--font-footnote);
   font-weight: 500;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-subtle);
   border-bottom: 1px solid var(--border);
   text-align: center;
@@ -902,7 +922,7 @@ button, [role="tab"], [role="switch"], a {
   font-size: var(--font-footnote);
   font-weight: 500;
   font-family: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-subtle);
   border: 1px solid var(--border);
   cursor: pointer;
@@ -1072,7 +1092,7 @@ button, [role="tab"], [role="switch"], a {
   width: 16px;
   height: 16px;
   vertical-align: middle;
-  color: var(--accent);
+  color: var(--accent-text);
   flex-shrink: 0;
 }
 .installBannerActions {
@@ -1272,7 +1292,7 @@ html.modal-open .tabContent {
 }
 
 .tabBtn.active {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .settingsGearBtn,
@@ -1300,7 +1320,7 @@ html.modal-open .tabContent {
 
 .settingsGearBtn:active {
   background: var(--accent-subtle);
-  color: var(--accent);
+  color: var(--accent-text);
   transform: scale(0.95);
 }
 
@@ -1311,7 +1331,7 @@ html.modal-open .tabContent {
 
 .topBarPlusBtn {
   background: var(--bg-elevated);
-  color: var(--accent);
+  color: var(--accent-text);
   border: 1px solid var(--border);
 }
 
@@ -1329,7 +1349,7 @@ html.modal-open .tabContent {
    primary "+" action), with the coach's accent color on the icon. */
 .topBarCoachBtn {
   background: var(--bg-elevated);
-  color: var(--accent);
+  color: var(--accent-text);
   border: 1px solid var(--border);
   width: auto;
   gap: 8px;
@@ -1580,7 +1600,7 @@ html.modal-open .tabContent {
   padding: 0 8px;
   font-size: var(--font-callout);
   font-family: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   background: none;
   border: none;
   border-radius: 8px;
@@ -1705,7 +1725,7 @@ html.modal-open .tabContent {
   width: 20px;
   height: 20px;
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .settingsNavLabel {
@@ -1756,7 +1776,7 @@ html.modal-open .tabContent {
 }
 
 .settingsWarning {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .settingsInputWrap {
@@ -1771,7 +1791,7 @@ html.modal-open .tabContent {
   font-size: var(--font-subhead);
   font-weight: 500;
   font-family: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   background: none;
   border: none;
   cursor: pointer;
@@ -1885,7 +1905,7 @@ html.modal-open .tabContent {
   margin-top: 4px;
   background: transparent;
   border: none;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--font-callout);
   font-weight: 600;
   text-align: center;
@@ -1917,7 +1937,7 @@ html.modal-open .tabContent {
   font-size: var(--font-footnote);
   font-weight: 500;
   font-family: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-subtle);
   border: none;
   border-radius: 8px;
@@ -2219,7 +2239,7 @@ html.modal-open .tabContent {
 
 .wtWeeklyGoalMet .wtWeeklyGoalIcon,
 .wtWeeklyGoalMet .wtWeeklyGoalText {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wtWeeklyGoalAtRisk {
@@ -2276,7 +2296,7 @@ html.modal-open .tabContent {
   background: var(--accent-subtle);
   border: 1px solid var(--accent);
   border-radius: 12px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-family: inherit;
   font-size: var(--font-callout);
   font-weight: 600;
@@ -2300,7 +2320,7 @@ html.modal-open .tabContent {
 .wtFinishWorkoutMeta {
   font-size: var(--font-caption1);
   font-weight: 500;
-  color: var(--accent);
+  color: var(--accent-text);
   opacity: 0.85;
   font-variant-numeric: tabular-nums;
 }
@@ -2326,7 +2346,7 @@ html.modal-open .tabContent {
   font-size: var(--font-subhead);
   font-weight: 600;
   font-family: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   background: none;
   border: none;
   border-radius: 8px;
@@ -2446,7 +2466,7 @@ html.modal-open .tabContent {
 }
 
 .wtFreshStartIcon {
-  color: var(--accent);
+  color: var(--accent-text);
   margin-bottom: 12px;
   opacity: 0.8;
 }
@@ -2564,7 +2584,7 @@ html.modal-open .tabContent {
 }
 
 .wtWarmupToggleActive {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
@@ -2646,7 +2666,7 @@ html.modal-open .tabContent {
 .wtTimelineRPE {
   font-size: var(--font-caption2);
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   margin-left: 4px;
   white-space: nowrap;
 }
@@ -2687,12 +2707,12 @@ html.modal-open .tabContent {
 }
 
 .wtExPickerNew {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
 .wtExPickerNew .wtExPickerName {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wtExPickerRow:last-child {
@@ -2720,7 +2740,7 @@ html.modal-open .tabContent {
   font-size: var(--font-footnote);
   font-weight: 500;
   font-family: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   background: none;
   border: none;
   cursor: pointer;
@@ -2809,7 +2829,7 @@ html.modal-open .tabContent {
   gap: 4px;
   padding: 2px 8px;
   background: var(--accent-subtle);
-  color: var(--accent);
+  color: var(--accent-text);
   border-radius: 99px;
   font-size: var(--font-caption2);  /* 10px */
   font-weight: 600;
@@ -2866,7 +2886,7 @@ html.modal-open .tabContent {
   border: none;
   border-left: 1px solid var(--border);
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 0.12s;
@@ -3063,7 +3083,7 @@ html.modal-open .tabContent {
 
 .gymMenuItem[aria-checked="true"] { font-weight: 600; }
 
-.gymMenuCheck { flex-shrink: 0; color: var(--accent); }
+.gymMenuCheck { flex-shrink: 0; color: var(--accent-text); }
 
 .gymMenuLabel { min-width: 0; overflow-wrap: anywhere; }
 
@@ -3110,7 +3130,7 @@ html.modal-open .tabContent {
 .wtTagChipActive {
   background: var(--accent-subtle);
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wtTagChipLabel {
@@ -3250,9 +3270,9 @@ html.modal-open .tabContent {
   transition: background 0.15s, color 0.15s;
 }
 
-.wtTagManagerEditBtn:hover { color: var(--accent); background: var(--bg-hover); }
+.wtTagManagerEditBtn:hover { color: var(--accent-text); background: var(--bg-hover); }
 .wtTagManagerDeleteBtn:hover { color: var(--danger); background: var(--bg-hover); }
-.wtTagManagerSaveBtn { color: var(--accent); }
+.wtTagManagerSaveBtn { color: var(--accent-text); }
 .wtTagManagerCancelBtn { color: var(--text-secondary); }
 
 /* ─── Exercise manager modal (#1252) ───────────────────────────────────── */
@@ -3363,7 +3383,7 @@ html.modal-open .tabContent {
   min-width: 44px;
   justify-content: center;
   font-size: var(--font-body);
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--border);
 }
 
@@ -3402,7 +3422,7 @@ html.modal-open .tabContent {
 .wtTagPickerChipActive {
   border-color: var(--accent);
   background: var(--accent-subtle);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 
@@ -3426,7 +3446,7 @@ html.modal-open .tabContent {
   font-size: var(--font-body);
   font-weight: 700;
   font-family: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   background: transparent;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -3480,7 +3500,7 @@ html.modal-open .tabContent {
   font-size: var(--font-body);
   font-weight: 400;
   font-family: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   background: none;
   border: none;
   cursor: pointer;
@@ -3500,7 +3520,7 @@ html.modal-open .tabContent {
 }
 
 .wtDetailEditBtn {
-  color: var(--accent);
+  color: var(--accent-text);
   background: none;
   border: none;
   cursor: pointer;
@@ -3639,7 +3659,7 @@ html.modal-open .tabContent {
 .wtSetRPE {
   font-size: var(--font-caption2);
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   margin-left: 4px;
   white-space: nowrap;
 }
@@ -3875,7 +3895,7 @@ html.modal-open .tabContent {
   font-family: inherit;
   font-size: var(--font-footnote);
   font-weight: 500;
-  color: var(--accent);
+  color: var(--accent-text);
   cursor: pointer;
 }
 
@@ -3991,7 +4011,7 @@ html.modal-open .tabContent {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.3px;
-  color: var(--accent);
+  color: var(--accent-text);
   margin-left: auto;
 }
 
@@ -4052,7 +4072,7 @@ html.modal-open .tabContent {
   font-size: var(--font-footnote);
   font-weight: 600;
   font-family: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   background: none;
   border: none;
   cursor: pointer;
@@ -4422,7 +4442,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .logSetSheet .logSetFieldLabelUnit {
-  opacity: 0.7;
   font-weight: 500;
   text-transform: none;
   letter-spacing: 0;
@@ -4442,7 +4461,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   border: none;
   padding: 0;
   margin: 0;
-  color: var(--accent);
+  color: var(--accent-text);
   font-family: -apple-system, 'SF Pro Display', 'Inter', system-ui, sans-serif;
   font-size: 2.75rem;  /* 44px */
   font-weight: 800;
@@ -4654,7 +4673,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .wtExerciseSuggestionItemActive .wtSuggestionName {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wtSuggestionName {
@@ -4701,7 +4720,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   font-size: var(--font-title2);
   font-weight: 500;
   font-family: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
@@ -4766,7 +4785,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   font-size: var(--font-title2);
   font-weight: 500;
   font-family: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
@@ -4833,7 +4852,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .repMaxResultLabel {
   font-size: var(--font-caption2);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   text-transform: uppercase;
   letter-spacing: 0.8px;
 }
@@ -4841,7 +4860,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .repMaxResultValue {
   font-size: var(--font-display);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   font-variant-numeric: tabular-nums;
   letter-spacing: -1px;
   line-height: 1;
@@ -4950,7 +4969,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .wtPrTargetsSubCount {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -5006,7 +5025,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 
 .wtPrTargetsRow.wtPrTargetsRowActive .wtPrTargetsReps,
 .wtPrTargetsRow.wtPrTargetsRowActive .wtPrTargetsWeight {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wtPrTargetsReps {
@@ -5093,7 +5112,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .wtIntensityValue {
   font-size: var(--font-callout);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   font-variant-numeric: tabular-nums;
   min-width: 44px;
   text-align: right;
@@ -5117,7 +5136,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .wtDateMetaLabel {
   font-size: var(--font-callout);
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   cursor: pointer;
 }
 
@@ -5199,7 +5218,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 
 .wtRepeatSetBtn:active {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wtEffortToggleActive {
@@ -5215,7 +5234,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .wtEffortBadge {
   font-size: var(--font-caption2);
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   margin-left: 4px;
   padding: 1px 4px;
   border: 1px solid var(--accent);
@@ -5244,7 +5263,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 
 .wtPlateHintIcon {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wtPlateHintText {
@@ -5288,7 +5307,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 
 .wtChartTipIcon {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wtChartTipText {
@@ -5340,7 +5359,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 
 .wtSessionPlanIcon {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wtSessionPlanTitleBlock {
@@ -5442,7 +5461,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wtPlateCalc {
@@ -5600,7 +5619,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 
 .wtCountActive {
   background: var(--accent-subtle);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -5756,7 +5775,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   font-size: var(--font-title3);
   font-family: inherit;
   font-weight: 400;
-  color: var(--accent);
+  color: var(--accent-text);
   background: transparent;
   border: none;
   cursor: pointer;
@@ -5837,7 +5856,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   padding: 8px 0;
   background: transparent;
   border: none;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--font-subhead);
   font-family: inherit;
   cursor: pointer;
@@ -5913,7 +5932,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .wtBasePresetActive {
   background: var(--accent-subtle);
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wtBaseWeightInput {
@@ -5929,13 +5948,18 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   padding: 0 4px;
 }
 
+/* Quiet by color, never by opacity: fading readable text drops it below 4.5:1. */
 .repMaxResultPlaceholder {
-  opacity: 0.55;
+  background: color-mix(in srgb, var(--accent-subtle) 55%, transparent);
   min-height: 0;
   padding: 12px 16px;
   margin-top: 8px;
   margin-bottom: 8px;
   gap: 0;
+}
+
+.repMaxResultPlaceholder .repMaxResultLabel {
+  color: var(--text-secondary);
 }
 
 .repMaxResultPlaceholderText {
@@ -6120,7 +6144,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .wtPrevSessionChip:active {
   background: var(--accent-subtle);
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wtPrevSessionChipUsed {
@@ -6135,7 +6159,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .wtPrevSessionChipNext {
   background: var(--accent-subtle);
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wtPrevSessionChipSkipped {
@@ -6197,7 +6221,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .wtModalSubtitle {
   font-size: var(--font-subhead);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   text-align: center;
   margin-top: -12px;
   margin-bottom: 16px;
@@ -6276,7 +6300,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .wtTimerTimeDone {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wtTimerLabel {
@@ -6362,7 +6386,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 
 .wtTimerPresetActive {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-subtle);
 }
 
@@ -6413,7 +6437,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .wtTimerEditTabActive {
-  color: var(--accent);
+  color: var(--accent-text);
   border-bottom-color: var(--accent);
 }
 
@@ -6822,7 +6846,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 }
 
 .calNavLabelTappable {
-  color: var(--accent);
+  color: var(--accent-text);
   cursor: pointer;
 }
 
@@ -6868,7 +6892,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   background: var(--bg-hover);
 }
 
-.calCellOtherMonth {
+.calCellOtherMonth .calDots {
   opacity: 0.35;
 }
 
@@ -6892,6 +6916,13 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .calCellHasWork .calCellNum {
   font-weight: 600;
   color: var(--text-primary);
+}
+
+/* Told apart from this month by size as well as tone. */
+.calCellOtherMonth .calCellNum {
+  font-size: var(--font-caption2);
+  font-weight: 400;
+  color: var(--text-muted);
 }
 
 .calCellToday .calCellNum {
@@ -6960,7 +6991,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   font-size: var(--font-footnote);
   font-weight: 700;
   font-family: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   background: transparent;
   border: 1px solid var(--accent);
   border-radius: 8px;
@@ -7146,7 +7177,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   font-size: var(--font-footnote);
   font-weight: 700;
   font-family: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-subtle);
   border: none;
   border-radius: 50%;
@@ -7337,7 +7368,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .heatmapStatValue {
   font-size: var(--font-title3);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
@@ -7490,7 +7521,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   font-family: inherit;
   font-size: var(--font-footnote);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   background: transparent;
   border: 1px solid var(--accent);
   border-radius: 8px;
@@ -7628,7 +7659,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   min-width: 44px;
   align-self: center;
   padding: 0;
-  color: var(--accent);
+  color: var(--accent-text);
   background: none;
   border: none;
   border-radius: 8px;
@@ -7652,7 +7683,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .bwCurrentValue {
   font-size: var(--font-title1);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.5px;
   line-height: 1.1;
@@ -7939,7 +7970,7 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .undoToastBtn {
   background: none;
   border: none;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--font-footnote);
   font-weight: 700;
   cursor: pointer;

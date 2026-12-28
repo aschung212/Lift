@@ -416,7 +416,7 @@ onUnmounted(() => {
 }
 
 .spThumbActive .spThumbLabel {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .spActions {

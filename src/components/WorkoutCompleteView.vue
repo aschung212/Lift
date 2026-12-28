@@ -368,7 +368,7 @@ onUnmounted(() => {
 }
 
 .wcStatAccent .wcStatVal {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wcBestSet {
@@ -402,7 +402,7 @@ onUnmounted(() => {
   font-weight: 700;
   font-size: var(--font-caption2);
   line-height: 1;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-subtle);
   padding: 4px 8px;
   border-radius: 6px;
@@ -421,7 +421,7 @@ onUnmounted(() => {
   font: 600 1.625rem / 1 var(--ff-display);
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wcBestSetE1RM {
@@ -494,7 +494,7 @@ onUnmounted(() => {
   font-size: var(--font-caption2);
   line-height: 1;
   letter-spacing: 0.1em;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-subtle);
   padding: 4px 8px;
   border-radius: 6px;

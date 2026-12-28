@@ -171,7 +171,7 @@ onBeforeUnmount(() => {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   line-height: 0;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;

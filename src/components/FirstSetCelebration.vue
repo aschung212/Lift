@@ -63,7 +63,7 @@ watch(visible, async (v) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--accent);
+  color: var(--accent-text);
   outline: none;
   cursor: pointer;
 }
@@ -98,7 +98,7 @@ watch(visible, async (v) => {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-subtle, rgba(212, 175, 55, 0.12));
   box-shadow: 0 0 40px var(--accent-subtle, rgba(212, 175, 55, 0.30));
   animation: firstSetMarkPop 480ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
@@ -121,7 +121,7 @@ watch(visible, async (v) => {
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-text);
   margin-bottom: 12px;
 }
 
@@ -131,7 +131,7 @@ watch(visible, async (v) => {
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: -0.02em;
-  color: var(--accent);
+  color: var(--accent-text);
   text-shadow: 0 0 32px var(--accent-subtle, rgba(212, 175, 55, 0.30));
   margin-bottom: 12px;
 }

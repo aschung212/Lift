@@ -22,7 +22,7 @@ const { devSignIn } = useAuth()
   font-size: var(--font-subhead);
   font-weight: 600;
   font-family: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   background: transparent;
   border: 1px dashed var(--accent);
   border-radius: 10px;

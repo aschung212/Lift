@@ -102,7 +102,7 @@ onMounted(() => {
   height: 36px;
   border-radius: 50%;
   background: var(--accent-subtle, rgba(212, 175, 55, 0.16));
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .goalCelebMilestone .goalCelebIcon {
@@ -125,7 +125,7 @@ onMounted(() => {
 }
 
 .goalCelebMilestone .goalCelebTitle {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .goalCelebSubtitle {
