@@ -17,14 +17,14 @@
  *               PR comparison are measured in.
  *
  * `bodyweightFold` is the offset between them and the only place the flag is
- * consulted; `effectiveSetWeight` adds it and `addedWeightFromEffective`
- * subtracts it, so the fold and its inverse sit adjacent and cannot disagree.
+ * consulted; `effectiveSetWeight` adds it, and the log sheet subtracts it
+ * (`store.bodyweightFoldFor`, read by `useSetTargets` and the intensity lens).
  *
- * The inverse exists because reading an e1RM back OUT is a third boundary
+ * It has to be subtracted because reading an e1RM back OUT is a third boundary
  * (#1328): LIFT-834 folded at write time (`logSet`) and at volume-read time
  * (`sessionSummary`), but the log sheet inverts a stored e1RM to answer "what
  * should I load next?" — and that answer belongs in the weight field, i.e. in
- * ADDED space. Without the inverse it suggested the effective total as an added
+ * ADDED space. Without that it suggested the effective total as an added
  * weight, which folds a second time on save (~2x) and stores a fake PR.
  *
  * A set with no captured bodyweight folds in nothing (degrades to the added
@@ -199,23 +199,4 @@ export function effectiveSetWeight(
   exercise?: Pick<Exercise, 'bodyweightLoaded'> | null,
 ): number {
   return set.weight + bodyweightFold(exercise, set.bodyweight)
-}
-
-/**
- * Inverse of {@link effectiveSetWeight}: the ADDED weight that produces
- * `effectiveLbs` on this exercise — what the log sheet's weight field wants
- * when a suggestion is derived from a stored (effective) e1RM.
- *
- * Can legitimately return zero or a negative number: a lifter whose bodyweight
- * alone already exceeds the target needs no added weight at all. Callers decide
- * how to present that (there is no such thing as a negative plate) rather than
- * having it clamped here, so "you already beat this" stays distinguishable from
- * "load nothing extra".
- */
-export function addedWeightFromEffective(
-  effectiveLbs: number,
-  exercise?: Pick<Exercise, 'bodyweightLoaded'> | null,
-  bodyweight?: number | null,
-): number {
-  return effectiveLbs - bodyweightFold(exercise, bodyweight)
 }

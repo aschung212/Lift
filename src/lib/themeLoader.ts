@@ -99,8 +99,3 @@ function revertToEternal(): void {
   const link = document.getElementById(LINK_ID)
   if (link) link.remove()
 }
-
-/** Get all available theme IDs that have CSS files */
-export function getAvailableThemeIds(): string[] {
-  return Object.keys(themeUrls)
-}

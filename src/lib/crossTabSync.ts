@@ -5,7 +5,7 @@
  * so other tabs can reload that store's state without waiting for a manual
  * refresh or Supabase round-trip.
  *
- * Also propagates sync status and service-worker update signals.
+ * Also propagates sync status.
  */
 
 import { logWarn } from './logger'
@@ -17,7 +17,6 @@ export type SyncStatus = 'synced' | 'syncing' | 'error' | 'offline'
 export type CrossTabMessage =
   | { type: 'store-update'; store: StoreKey; timestamp: number }
   | { type: 'sync-status'; status: SyncStatus; timestamp: number }
-  | { type: 'sw-update'; timestamp: number }
 
 /**
  * Single source of truth for the set of persisted Pinia stores.
@@ -64,14 +63,6 @@ export function broadcastSyncStatus(status: SyncStatus): void {
   getChannel()?.postMessage({
     type: 'sync-status',
     status,
-    timestamp: Date.now(),
-  } satisfies CrossTabMessage)
-}
-
-/** Notify other tabs that a new service worker activated. */
-export function broadcastSWUpdate(): void {
-  getChannel()?.postMessage({
-    type: 'sw-update',
     timestamp: Date.now(),
   } satisfies CrossTabMessage)
 }

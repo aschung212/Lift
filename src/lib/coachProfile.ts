@@ -100,11 +100,6 @@ export function profileCompleteness(p: CoachProfile): ProfileCompleteness {
   return { filled, total: CORE_FIELDS.length }
 }
 
-/** True when nothing individualizing has been supplied (so the export can skip the block). */
-export function isProfileEmpty(p: CoachProfile): boolean {
-  return profileCompleteness(p).filled === 0
-}
-
 /**
  * Serialize the profile into the `<athlete>` block for the export. Empty fields
  * are OMITTED so a sparse profile stays clean and the prompt's "state your

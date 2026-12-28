@@ -431,7 +431,6 @@ shell.
 │   │   ├── syncQueue.ts         # Debounced sync queue for batching Supabase writes
 │   │   ├── conflictResolver.ts  # Last-write-wins conflict resolution for multi-device sync
 │   │   ├── setConflict.ts       # Per-set last-write-wins: each set resolved by its own stamp
-│   │   ├── tagColors.ts         # Theme-aware tag color mapping
 │   │   ├── uuid.ts              # UUID generation utility
 │   │   └── __tests__/           # Library tests (21 tests)
 │   ├── App.vue                  # Tab bar, settings sheet, theme picker, auth gate

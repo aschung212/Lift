@@ -66,33 +66,6 @@ describe('bodyweightFold (#1328)', () => {
   })
 })
 
-describe('addedWeightFromEffective (#1328)', () => {
-  it('inverts effectiveSetWeight exactly', () => {
-    const exercise = { bodyweightLoaded: true }
-    const effective = effectiveSetWeight(set({ weight: 25, bodyweight: 160 }), exercise)
-    expect(addedWeightFromEffective(effective, exercise, 160)).toBe(25)
-  })
-
-  it('is the identity for a normal exercise', () => {
-    expect(addedWeightFromEffective(185, { bodyweightLoaded: false }, 160)).toBe(185)
-    expect(addedWeightFromEffective(185)).toBe(185)
-  })
-
-  it('returns a non-positive number when bodyweight alone already covers the target', () => {
-    // Real state, not an error: 12 bodyweight pull-ups beat a +25 x 5. Left
-    // unclamped so callers can tell "add nothing" from "load 0".
-    expect(addedWeightFromEffective(154.6, { bodyweightLoaded: true }, 160)).toBeCloseTo(-5.4, 5)
-  })
-
-  it('folds nothing back out when nothing was folded in', () => {
-    // A flagged exercise on a lifter with no tracked bodyweight: both directions
-    // are the identity, so a suggestion is still self-consistent.
-    const exercise = { bodyweightLoaded: true }
-    const effective = effectiveSetWeight(set({ weight: 25, bodyweight: undefined }), exercise)
-    expect(addedWeightFromEffective(effective, exercise, undefined)).toBe(25)
-  })
-})
-
 describe('isLoggableWeight (LIFT-1330)', () => {
   it('accepts 0 on a bodyweight-loaded exercise', () => {
     // The set this whole module exists for: a plain pull-up, added nothing.
