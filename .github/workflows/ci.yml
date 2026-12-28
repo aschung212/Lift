@@ -25,10 +25,47 @@ concurrency:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
-# A merge should be live within five minutes, so the checks run side by side and
-# only what must wait for another job names it in `needs`. docs/architecture/
-# release.md has the timings.
+# Most merges are live about a minute after the merge, because `plan` finds that
+# the pull request already tested the same files. The rest run every check, side
+# by side. docs/architecture/release.md has the timings.
+#
+# `plan` is skipped on pull requests, and GitHub skips everything behind a skipped
+# job unless its `if` has a status function. So each job behind it starts with
+# `!cancelled()` and names the results it needs.
 jobs:
+  # What this merge can skip. scripts/merge-plan.mjs has the rules.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      # The pull request's CI run that passed on exactly these files, or empty.
+      tested-run: ${{ steps.plan.outputs.tested_run }}
+      # 'true' when production already has every migration in this commit.
+      migrated: ${{ steps.plan.outputs.migrated }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Both answers compare this commit with others.
+          fetch-depth: 0
+
+      - name: Find what this merge can skip
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          LIVE_SHA=
+          if DOMAIN=$(node scripts/read-live-domain.mjs CLAUDE.md) && [ -n "$DOMAIN" ]; then
+            LIVE_SHA=$(curl -fsS --max-time 15 "https://$DOMAIN/version.json?ci=$GITHUB_RUN_ID-plan" | jq -r '.commit // empty') || LIVE_SHA=
+          fi
+          node scripts/merge-plan.mjs "$GITHUB_SHA" "$LIVE_SHA" | tee -a "$GITHUB_OUTPUT"
+
   # Fast pre-flight: statically validate the workflow YAML itself before any
   # heavy job runs. actionlint catches invalid `needs`/`if` expressions, bad
   # `${{ }}` contexts, unknown action inputs, malformed cron/globs, and (via
@@ -98,6 +135,8 @@ jobs:
 
   lint:
     runs-on: ubuntu-latest
+    needs: plan
+    if: ${{ !cancelled() && !needs.plan.outputs.tested-run }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -137,6 +176,8 @@ jobs:
 
   typecheck:
     runs-on: ubuntu-latest
+    needs: plan
+    if: ${{ !cancelled() && !needs.plan.outputs.tested-run }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -173,6 +214,8 @@ jobs:
   # `vitest --merge-reports --coverage` step in build-and-test.
   test:
     runs-on: ubuntu-latest
+    needs: plan
+    if: ${{ !cancelled() && !needs.plan.outputs.tested-run }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -277,7 +320,8 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [lint, typecheck, test]
+    needs: [plan, lint, typecheck, test]
+    if: ${{ !cancelled() && needs.lint.result == 'success' && needs.typecheck.result == 'success' && needs.test.result == 'success' }}
     permissions:
       contents: read
       pull-requests: write
@@ -360,13 +404,6 @@ jobs:
 
           # Save sizes for cross-build comparison
           echo "{\"js\": $TOTAL_JS, \"css\": $TOTAL_CSS}" > bundle-sizes.json
-
-      - name: Save bundle sizes (master)
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: bundle-sizes.json
-          key: bundle-sizes-master-${{ github.sha }}
 
       - name: Post bundle size delta comment
         if: always() && github.event_name == 'pull_request' && steps.bundle.outputs.js_bytes
@@ -474,22 +511,16 @@ jobs:
       - name: Coverage ratchet check
         run: node scripts/check-coverage-ratchet.js
 
-      - name: Save coverage summary (master)
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: coverage/coverage-summary.json
-          key: coverage-summary-master-${{ github.sha }}
-
-      # Hand the freshly-computed summary to ratchet-baseline as a same-run
-      # artifact so it never has to re-run the full suite just to regenerate it.
-      - name: Upload coverage summary artifact (master)
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+      # Read by ratchet-baseline on master, also from a pull request's run once it
+      # has merged, so it has to outlast the wait for the merge.
+      - name: Upload sizes and coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: coverage-summary
-          path: coverage/coverage-summary.json
-          retention-days: 1
+          name: baselines
+          path: |
+            bundle-sizes.json
+            coverage/coverage-summary.json
+          retention-days: 30
 
       - name: Post coverage delta comment
         if: always() && github.event_name == 'pull_request' && hashFiles('coverage/coverage-summary.json') != ''
@@ -577,10 +608,11 @@ jobs:
   ratchet-baseline:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [build-and-test, e2e]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: [plan, build-and-test, e2e]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && (needs.plan.outputs.tested-run || (needs.build-and-test.result == 'success' && needs.e2e.result == 'success')) }}
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -591,15 +623,28 @@ jobs:
         with:
           node-version: 24
 
-      # Reuse the coverage-summary.json that build-and-test already produced
-      # instead of re-running the full suite. The ratchet script reads only
-      # coverage/coverage-summary.json and Node builtins — no node_modules
-      # or test run is needed on this job (LIFT-868).
-      - name: Download coverage summary artifact
+      # From the run that tested these files: this one, or the pull request's. The
+      # ratchet script needs only the summary and Node builtins (LIFT-868).
+      - name: Download sizes and coverage
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: coverage-summary
-          path: coverage
+          name: baselines
+          run-id: ${{ needs.plan.outputs.tested-run || github.run_id }}
+          github-token: ${{ github.token }}
+
+      # What the comments on later pull requests compare against. Only a cache
+      # saved on master can be read from their branches.
+      - name: Save bundle sizes
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: bundle-sizes.json
+          key: bundle-sizes-master-${{ github.sha }}
+
+      - name: Save coverage summary
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: coverage/coverage-summary.json
+          key: coverage-summary-master-${{ github.sha }}
 
       - name: Ratchet baseline
         run: node scripts/check-coverage-ratchet.js --update
@@ -632,6 +677,8 @@ jobs:
   # merge and the deploy.
   e2e:
     runs-on: ubuntu-latest
+    needs: plan
+    if: ${{ !cancelled() && !needs.plan.outputs.tested-run }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -707,8 +754,8 @@ jobs:
   migrate-db:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [build-and-test, e2e]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: [plan, build-and-test, e2e]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && (needs.plan.outputs.tested-run || (needs.build-and-test.result == 'success' && needs.e2e.result == 'success')) && needs.plan.outputs.migrated != 'true' }}
     # One schema push at a time. `queue: max` because the default keeps a single
     # waiting job and cancels it when another arrives, even an older one.
     concurrency:
@@ -824,8 +871,8 @@ jobs:
   deploy-production:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [build-and-test, e2e, migrate-db]
-    if: success() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: [plan, build-and-test, e2e, migrate-db]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && (needs.plan.outputs.tested-run || (needs.build-and-test.result == 'success' && needs.e2e.result == 'success')) && (needs.plan.outputs.migrated == 'true' || needs.migrate-db.result == 'success') }}
     # One deploy at a time, so the check for a newer live commit below cannot be
     # overtaken by the deploy it is looking for.
     concurrency:
@@ -1065,8 +1112,8 @@ jobs:
   smoke-test-production:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [build-and-test, e2e, migrate-db, deploy-production]
-    if: success() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: [plan, build-and-test, e2e, migrate-db, deploy-production]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && needs.deploy-production.result == 'success' }}
     # Published so notify-deploy can say HOW this commit was verified
     # (LIFT-1414). A commit verified through a LATER master commit that already
     # took the production alias is genuinely live, and qualifying the claim
@@ -1305,8 +1352,8 @@ jobs:
   notify-deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [lint, typecheck, test, build-and-test, e2e, migrate-db, deploy-production, smoke-test-production]
-    if: success() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: [plan, lint, typecheck, test, build-and-test, e2e, migrate-db, deploy-production, smoke-test-production]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && needs.smoke-test-production.result == 'success' }}
     steps:
       - name: Notify Slack
         env:
@@ -1353,8 +1400,10 @@ jobs:
   notify-failure:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [lint, typecheck, test, build-and-test, e2e, migrate-db, deploy-production, smoke-test-production]
-    if: failure() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: [plan, lint, typecheck, test, build-and-test, e2e, migrate-db, deploy-production, smoke-test-production]
+    # A job that runs out of time counts as cancelled, not failed. #1685 never went
+    # live that way, and nothing said so.
+    if: ${{ always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     steps:
       - name: Notify Slack
         env:
