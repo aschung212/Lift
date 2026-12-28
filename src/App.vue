@@ -36,21 +36,21 @@
           Viewing sample data — Tap to clear and start fresh
         </button>
 
-        <div v-if="showGuestBackupPrompt" class="guestBackupBanner" role="status">
-          <span class="guestBackupText">Your workouts are saved on this device only.</span>
-          <button class="guestBackupCta" @click="createAccountFromGuest">Create account</button>
-          <button class="guestBackupDismiss" @click="dismissGuestBackupPrompt" aria-label="Dismiss">
+        <div v-if="showGuestBackupPrompt" class="appBanner guestBackupBanner" role="status">
+          <span class="appBannerText">Your workouts are saved on this device only.</span>
+          <button class="appBannerCta" @click="createAccountFromGuest">Create account</button>
+          <button class="appBannerDismiss" @click="dismissGuestBackupPrompt" aria-label="Dismiss">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
 
-        <div v-if="showWelcomeBack" class="welcomeBackBanner" role="status">
-          <div class="welcomeBackText">
-            <strong class="welcomeBackTitle">Welcome back 👋</strong>
-            <span class="welcomeBackDesc">{{ welcomeBackMessage }}</span>
+        <div v-if="showWelcomeBack" class="appBanner" role="status">
+          <div class="appBannerText">
+            <strong class="appBannerTitle">Welcome back 👋</strong>
+            <span>{{ welcomeBackMessage }}</span>
           </div>
-          <button class="welcomeBackCta" @click="logFromWelcomeBack">Log today</button>
-          <button class="welcomeBackDismiss" @click="dismissWelcomeBack" aria-label="Dismiss">
+          <button class="appBannerCta" @click="logFromWelcomeBack">Log today</button>
+          <button class="appBannerDismiss" @click="dismissWelcomeBack" aria-label="Dismiss">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
