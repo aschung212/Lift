@@ -57,7 +57,7 @@ function scrollerOf(el: HTMLElement): HTMLElement | null {
  * also scrolls every ancestor, including the page itself. A page that scrolls
  * under a fixed sheet is how taps come to land a row low (#830).
  */
-function revealField(field: HTMLElement): void {
+export function revealField(field: HTMLElement): void {
   const scroller = scrollerOf(field)
   if (!scroller) return
   // The card around the field (its label and steppers) is what should be seen.
