@@ -24,6 +24,7 @@ vi.mock('../../lib/syncQueue', () => ({
 }))
 vi.mock('../../lib/durableStorage', () => ({
   backupToIDB: vi.fn(),
+  updateInIDB: vi.fn(),
 }))
 
 describe('workout store $reset (real Pinia, not mocked)', () => {

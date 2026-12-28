@@ -32,9 +32,10 @@ vi.mock('../../composables/useSyncRecovery', () => ({
 }))
 
 vi.mock('../../lib/supabase', () => ({ supabase: {}, isPreviewMode: { value: false } }))
-vi.mock('../../lib/crossTabSync', () => ({ broadcastSyncStatus: vi.fn() }))
+vi.mock('../../lib/crossTabSync', () => ({ broadcastSyncStatus: vi.fn(), broadcastQueuedWrites: vi.fn() }))
 vi.mock('../../lib/durableStorage', () => ({
   backupToIDB: vi.fn(),
+  updateInIDB: vi.fn(),
   restoreFromIDB: vi.fn(async () => null),
 }))
 

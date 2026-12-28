@@ -5,7 +5,8 @@
  * so other tabs can reload that store's state without waiting for a manual
  * refresh or Supabase round-trip.
  *
- * Also propagates sync status.
+ * Also propagates sync status, and which writes are queued, so that two tabs
+ * never both send the same row.
  */
 
 import { logWarn } from './logger'
@@ -14,9 +15,13 @@ import { logWarn } from './logger'
 
 export type SyncStatus = 'synced' | 'syncing' | 'error' | 'offline'
 
+/** A write a tab is about to send: what it writes, and which write it is. */
+export type QueuedWrite = readonly [key: string, writeId: string]
+
 export type CrossTabMessage =
   | { type: 'store-update'; store: StoreKey; timestamp: number }
   | { type: 'sync-status'; status: SyncStatus; timestamp: number }
+  | { type: 'writes-queued'; writes: QueuedWrite[] }
 
 /**
  * Single source of truth for the set of persisted Pinia stores.
@@ -65,6 +70,11 @@ export function broadcastSyncStatus(status: SyncStatus): void {
     status,
     timestamp: Date.now(),
   } satisfies CrossTabMessage)
+}
+
+/** Tell other tabs this one will send these writes, so they drop older ones of the same rows. */
+export function broadcastQueuedWrites(writes: QueuedWrite[]): void {
+  getChannel()?.postMessage({ type: 'writes-queued', writes } satisfies CrossTabMessage)
 }
 
 // ---- Listening ----

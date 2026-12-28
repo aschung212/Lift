@@ -7,7 +7,7 @@ import { classifySyncError, type SyncErrorKind } from '../lib/syncStatus'
 import { mergeEntities } from '../lib/conflictResolver'
 import { uuid, endOfDayISO } from '../lib/uuid'
 import { reportFetchError } from '../lib/fetchErrorClassifier'
-import { addTombstone, removeTombstone, isTombstoned, cleanupTombstones } from '../lib/tombstones'
+import { addTombstone, removeTombstone, isTombstoned, cleanupTombstones, reloadTombstones } from '../lib/tombstones'
 import { persistStoreData, loadStoreData } from '../lib/storePersistence'
 import { parseBodyweightEntries } from '../lib/parseGuards'
 import { mapRemoteBodyweightEntry } from '../lib/remoteRows'
@@ -51,6 +51,7 @@ export const useBodyweightStore = defineStore('bodyweight', {
 
     /** Re-read state from localStorage (called by cross-tab sync listener). */
     _reloadFromStorage() {
+      reloadTombstones()
       this.entries = load()
     },
 
@@ -70,6 +71,7 @@ export const useBodyweightStore = defineStore('bodyweight', {
      * write is superseded by a fresher same-key one rather than racing it.
      */
     _enqueueEntryUpsert(entry: BodyweightEntry, userId: string) {
+      if (this._mirror.isRestorePending(entry.id)) return this._enqueueEntryRestore(entry, userId)
       const row = this._entryRow(entry, userId)
       syncQueue.enqueue(
         `bodyweight:${entry.id}`,
@@ -91,16 +93,21 @@ export const useBodyweightStore = defineStore('bodyweight', {
       )
     },
 
-    /** Durable soft-delete restore (UPDATE { deleted_at: null }) (LIFT-1239). */
-    _enqueueEntryRestore(id: string, userId: string) {
-      const values = { deleted_at: null }
-      const match = { id, user_id: userId }
+    /**
+     * Undo a delete by sending the whole weigh-in: the delete took the place of
+     * any write still queued for it, which would otherwise never be sent.
+     */
+    _enqueueEntryRestore(entry: BodyweightEntry, userId: string) {
+      if (entry.sample) return
+      const row = { ...this._entryRow(entry, userId), deleted_at: null }
       syncQueue.enqueue(
-        `bodyweight:${id}`,
-        () => supabase!.from('bodyweight_entries')
-          .update(values)
-          .eq('id', id).eq('user_id', userId),
-        { op: 'update', table: 'bodyweight_entries', values, match },
+        `bodyweight:${entry.id}`,
+        async () => {
+          const result = await supabase!.from('bodyweight_entries').upsert(row)
+          if (!result.error) this._mirror.restoreLanded([entry.id])
+          return result
+        },
+        { op: 'upsert', table: 'bodyweight_entries', row },
       )
     },
 
@@ -132,6 +139,11 @@ export const useBodyweightStore = defineStore('bodyweight', {
      */
     bindUser(userId: string) {
       this._userId = userId
+    },
+
+    /** The session ended but the data stays here (#1557): stop pushing. */
+    unbindUser() {
+      this._userId = null
     },
 
     async init(userId: string) {
@@ -329,11 +341,10 @@ export const useBodyweightStore = defineStore('bodyweight', {
       this.entries.push(entry)
       this._persist()
 
-      // Soft-delete restore: clear deleted_at on server. Uses the same key as
-      // deleteEntry so an in-flight delete is canceled by this enqueue's last-
-      // write-wins. If the delete already flushed, this un-soft-deletes the row.
+      // Same key as deleteEntry, so a delete still in the queue is superseded. If
+      // it was already sent, this un-deletes the row.
       if (supabase && !isPreviewMode.value && this._userId) {
-        this._enqueueEntryRestore(entry.id, this._userId)
+        this._enqueueEntryRestore(entry, this._userId)
       }
     },
 

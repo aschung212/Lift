@@ -49,6 +49,7 @@ vi.mock('../../lib/syncQueue', () => ({
 
 vi.mock('../../lib/durableStorage', () => ({
   backupToIDB: vi.fn(),
+  updateInIDB: vi.fn(),
 }))
 
 vi.mock('../../lib/crossTabSync', async (importOriginal) => ({

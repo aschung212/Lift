@@ -26,7 +26,7 @@
         </div>
         <div v-if="authNeedsReauth && !isGuest" class="previewBanner" role="status">
           Session expired — sign in again to resume syncing
-          <button class="previewToggle" @click="handleSignOut">Sign in</button>
+          <button class="previewToggle" @click="signInAgain">Sign in</button>
         </div>
         <div v-if="isStorageFull" class="previewBanner storageFullBanner" role="status">
           Storage is full on this device. Export your data to keep a copy.
@@ -280,7 +280,7 @@ import { useAnalytics } from './composables/useAnalytics'
 import { captureAcquisitionSource } from './composables/useAcquisitionSource'
 import { usePreferencesStore } from './stores/preferences'
 import { useWorkoutStore } from './stores/workout'
-import { syncStatus } from './lib/syncQueue'
+import { syncQueue, syncStatus } from './lib/syncQueue'
 import { useSyncStatus } from './composables/useSyncStatus'
 import { authNeedsReauth } from './lib/sessionHealth'
 import { useBodyweightStore } from './stores/bodyweight'
@@ -311,7 +311,7 @@ connectThemeStore()
 
 const progressionStore = useProgressionStore()
 
-const { user, loading, startupPath, isGuest, init: initAuth, signOut, exitGuestMode, passwordRecoveryPending, clearPasswordRecovery } = useAuth()
+const { user, loading, startupPath, isGuest, init: initAuth, signOut, signInAgain, exitGuestMode, passwordRecoveryPending, clearPasswordRecovery } = useAuth()
 const { logEvent, tabSwitch, flushEngagement } = useAnalytics()
 const prefs = usePreferencesStore()
 const { toast: undoToast, performUndo } = useUndoToast()
@@ -870,6 +870,8 @@ onMounted(async () => {
       storeMap[msg.store]?._reloadFromStorage()
     } else if (msg.type === 'sync-status') {
       syncStatus.value = msg.status
+    } else {
+      syncQueue.yieldTo(msg.writes)
     }
   })
 })

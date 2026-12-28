@@ -525,6 +525,11 @@ export const usePreferencesStore = defineStore('preferences', {
       }
     },
 
+    /** The session ended but the data stays here (#1557): stop pushing. */
+    unbindUser() {
+      this._userId = null
+    },
+
     async init(userId: string) {
       this.bindUser(userId)
       // Then try Supabase (overrides local if exists)

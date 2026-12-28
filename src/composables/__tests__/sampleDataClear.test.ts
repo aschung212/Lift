@@ -178,8 +178,8 @@ describe('clearing the sample data keeps every real row (LIFT-1527)', () => {
     await nextTick()
 
     expect(workout.exercises.map(e => e.name).sort()).toEqual(['Curl', 'Pull-up', 'Squat'])
-    // The adopted exercise keeps everything it holds, the user's set included.
-    expect(workout.exercises.find(e => e.id === squat)!.sets).toHaveLength(3)
+    // The adopted exercise keeps the user's set and loses the invented ones (#1531).
+    expect(workout.exercises.find(e => e.id === squat)!.sets.map(s => s.weight)).toEqual([205])
     expect(bodyweight.entries.some(e => e.sample)).toBe(false)
     expect(bodyweight.entries.map(e => e.weight).sort()).toEqual([181, 181, 182])
     expect(onboarding.hasSampleData.value).toBe(false)

@@ -21,6 +21,7 @@ import { fileURLToPath } from 'url'
 const { idbStore } = vi.hoisted(() => ({ idbStore: new Map<string, string>() }))
 vi.mock('../durableStorage', () => ({
   backupToIDB: vi.fn((key: string, value: string) => { idbStore.set(key, value) }),
+  updateInIDB: vi.fn((key: string, change: (stored: string | null) => string) => { idbStore.set(key, change(idbStore.get(key) ?? null)) }),
   restoreFromIDB: vi.fn(async (key: string) => idbStore.get(key) ?? null),
 }))
 
@@ -53,7 +54,7 @@ const { fakeSupabase } = vi.hoisted(() => {
   return { fakeSupabase: fake }
 })
 vi.mock('../supabase', () => ({ supabase: fakeSupabase, isPreviewMode: { value: false } }))
-vi.mock('../crossTabSync', () => ({ broadcastSyncStatus: vi.fn() }))
+vi.mock('../crossTabSync', () => ({ broadcastSyncStatus: vi.fn(), broadcastQueuedWrites: vi.fn() }))
 vi.mock('../logger', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
 
 import {
@@ -67,7 +68,7 @@ import {
   JOURNAL_SCHEMA_VERSION,
   type SyncDescriptor,
 } from '../syncQueue'
-import { backupToIDB } from '../durableStorage'
+import { updateInIDB } from '../durableStorage'
 import { syncQueueStats } from '../syncActivity'
 import { FAKE_NETWORK_ERROR_RESULT } from '../../__tests__/fakeSupabase'
 
@@ -109,12 +110,12 @@ describe('SyncQueue durable journal (LIFT-706)', () => {
 
   it('writes the journal once for a batch queued in one pass, before any timer runs (#1536)', async () => {
     const queue = new SyncQueue(500)
-    vi.mocked(backupToIDB).mockClear()
+    vi.mocked(updateInIDB).mockClear()
     for (let i = 0; i < 300; i++) queue.enqueue(`set:${i}`, () => Promise.resolve(), UPSERT)
     // A microtask is enough: no timer has been advanced.
     await Promise.resolve()
 
-    expect(backupToIDB).toHaveBeenCalledTimes(1)
+    expect(updateInIDB).toHaveBeenCalledTimes(1)
     expect(JSON.parse(idbStore.get('lift-sync-journal')!).entries).toHaveLength(300)
     expect(syncQueueStats.value.journaled).toBe(300)
     queue.clear()

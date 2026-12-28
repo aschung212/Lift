@@ -21,6 +21,7 @@
     "eval:speed": "node scripts/evals/speed.mjs",
     "eval:contrast": "node scripts/evals/contrast.mjs",
     "eval:simplicity": "node scripts/evals/simplicity.mjs",
+    "eval:data": "DATA_SAFETY_SEEDS=${DATA_SAFETY_SEEDS:-500} vitest run src/__tests__/dataSafetyDrills.test.ts src/__tests__/dataSafetyRandom.test.ts",
     "eval:deploy": "node scripts/evals/deploy-time.mjs",
     "lint": "eslint src/",
     "typecheck": "vue-tsc --noEmit",

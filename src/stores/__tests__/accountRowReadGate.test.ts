@@ -116,11 +116,12 @@ const { server } = vi.hoisted(() => {
 vi.mock('../../lib/supabase', () => ({ supabase: server, isPreviewMode: { value: false } }))
 vi.mock('../../lib/durableStorage', () => ({
   backupToIDB: vi.fn(),
+  updateInIDB: vi.fn(),
   restoreFromIDB: vi.fn(async () => null),
   clearIDB: vi.fn(async () => {}),
   closeDB: vi.fn(),
 }))
-vi.mock('../../lib/crossTabSync', () => ({ broadcastSyncStatus: vi.fn(), broadcastStoreUpdate: vi.fn() }))
+vi.mock('../../lib/crossTabSync', () => ({ broadcastSyncStatus: vi.fn(), broadcastQueuedWrites: vi.fn(), broadcastStoreUpdate: vi.fn() }))
 vi.mock('../../lib/logger', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
 
 import { syncQueue, _resetRateLimit, _resetCircuitBreaker } from '../../lib/syncQueue'

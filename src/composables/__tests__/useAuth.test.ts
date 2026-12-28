@@ -18,16 +18,16 @@ const mockBodyweightReset = vi.fn()
 const mockPreferencesReset = vi.fn()
 const mockProgressionReset = vi.fn()
 vi.mock('../../stores/workout', () => ({
-  useWorkoutStore: () => ({ bindUser: vi.fn(), _fetchFromSupabase: vi.fn(), exercises: [], $reset: mockWorkoutReset })
+  useWorkoutStore: () => ({ bindUser: vi.fn(), unbindUser: vi.fn(), _fetchFromSupabase: vi.fn(), exercises: [], $reset: mockWorkoutReset })
 }))
 vi.mock('../../stores/bodyweight', () => ({
-  useBodyweightStore: () => ({ bindUser: vi.fn(), _fetchFromSupabase: vi.fn(), entries: [], $reset: mockBodyweightReset })
+  useBodyweightStore: () => ({ bindUser: vi.fn(), unbindUser: vi.fn(), _fetchFromSupabase: vi.fn(), entries: [], $reset: mockBodyweightReset })
 }))
 vi.mock('../../stores/preferences', () => ({
-  usePreferencesStore: () => ({ bindUser: vi.fn(), _fetchFromSupabase: vi.fn(), $reset: mockPreferencesReset })
+  usePreferencesStore: () => ({ bindUser: vi.fn(), unbindUser: vi.fn(), holdUntilRead: vi.fn(), _fetchFromSupabase: vi.fn(), $reset: mockPreferencesReset })
 }))
 vi.mock('../../stores/progression', () => ({
-  useProgressionStore: () => ({ bindUser: vi.fn(), _fetchFromSupabase: vi.fn(), $reset: mockProgressionReset })
+  useProgressionStore: () => ({ bindUser: vi.fn(), unbindUser: vi.fn(), holdUntilRead: vi.fn(), _fetchFromSupabase: vi.fn(), $reset: mockProgressionReset })
 }))
 vi.mock('../../lib/migrate', () => ({
   migrateLocalStorageToSupabase: vi.fn()
@@ -74,6 +74,8 @@ vi.mock('../../lib/supabase', () => ({
 
 // Mock syncQueue
 const mockSyncQueueClear = vi.fn()
+const mockSyncQueueSuspend = vi.fn()
+const mockHasUnsentWrites = vi.fn().mockResolvedValue(false)
 const mockSyncQueueRehydrate = vi.fn().mockResolvedValue(undefined)
 const mockSyncQueueFlush = vi.fn().mockResolvedValue(undefined)
 vi.mock('../../lib/syncQueue', () => ({
@@ -81,6 +83,8 @@ vi.mock('../../lib/syncQueue', () => ({
     clear: () => mockSyncQueueClear(),
     rehydrate: () => mockSyncQueueRehydrate(),
     flush: () => mockSyncQueueFlush(),
+    suspend: () => mockSyncQueueSuspend(),
+    hasUnsentWrites: () => mockHasUnsentWrites(),
   }
 }))
 
@@ -380,13 +384,29 @@ describe('useAuth', () => {
       mockProgressionReset.mockClear()
 
       cb('SIGNED_OUT', null)
+      expect(user.value).toBeNull()
 
-      expect(mockSyncQueueClear).toHaveBeenCalledOnce()
+      await vi.waitFor(() => expect(mockSyncQueueClear).toHaveBeenCalledOnce())
       expect(mockWorkoutReset).toHaveBeenCalledOnce()
       expect(mockBodyweightReset).toHaveBeenCalledOnce()
       expect(mockPreferencesReset).toHaveBeenCalledOnce()
       expect(mockProgressionReset).toHaveBeenCalledOnce()
+    })
+
+    it('keeps the device\'s data when a session ends with changes unsent (#1557)', async () => {
+      const { cb, user } = await initWithSession({ user: { id: 'u1', email: 'a@b.co' } })
+      mockSyncQueueClear.mockClear()
+      mockSyncQueueSuspend.mockClear()
+      mockWorkoutReset.mockClear()
+      mockHasUnsentWrites.mockResolvedValueOnce(true)
+
+      cb('SIGNED_OUT', null)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
       expect(user.value).toBeNull()
+      expect(mockSyncQueueSuspend).toHaveBeenCalledOnce()
+      expect(mockSyncQueueClear).not.toHaveBeenCalled()
+      expect(mockWorkoutReset).not.toHaveBeenCalled()
     })
 
     it('does NOT tear down stores on TOKEN_REFRESHED (a healthy session continues)', async () => {

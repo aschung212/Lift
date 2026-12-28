@@ -27,10 +27,10 @@ function exercise(sets: WorkoutSet[]): Exercise {
 describe('captureLocalOnlySetFields', () => {
   it('indexes only the fields that are actually set', () => {
     const captured = captureLocalOnlySetFields([
-      exercise([set('a', { rpe: 8.5, bodyweight: 165 }), set('b', { rpe: 9 })]),
+      exercise([set('a', { rpe: 8.5, exerciseId: 'row-2' }), set('b', { rpe: 9 })]),
     ])
 
-    expect(captured.get('a')).toEqual({ rpe: 8.5, bodyweight: 165 })
+    expect(captured.get('a')).toEqual({ rpe: 8.5, exerciseId: 'row-2' })
     expect(captured.get('b')).toEqual({ rpe: 9 })
   })
 
@@ -41,7 +41,7 @@ describe('captureLocalOnlySetFields', () => {
   it('spans exercises — set ids are the key, not their position', () => {
     const captured = captureLocalOnlySetFields([
       exercise([set('a', { rpe: 7 })]),
-      { ...exercise([set('b', { bodyweight: 180 })]), id: 'ex-2' },
+      { ...exercise([set('b', { exerciseId: 'row-3' })]), id: 'ex-2' },
     ])
 
     expect([...captured.keys()].sort()).toEqual(['a', 'b'])
@@ -51,26 +51,26 @@ describe('captureLocalOnlySetFields', () => {
 describe('restoreLocalOnlySetFields', () => {
   it('re-attaches captured fields to the remote copy of the same set', () => {
     const captured = captureLocalOnlySetFields([
-      exercise([set('a', { rpe: 8.5, bodyweight: 165 })]),
+      exercise([set('a', { rpe: 8.5, exerciseId: 'row-2' })]),
     ])
     // The remote copy: same id, same load, none of the local-only fields.
     const merged = [exercise([set('a')])]
 
     expect(restoreLocalOnlySetFields(merged, captured)).toBe(2)
     expect(merged[0].sets[0].rpe).toBe(8.5)
-    expect(merged[0].sets[0].bodyweight).toBe(165)
+    expect(merged[0].sets[0].exerciseId).toBe('row-2')
   })
 
   it('fills only what the merged set lacks — it never overwrites', () => {
     // Neither field has a column today, so this can only happen once one gains
     // one. When that day comes, remote-wins has to keep meaning remote-wins,
     // including a deliberate clear on the other device.
-    const captured = captureLocalOnlySetFields([exercise([set('a', { rpe: 8.5, bodyweight: 165 })])])
+    const captured = captureLocalOnlySetFields([exercise([set('a', { rpe: 8.5, exerciseId: 'row-2' })])])
     const merged = [exercise([set('a', { rpe: 6 })])]
 
     expect(restoreLocalOnlySetFields(merged, captured)).toBe(1)
     expect(merged[0].sets[0].rpe).toBe(6)
-    expect(merged[0].sets[0].bodyweight).toBe(165)
+    expect(merged[0].sets[0].exerciseId).toBe('row-2')
   })
 
   it('leaves a set with no captured counterpart untouched', () => {

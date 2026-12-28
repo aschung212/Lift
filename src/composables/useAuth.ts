@@ -39,6 +39,8 @@ export interface UseAuthReturn {
   passwordRecoveryPending: Ref<boolean>
   clearPasswordRecovery: () => void
   signOut: () => Promise<void>
+  /** Leave an expired session for the sign-in screen, keeping unsent changes. */
+  signInAgain: () => Promise<void>
   devSignIn: () => Promise<void>
   continueAsGuest: () => void
   exitGuestMode: () => void
@@ -557,20 +559,16 @@ function startAuth(): void {
       passwordRecoveryPending.value = false
       // A SIGNED_OUT event ends the session — either the user tapped sign-out,
       // or the refresh token expired / was revoked server-side and supabase-js
-      // dropped the session automatically. Both must run the SAME teardown as
-      // manual signOut (clear the sync journal + reset stores), or the previous
-      // user's hydrated Pinia stores and durable IndexedDB journal would persist
-      // under a now-anonymous session — the exact shared-device leak the
-      // journal-wipe exists to prevent, reached via the automatic path
-      // (LIFT-1133). Guard on a real prior user: a guest keeps its local-only
+      // dropped the session automatically. Either way the device is wiped, so
+      // the previous user's data does not stay behind on a shared one
+      // (LIFT-1133), except for writes that never reached the account: nobody
+      // agreed to lose those (#1557). `signOut()` runs its own wipe after this.
+      // Guard on a real prior user: a guest keeps its local-only
       // data (isGuest), and an already-signed-out state has nothing to tear
       // down. A null-session INITIAL_SESSION event never reaches this branch, so
       // it still can't clobber a guest that getSession() restored.
-      if (prev && !isGuest.value) {
-        teardownSession()
-      } else {
-        user.value = null
-      }
+      if (prev && !isGuest.value) detachSession(prev.id)
+      else user.value = null
     }
   })
   _authUnsubscribe = () => subscription.unsubscribe()
@@ -711,6 +709,51 @@ function teardownSession(): void {
   user.value = null
   // The next sign-in (same user included) must re-hydrate from scratch.
   resetInitStoresGuard()
+}
+
+/**
+ * End a session the user did not ask to end (#1557).
+ *
+ * The usual next step is the same person signing back in, so changes that never
+ * reached the account stay on the device and in the journal, and go out then.
+ * `discardOtherAccountsData` drops them if it is somebody else. With nothing
+ * unsent the account has everything and the device is wiped as usual.
+ */
+function detachSession(userId: string): void {
+  syncQueue.suspend()
+  useWorkoutStore().unbindUser()
+  useBodyweightStore().unbindUser()
+  usePreferencesStore().unbindUser()
+  useProgressionStore().unbindUser()
+  // Any setting changed before the next read is an edit to replay, as for a
+  // session restored from storage.
+  usePreferencesStore().holdUntilRead(userId)
+  useProgressionStore().holdUntilRead(userId)
+  user.value = null
+  resetInitStoresGuard()
+  const generation = _storesInitGeneration
+  void syncQueue.hasUnsentWrites().then((unsent) => {
+    // Signed in again, or on as a guest, while the journal was being read.
+    if (unsent || user.value !== null || generation !== _storesInitGeneration) return
+    teardownSession()
+  })
+}
+
+/**
+ * "Sign in" on the expired-session banner: back to the sign-in screen, keeping
+ * what has not been sent (#1557).
+ */
+async function signInAgain(): Promise<void> {
+  const expired = user.value
+  try {
+    await supabase?.auth.signOut({ scope: 'local' })
+  } catch {
+    // The session is unusable either way.
+  } finally {
+    clearStoredSession()
+    // auth-js may keep a session it could not revoke, and then says nothing.
+    if (expired && user.value) detachSession(expired.id)
+  }
 }
 
 async function signOut(): Promise<void> {
@@ -941,5 +984,5 @@ function destroy(): void {
 }
 
 export function useAuth(): UseAuthReturn {
-  return { user, loading, startupPath, isGuest, init, signInWithProvider, signInWithEmail, signUp, requestPasswordReset, confirmPasswordReset, updatePassword, passwordRecoveryPending, clearPasswordRecovery, signOut, devSignIn, continueAsGuest, exitGuestMode, deleteAccount, destroy }
+  return { user, loading, startupPath, isGuest, init, signInWithProvider, signInWithEmail, signUp, requestPasswordReset, confirmPasswordReset, updatePassword, passwordRecoveryPending, clearPasswordRecovery, signOut, signInAgain, devSignIn, continueAsGuest, exitGuestMode, deleteAccount, destroy }
 }

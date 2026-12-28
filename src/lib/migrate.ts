@@ -70,6 +70,7 @@ function setRow(set: WorkoutSet, exerciseId: string, userId: string): TablesInse
     reps: set.reps,
     estimated_1rm: set.estimated1RM,
     attempted_next_rep: set.attemptedNextRep ?? false,
+    bodyweight: set.bodyweight ?? null,
     // A legacy set has no log time, so the server's own `created_at` stands.
     ...(set.createdAt ? { created_at: set.createdAt } : {}),
   }
@@ -117,7 +118,7 @@ function buildExerciseAndSetRows(raw: unknown, userId: string, skipSample: boole
     // Unreachable once the id and name are strings, but the guard owns that rule.
     if (!exercise) continue
     exerciseRows.push(exerciseRow(exercise, userId))
-    for (const set of exercise.sets) setRows.push(setRow(set, exercise.id, userId))
+    for (const set of exercise.sets) if (!set.sample) setRows.push(setRow(set, exercise.id, userId))
   }
   return { exerciseRows, setRows }
 }

@@ -13,10 +13,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 vi.mock('../durableStorage', () => ({
   backupToIDB: vi.fn(),
+  updateInIDB: vi.fn(),
   restoreFromIDB: vi.fn(async () => null),
 }))
 vi.mock('../supabase', () => ({ supabase: {}, isPreviewMode: { value: false } }))
-vi.mock('../crossTabSync', () => ({ broadcastSyncStatus: vi.fn() }))
+vi.mock('../crossTabSync', () => ({ broadcastSyncStatus: vi.fn(), broadcastQueuedWrites: vi.fn() }))
 vi.mock('../logger', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
 
 import { SyncQueue, syncStatus, _resetRateLimit, type SyncDescriptor } from '../syncQueue'

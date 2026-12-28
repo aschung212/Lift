@@ -26,6 +26,7 @@ import { DEFAULT_COACH_PROFILE } from '../../lib/coachProfile'
 
 vi.mock('../../lib/durableStorage', () => ({
   backupToIDB: vi.fn(),
+  updateInIDB: vi.fn(),
 }))
 
 import { usePreferencesStore, parsePreferencesPayload } from '../preferences'

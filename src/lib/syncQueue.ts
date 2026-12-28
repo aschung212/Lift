@@ -2,12 +2,13 @@ import { ref } from 'vue'
 import { supabase, isPreviewMode } from './supabase'
 import type { Database } from './database.types'
 import { logError, logWarn } from './logger'
-import { broadcastSyncStatus } from './crossTabSync'
-import { backupToIDB, restoreFromIDB } from './durableStorage'
+import { broadcastQueuedWrites, broadcastSyncStatus, type QueuedWrite } from './crossTabSync'
+import { backupToIDB, restoreFromIDB, updateInIDB } from './durableStorage'
 import { isAuthError, ensureFreshSession } from './sessionHealth'
 import { isRetryableSyncFailure } from './syncStatus'
 import { publishSyncQueueStats } from './syncActivity'
 import { isPlainObject } from './storage'
+import { uuid } from './uuid'
 
 type SyncOperation = () => PromiseLike<unknown>
 
@@ -63,6 +64,12 @@ export type SyncDescriptor = { [T in SyncTable]: SyncDescriptorFor<T> }[SyncTabl
 interface JournalEntry {
   descriptor: SyncDescriptor
   isDelete: boolean
+  /**
+   * Names this one write. Every tab shares the journal on disk (#1574), so a
+   * tab removes an entry only while it is still the write that tab sent. A later
+   * write sorts after an earlier one. Absent on entries an older version wrote.
+   */
+  writeId?: string
 }
 
 /** One journaled entry as persisted on disk. */
@@ -156,6 +163,7 @@ const REPLAYABLE_COLUMNS: Record<string, ReadonlySet<string>> = {
     // _enqueueSetUpsert, so it must be allowlisted or every journaled set
     // upsert is discarded wholesale on rehydrate().
     'attempted_next_rep',
+    'bodyweight',
   ]),
   // LIFT-1239: the three tables below journal too, so a bodyweight entry /
   // weekly goal / settings change made offline survives a close before the flush.
@@ -261,9 +269,42 @@ export function executeDescriptor(descriptor: SyncDescriptor): PromiseLike<unkno
   }
   let query = fromTable(descriptor.table).update(descriptor.values)
   for (const [col, val] of Object.entries(descriptor.match)) {
-    query = query.eq(col, val)
+    query = val === null ? query.is(col, null) : query.eq(col, val)
   }
   return query
+}
+
+/** Later writes sort after earlier ones. */
+const newWriteId = (): string => `${Date.now()}-${uuid()}`
+
+/** Stands for whichever write the journal holds for a key. */
+const ANY_WRITE = '*'
+
+function serializeJournal(entries: PersistedEntry[]): string {
+  return JSON.stringify({ version: JOURNAL_SCHEMA_VERSION, entries } satisfies PersistedJournal)
+}
+
+/**
+ * The journal as stored, with its version. Two shapes exist: the envelope, and
+ * the bare entry list written before LIFT-1132, which counts as current because
+ * dropping valid unsent writes would be worse than replaying them. Anything
+ * unreadable is an empty journal, and so are the entries of another version.
+ */
+function readJournal(raw: string | null): PersistedJournal {
+  const empty = { version: JOURNAL_SCHEMA_VERSION, entries: [] }
+  if (!raw) return empty
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return empty
+  }
+  const stored = Array.isArray(parsed) ? { ...empty, entries: parsed } : parsed
+  if (!isPlainObject(stored) || !Array.isArray(stored.entries)) return empty
+  const version = typeof stored.version === 'number' ? stored.version : 0
+  if (version !== JOURNAL_SCHEMA_VERSION) return { version, entries: [] }
+  const isEntry = (e: unknown): e is PersistedEntry => isPlainObject(e) && typeof e.key === 'string' && !!e.descriptor
+  return { version, entries: stored.entries.filter(isEntry) }
 }
 
 /** Reactive sync status for UI indicators. */
@@ -336,12 +377,14 @@ export class SyncQueue {
   // Durable mirror of pending operations keyed identically to _queue. Only
   // operations enqueued WITH a descriptor are journaled; descriptor-less
   // callers (e.g. fire-and-forget telemetry) keep the legacy in-memory-only
-  // behavior. The journal becomes "active" the first time a descriptor is
-  // seen, so descriptor-less queues never touch IndexedDB.
+  // behavior and never touch IndexedDB.
   private _journal = new Map<string, JournalEntry>()
-  private _journalActive = false
-  // The in-memory journal is ahead of the IndexedDB copy.
-  private _journalDirty = false
+  // What this tab changed since it last wrote the journal to disk: keys it set,
+  // and the writes it finished, by key.
+  private _journalSets = new Set<string>()
+  private _journalDone = new Map<string, string | undefined>()
+  // Bumped when the session ends, so a batch still in flight can tell.
+  private _session = 0
   private _bookkeepingScheduled = false
   // Keys whose most recent flush ended in a NON-retryable failure — a request
   // the server understood and refused (LIFT-1321). `replayJournal()` skips
@@ -416,26 +459,75 @@ export class SyncQueue {
     this._onlineResume = null
   }
 
-  /** Persist the journal to IndexedDB (fire-and-forget). No-op until active. */
+  /**
+   * Write this tab's changes into the journal on disk (fire-and-forget).
+   *
+   * The journal is one record shared by every tab, so only the difference goes
+   * in. Writing this tab's whole journal over it dropped whatever another tab
+   * had not sent yet (#1574).
+   */
   private _persistJournal(): void {
-    this._journalDirty = false
-    if (!this._journalActive) return
+    if (this._journalSets.size === 0 && this._journalDone.size === 0) return
+    const written = [...this._journalSets].flatMap(key => {
+      const entry = this._journal.get(key)
+      return entry ? [{ key, ...entry }] : []
+    })
+    const done = this._journalDone
+    this._journalSets = new Set()
+    this._journalDone = new Map()
     try {
-      const payload: PersistedJournal = {
-        version: JOURNAL_SCHEMA_VERSION,
-        entries: [...this._journal.entries()].map(([key, entry]) => ({ key, ...entry })),
-      }
-      backupToIDB(JOURNAL_KEY, JSON.stringify(payload))
+      updateInIDB(JOURNAL_KEY, stored => {
+        const entries = new Map(readJournal(stored).entries.map(entry => [entry.key, entry]))
+        for (const [key, writeId] of done) {
+          if (writeId === ANY_WRITE || entries.get(key)?.writeId === writeId) entries.delete(key)
+        }
+        for (const entry of written) entries.set(entry.key, entry)
+        return serializeJournal([...entries.values()])
+      })
+      if (written.length > 0) broadcastQueuedWrites(written.map(({ key, writeId }) => [key, writeId ?? '']))
     } catch {
       // Serialization/IDB failure must never break the in-memory queue.
     }
   }
 
+  /**
+   * Another tab queued these writes. Drop this tab's older write of the same row:
+   * the newer one was made from storage both share, so it already includes it,
+   * and sent second the older one would undo it.
+   */
+  yieldTo(writes: readonly QueuedWrite[]): void {
+    for (const [key, writeId] of writes) {
+      const own = this._journal.get(key)
+      if (!own || (own.writeId ?? '') >= writeId) continue
+      this._journal.delete(key)
+      this._journalSets.delete(key)
+      this._queue.delete(key)
+      this._retryQueue.delete(key)
+      _deferredOps.delete(key)
+    }
+    this._publishStats()
+  }
+
+  /**
+   * Drop the queued writes for these rows, in every tab: the row above them is
+   * being deleted, and one sent late would land on the server after that.
+   * Returns the ones this tab held, which an undo has to queue again.
+   */
+  discard(keys: readonly string[]): string[] {
+    if (keys.length === 0) return []
+    const held = keys.filter(key => this._journal.has(key))
+    const writes = keys.map((key): QueuedWrite => [key, newWriteId()])
+    this.yieldTo(writes)
+    for (const key of keys) this._journalDone.set(key, ANY_WRITE)
+    this._scheduleBookkeeping()
+    broadcastQueuedWrites(writes)
+    return held
+  }
+
   /** Record (or replace) a journal entry. The caller schedules the write. */
   private _journalSet(key: string, descriptor: SyncDescriptor, isDelete: boolean): void {
-    this._journalActive = true
-    this._journal.set(key, { descriptor, isDelete })
-    this._journalDirty = true
+    this._journal.set(key, { descriptor, isDelete, writeId: newWriteId() })
+    this._journalSets.add(key)
   }
 
   /**
@@ -452,7 +544,7 @@ export class SyncQueue {
     this._bookkeepingScheduled = true
     queueMicrotask(() => {
       this._bookkeepingScheduled = false
-      if (this._journalDirty) this._persistJournal()
+      this._persistJournal()
       this._publishStats()
     })
   }
@@ -464,7 +556,9 @@ export class SyncQueue {
    * the flush was in flight — that newer durable record must survive.
    */
   private _journalDeleteIfCurrent(key: string, snapshot: JournalEntry | undefined): boolean {
-    if (this._journal.get(key) !== snapshot) return false
+    if (!snapshot || this._journal.get(key) !== snapshot) return false
+    this._journalSets.delete(key)
+    this._journalDone.set(key, snapshot.writeId)
     return this._journal.delete(key)
   }
 
@@ -673,6 +767,7 @@ export class SyncQueue {
     }
 
     this._flushing = true
+    const session = this._session
     syncStatus.value = 'syncing'
     broadcastSyncStatus('syncing')
     const entries = [...this._queue.entries()]
@@ -690,6 +785,9 @@ export class SyncQueue {
       const results = await Promise.allSettled(
         entries.map(([, op]) => op()),
       )
+      // The session ended meanwhile. A retry would run without its account,
+      // and any write that did not land is still in the journal.
+      if (session !== this._session) return
       let hasFailure = false
       let sawAuthError = false
       let journalChanged = false
@@ -705,6 +803,8 @@ export class SyncQueue {
           if (this._journalDeleteIfCurrent(key, journalSnapshots[i])) journalChanged = true
           return
         }
+        // Another tab has a newer write of this row, so this one is not retried.
+        if (journalSnapshots[i] && !this._journal.has(key)) return
         hasFailure = true
         const { error, retryable, auth } = failure
         if (auth) sawAuthError = true
@@ -799,8 +899,35 @@ export class SyncQueue {
     return this._queue.size + this._retryQueue.size + _deferredOps.size
   }
 
-  /** Cancel all pending operations without executing them. */
+  /** Cancel all pending operations without executing them, and forget them. */
   clear(): void {
+    this._stop()
+    this._journalSets.clear()
+    this._journalDone.clear()
+    // Written even when nothing is in memory: a session that ended before
+    // rehydrate() ran (one still awaiting its refresh, LIFT-1545) has its
+    // journal on disk only, and that copy is what this has to remove.
+    backupToIDB(JOURNAL_KEY, serializeJournal([]))
+  }
+
+  /**
+   * Stop sending, and leave every unsent write in the journal on disk (#1557).
+   * For a session that ended without the user asking: the next `rehydrate()`,
+   * once they are signed in again, picks the writes up from there.
+   */
+  suspend(): void {
+    this._persistJournal()
+    this._stop()
+  }
+
+  /** Whether any write, from this tab or another, has not reached the server. */
+  async hasUnsentWrites(): Promise<boolean> {
+    if (this.pending > 0 || this._journal.size > 0) return true
+    return readJournal(await restoreFromIDB(JOURNAL_KEY)).entries.length > 0
+  }
+
+  private _stop(): void {
+    this._session++
     if (this._timer) {
       clearTimeout(this._timer)
       this._timer = null
@@ -817,11 +944,6 @@ export class SyncQueue {
     this._inFlightKeys.clear()
     _deferredOps.clear()
     this._journal.clear()
-    // Written even when nothing is in memory: a session that ended before
-    // rehydrate() ran (one still awaiting its refresh, LIFT-1545) has its
-    // journal on disk only, and that copy is what this has to remove.
-    this._journalActive = true
-    this._persistJournal()
     this._publishStats()
   }
 
@@ -843,32 +965,7 @@ export class SyncQueue {
     } catch {
       return
     }
-    if (!raw) return
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(raw)
-    } catch {
-      return
-    }
-    // Two on-disk shapes coexist: the versioned envelope { version, entries }
-    // (current) and the legacy bare `PersistedEntry[]` array (pre-LIFT-1132). A
-    // legacy array carries no version — assume it was written under the current
-    // generation, since dropping valid pending writes merely because they
-    // predate versioning would be worse than replaying them (each is still
-    // column-checked below).
-    let version: number
-    let rawEntries: unknown
-    if (Array.isArray(parsed)) {
-      version = JOURNAL_SCHEMA_VERSION
-      rawEntries = parsed
-    } else if (parsed && typeof parsed === 'object') {
-      const env = parsed as Partial<PersistedJournal>
-      version = typeof env.version === 'number' ? env.version : 0
-      rawEntries = env.entries
-    } else {
-      return
-    }
-    if (!Array.isArray(rawEntries)) return
+    const { version, entries } = readJournal(raw)
     // A journal stamped with a different schema generation may reference columns
     // or a key/match shape a migration has since changed — discard it wholesale
     // rather than replay stale rows into silent server failures (LIFT-1132), and
@@ -877,15 +974,11 @@ export class SyncQueue {
       logWarn('Discarding sync journal written under a mismatched schema version', {
         journalVersion: version,
         currentVersion: JOURNAL_SCHEMA_VERSION,
-        dropped: rawEntries.length,
       })
-      this._journalActive = true
-      this._persistJournal()
+      backupToIDB(JOURNAL_KEY, serializeJournal([]))
       return
     }
-    const entries = rawEntries as PersistedEntry[]
     for (const entry of entries) {
-      if (!entry || typeof entry.key !== 'string' || !entry.descriptor) continue
       // Drop any journaled entry whose descriptor falls outside the replay
       // allowlist (LIFT-785) — the journal is user-writable IndexedDB, so a
       // tampered or corrupted entry must never be rebuilt into a query.
@@ -941,7 +1034,10 @@ export class SyncQueue {
    */
   replayJournal(options: { includeRefused?: boolean } = {}): number {
     if (!supabase || isPreviewMode.value) return 0
-    let replayed = 0
+    // Writes waiting out a backoff go now too. The recovery that calls this
+    // flushes and then reads, and a read that lands ahead of them puts the
+    // server's older copy back on screen, and into the next settings change.
+    let replayed = this._retryNow()
     // Snapshot: enqueue() writes back into _journal as it goes.
     for (const [key, entry] of [...this._journal]) {
       // Anything still pending is fresher than the journal by construction —
@@ -991,17 +1087,19 @@ export class SyncQueue {
     const maxAttempt = Math.max(...[...this._retryQueue.values()].map(r => r.attempt))
     const delay = Math.min(1000 * Math.pow(2, maxAttempt - 1), 60000)
     this._retryTimer = setTimeout(() => {
-      this._retryTimer = null
-      // Move retry items back to main queue with attempt metadata
-      const retries = new Map(this._retryQueue)
-      this._retryQueue.clear()
-      for (const [key, { op }] of retries) {
-        if (!this._queue.has(key)) {
-          this._queue.set(key, op)
-        }
-      }
+      this._retryNow()
       this.flush()
     }, delay)
+  }
+
+  /** Move writes waiting for a retry back to the queue, keeping their attempt count. */
+  private _retryNow(): number {
+    if (this._retryTimer) clearTimeout(this._retryTimer)
+    this._retryTimer = null
+    const waiting = [...this._retryQueue].filter(([key]) => !this._queue.has(key))
+    this._retryQueue.clear()
+    for (const [key, { op }] of waiting) this._queue.set(key, op)
+    return waiting.length
   }
 }
 

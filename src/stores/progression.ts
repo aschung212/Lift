@@ -189,6 +189,11 @@ export const useProgressionStore = defineStore('progression', {
       this._accountRowRead = bindAccountRow('progression', userId).read
     },
 
+    /** The session ended but the data stays here (#1557): stop pushing. */
+    unbindUser() {
+      this._userId = null
+    },
+
     async init(userId: string) {
       this.bindUser(userId)
       await this._fetchFromSupabase()
@@ -274,7 +279,9 @@ export const useProgressionStore = defineStore('progression', {
       // no CHECK constraint, so the server stores and returns whatever any
       // client ever sent; re-narrow on the way in (LIFT-1505).
       this.weeklyTarget = sanitizeWeeklyTarget(data.weekly_target ?? this.weeklyTarget)
-      this.pendingTargetChange = sanitizePendingTargetChange(data.pending_target_change ?? this.pendingTargetChange)
+      // Null is a value here, "nothing is staged". Falling back to the local
+      // one brought back a change another device had cancelled (#1507).
+      this.pendingTargetChange = sanitizePendingTargetChange(data.pending_target_change)
 
       // Streak state is DERIVED from the append-only history, not a remote-wins
       // scalar (#1269). `evaluateWeek` stamps the post-update count onto every
@@ -417,9 +424,7 @@ export const useProgressionStore = defineStore('progression', {
      */
     evaluatePendingWeeks(setDates: string[], now: Date = new Date()) {
       const currentMonday = getMonday(now)
-      const lastEvaluated = this.streakHistory.length > 0
-        ? this.streakHistory[this.streakHistory.length - 1].weekStart
-        : null
+      const lastEvaluated = latestStreakEntry(this.streakHistory)?.weekStart ?? null
 
       // Determine the first Monday we need to evaluate
       let evalMonday: Date

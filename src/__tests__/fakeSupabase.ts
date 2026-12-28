@@ -229,7 +229,8 @@ const DEFAULT_API_ERROR: FakeSupabaseError = {
 }
 
 export class FakeSupabase {
-  readonly mode: FakeSupabaseMode
+  /** Assignable, so a test can lose the connection and get it back. */
+  mode: FakeSupabaseMode
   /** PostgREST row cap applied to every `select` response (#1152). */
   readonly maxRows: number
   private readonly _apiError: FakeSupabaseError
@@ -334,6 +335,11 @@ export class FakeSupabase {
     // makes an unpaged read fail here the way it fails in production (#1152).
     const windowed = range ? rows.slice(range.from, range.to + 1) : rows
     const capped = windowed.slice(0, this.maxRows)
+    // `.single()` on no rows is an error, not an empty answer. The stores read
+    // this one as "the account has no row yet" and create it.
+    if (single && capped.length === 0) {
+      return { data: null, error: { code: 'PGRST116', message: 'Cannot coerce the result to a single JSON object' }, ...counted }
+    }
     return { data: single ? (capped[0] ?? null) : capped, error: null, ...counted }
   }
 

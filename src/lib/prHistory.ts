@@ -27,6 +27,7 @@ export function hasEverHitPR(exercises: readonly Exercise[]): boolean {
     if (exercise.sample) return false
     const bestByDay = new Map<string, number>()
     for (const set of exercise.sets) {
+      if (set.sample) continue
       const day = setDayKey(set.date)
       bestByDay.set(day, Math.max(bestByDay.get(day) ?? 0, set.estimated1RM))
     }

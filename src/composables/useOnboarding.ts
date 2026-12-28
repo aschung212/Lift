@@ -14,7 +14,7 @@ const FRESH_START_KEY = 'fresh-start'
  */
 export interface OnboardingStores {
   workoutStore: {
-    exercises: ReadonlyArray<Pick<Exercise, 'sample'>>
+    exercises: ReadonlyArray<Pick<Exercise, 'sample' | 'sets'>>
     removeSampleExercises: () => RemovedExercise[]
     restoreSampleExercises: (removed: readonly RemovedExercise[]) => void
   }
@@ -90,7 +90,7 @@ export function useOnboarding(stores: OnboardingStores): Onboarding {
   // who never explored.
   const sampleDataChosen = ref(isExploringSampleData())
   const sampleDataPresent = computed(() =>
-    workoutStore.exercises.some(e => e.sample) ||
+    workoutStore.exercises.some(e => e.sample || e.sets.some(s => s.sample)) ||
     bodyweightStore.entries.some(e => e.sample),
   )
   const hasSampleData = computed(() => sampleDataChosen.value && sampleDataPresent.value)

@@ -69,6 +69,8 @@ const { fake, client, listener, queue } = await vi.hoisted(async () => {
       clear: vi.fn(),
       rehydrate: vi.fn(async () => {}),
       flush: vi.fn(async () => {}),
+      suspend: vi.fn(),
+      hasUnsentWrites: vi.fn(async () => false),
     },
   }
 })

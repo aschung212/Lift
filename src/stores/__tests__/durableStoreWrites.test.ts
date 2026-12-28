@@ -21,6 +21,7 @@ import { setActivePinia, createPinia } from 'pinia'
 const { idb } = vi.hoisted(() => ({ idb: new Map<string, string>() }))
 vi.mock('../../lib/durableStorage', () => ({
   backupToIDB: vi.fn((key: string, value: string) => { idb.set(key, value) }),
+  updateInIDB: vi.fn((key: string, change: (stored: string | null) => string) => { idb.set(key, change(idb.get(key) ?? null)) }),
   restoreFromIDB: vi.fn(async (key: string) => idb.get(key) ?? null),
   clearIDB: vi.fn(async () => { idb.clear() }),
   closeDB: vi.fn(),
@@ -93,6 +94,7 @@ vi.mock('../../lib/supabase', () => ({
 }))
 vi.mock('../../lib/crossTabSync', () => ({
   broadcastSyncStatus: vi.fn(),
+  broadcastQueuedWrites: vi.fn(),
   broadcastStoreUpdate: vi.fn(),
 }))
 vi.mock('../../lib/logger', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))

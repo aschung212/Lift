@@ -32,8 +32,7 @@ function isFiniteNumber(v: unknown): v is number {
  * reps are non-finite (NaN/null from a bad migration or manual edit) — such a set
  * has no meaningful load and must never reach `Math.max(estimated1RM)`. A missing
  * or non-finite `estimated_1rm` is repaired from weight×reps (Epley) rather than
- * dropped, mirroring `parseWorkoutSet`. `bodyweight` is intentionally not read:
- * it is a local-only field that does not round-trip through Supabase (LIFT-834).
+ * dropped, mirroring `parseWorkoutSet`.
  */
 export function mapRemoteSet(row: Tables<'sets'>): WorkoutSet | null {
   return parseWorkoutSet({
@@ -43,7 +42,10 @@ export function mapRemoteSet(row: Tables<'sets'>): WorkoutSet | null {
     reps: row.reps,
     estimated1RM: row.estimated_1rm,
     createdAt: row.created_at,
-    // Synced (#1271) — unlike `bodyweight`, nothing else on the row carries it,
+    // Without it a bodyweight-loaded set reads "0 lbs" and counts no volume on
+    // every device but the one that logged it (#1569).
+    bodyweight: row.bodyweight,
+    // Synced (#1271): nothing else on the row carries it,
     // so a fresh device would otherwise lose the annotation entirely. The guard
     // keeps only a literal `true`, so the column's NULL default degrades to
     // "re-racked" exactly like a legacy local set.

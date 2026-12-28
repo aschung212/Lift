@@ -170,7 +170,7 @@ const mockWorkoutStore = reactive({
   workoutDates: [],
   addExercise: vi.fn(),
   logSet: vi.fn(),
-  importHistory: vi.fn(),
+  importHistory: vi.fn(() => ({ added: 3, alreadyHere: 2 })),
   toggleExerciseTag: mockToggleExerciseTag,
   renameGymOnExercises: vi.fn(),
   removeGymFromExercises: vi.fn(() => []),
@@ -250,6 +250,7 @@ vi.mock('../../composables/useHealthSync', () => ({ useHealthSync: () => mockHea
 vi.mock('../../lib/durableStorage', () => ({ clearIDB: vi.fn() }))
 
 import SettingsSheet from '../SettingsSheet.vue'
+import { syncQueueStats } from '../../lib/syncActivity'
 
 // Child modal stubs that surface the props under test into the DOM, so open/
 // close can be asserted without reaching into `<script setup>` internals (only
@@ -723,7 +724,7 @@ describe('SettingsSheet', () => {
       expect(mockWorkoutStore.addExercise).not.toHaveBeenCalled()
       expect(mockWorkoutStore.logSet).not.toHaveBeenCalled()
       await nextTick()
-      expect(wrapper.find('.settingsImportSuccess').text()).toBe('Imported 2 exercises with 3 sets (strong)')
+      expect(wrapper.find('.settingsImportSuccess').text()).toBe('Imported 2 exercises with 3 new sets (strong). 2 already in Logbook.')
     })
   })
 
@@ -839,6 +840,16 @@ describe('SettingsSheet', () => {
       const wrapper = await mountPage('account')
       await wrapper.find('.settingsSignOut').trigger('click')
       expect(wrapper.find('#confirm-msg').text()).toBe('Sign out?')
+    })
+
+    it('says what signing out would lose (#1557)', async () => {
+      signIn()
+      syncQueueStats.value = { ...syncQueueStats.value, pending: 1, journaled: 2 }
+      const wrapper = await mountPage('account')
+      await wrapper.find('.settingsSignOut').trigger('click')
+      expect(wrapper.find('#confirm-msg').text())
+        .toBe('Sign out? 2 changes have not reached your account yet and will be lost.')
+      syncQueueStats.value = { ...syncQueueStats.value, pending: 0, journaled: 0 }
     })
 
     it('leaves the sign-out emit untouched — App.vue owns the guest fork', async () => {

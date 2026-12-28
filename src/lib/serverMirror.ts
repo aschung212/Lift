@@ -2,6 +2,7 @@ import { fetchAllRows } from './supabasePagination'
 import { backupToIDB, restoreFromIDB } from './durableStorage'
 import { isPlainObject } from './storage'
 import { supabase } from './supabase'
+import { addTombstone, isTombstoned, removeTombstone, tombstonedIds, cleanupTombstones } from './tombstones'
 import type { Tables } from './database.types'
 
 /**
@@ -34,11 +35,17 @@ export const OVERLAP_MS = 2 * 60_000
  */
 export const FULL_READ_EVERY_MS = 7 * 86_400_000
 
+/**
+ * The `since` of a table that was empty at the first read: every deletion there
+ * can ever be comes later. A null here made a new account ignore them.
+ */
+const BEGINNING = new Date(0).toISOString()
+
 interface MirrorState<Row> {
   userId: string
   /** Newest `updated_at` seen, by the server's clock. Null forces a full read. */
   cursor: string | null
-  /** `cursor` when this device first read the table. */
+  /** `cursor` when this device first read the table, or `BEGINNING` if it held nothing. */
   since: string | null
   fullReadAt: number
   live: Map<string, Row>
@@ -49,6 +56,8 @@ interface MirrorState<Row> {
    * deleted good rows and a device's own copy was the only one left.
    */
   deleted: Map<string, boolean>
+  /** When each of those was deleted. Missing for ones read by an older version. */
+  deletedAt: Map<string, string>
 }
 
 export interface ServerView<Row> {
@@ -58,6 +67,8 @@ export interface ServerView<Row> {
   isDeleted: (id: string) => boolean
   /** True when the deletion was made elsewhere and this device should follow it. */
   shouldRemove: (id: string) => boolean
+  /** Was this row deleted before `other`, a row of another table, was last written? */
+  deletedBefore: (id: string, other: { updated_at?: string }) => boolean
 }
 
 const time = (stamp: string | null | undefined): number => (stamp ? Date.parse(stamp) : NaN)
@@ -78,9 +89,11 @@ export function createServerMirror<T extends MirroredTable>(table: T) {
   const storageKey = `server-mirror:${table}`
 
   let state: State | null = null
-  // Rows the user brought back here. The server still calls them deleted until
-  // that write lands, and following it would take them away again.
-  const restored = new Set<string>()
+  // Rows the user brought back here, until the write that says so lands. Before
+  // that the server still calls them deleted, and following it would take them
+  // away again. After it, a deletion is somebody's newer decision. Kept next to
+  // the tombstones, so a relaunch and the other tabs know too.
+  const restored = `restored:${table}`
   let session = 0
 
   async function load(userId: string): Promise<State | null> {
@@ -94,10 +107,11 @@ export function createServerMirror<T extends MirroredTable>(table: T) {
       return {
         userId,
         cursor: typeof saved.cursor === 'string' ? saved.cursor : null,
-        since: typeof saved.since === 'string' ? saved.since : null,
+        since: typeof saved.since === 'string' ? saved.since : BEGINNING,
         fullReadAt: typeof saved.fullReadAt === 'number' ? saved.fullReadAt : 0,
         live: new Map((saved.live as Row[]).map(row => [row.id, row])),
         deleted: new Map(saved.deleted as [string, boolean][]),
+        deletedAt: new Map(Array.isArray(saved.deletedAt) ? saved.deletedAt as [string, string][] : []),
       }
     } catch {
       return null
@@ -109,6 +123,7 @@ export function createServerMirror<T extends MirroredTable>(table: T) {
       ...next,
       live: [...next.live.values()],
       deleted: [...next.deleted],
+      deletedAt: [...next.deletedAt],
     }))
   }
 
@@ -120,6 +135,7 @@ export function createServerMirror<T extends MirroredTable>(table: T) {
     const client = supabase
     if (!client) return { view: null, error: null }
     const startedIn = session
+    const restoredAtStart = tombstonedIds(restored)
     const known = await load(userId)
     const cursor = known && Date.now() - known.fullReadAt < FULL_READ_EVERY_MS ? known.cursor : null
 
@@ -136,8 +152,8 @@ export function createServerMirror<T extends MirroredTable>(table: T) {
     if (session !== startedIn) return { view: null, error: null }
 
     const next: State = cursor && known
-      ? { ...known, live: new Map(known.live), deleted: new Map(known.deleted) }
-      : { userId, cursor: null, since: known?.since ?? null, fullReadAt: Date.now(), live: new Map(), deleted: new Map() }
+      ? { ...known, live: new Map(known.live), deleted: new Map(known.deleted), deletedAt: new Map(known.deletedAt) }
+      : { userId, cursor: null, since: known?.since ?? null, fullReadAt: Date.now(), live: new Map(), deleted: new Map(), deletedAt: new Map() }
 
     let changed = !cursor
     for (const row of data) {
@@ -150,16 +166,19 @@ export function createServerMirror<T extends MirroredTable>(table: T) {
             || known.deleted.get(row.id) === true
             || time(row.deleted_at) >= time(known.since))
         if (!known?.deleted.has(row.id) || known.deleted.get(row.id) !== follow) changed = true
+        next.deletedAt.set(row.id, row.deleted_at < row.updated_at ? row.deleted_at : row.updated_at)
         next.live.delete(row.id)
         next.deleted.set(row.id, follow)
       } else {
         if (!before || newStamp) changed = true
         next.deleted.delete(row.id)
+        next.deletedAt.delete(row.id)
         next.live.set(row.id, row)
-        restored.delete(row.id)
+        removeTombstone(restored, row.id)
       }
     }
-    next.since ??= next.cursor
+    const isRestored = (id: string) => isTombstoned(restored, id) || restoredAtStart.has(id)
+    next.since ??= next.cursor ?? BEGINNING
 
     state = next
     if (changed) save(next)
@@ -169,24 +188,33 @@ export function createServerMirror<T extends MirroredTable>(table: T) {
       view: {
         // A partial read appends, so put late arrivals back in server order.
         rows: [...next.live.values()].sort(byCreation),
-        isDeleted: id => next.deleted.has(id) && !restored.has(id),
-        shouldRemove: id => next.deleted.get(id) === true && !restored.has(id),
+        isDeleted: id => next.deleted.has(id) && !isRestored(id),
+        shouldRemove: id => next.deleted.get(id) === true && !isRestored(id),
+        deletedBefore: (id, other) => time(other.updated_at) > time(next.deletedAt.get(id)),
       },
     }
   }
 
   /** The user undid a delete here: keep these rows until the server agrees. */
   function markRestored(ids: Iterable<string>): void {
-    for (const id of ids) restored.add(id)
+    for (const id of ids) addTombstone(restored, id)
+  }
+
+  /** True until the write that brings the row back has reached the server. */
+  const isRestorePending = (id: string): boolean => isTombstoned(restored, id)
+
+  /** That write reached the server, so what it says about these rows counts again. */
+  function restoreLanded(ids: Iterable<string>): void {
+    for (const id of ids) removeTombstone(restored, id)
   }
 
   /** Sign-out: forget the account's rows, on disk too. */
   function clear(): void {
     session++
     state = null
-    restored.clear()
+    cleanupTombstones(restored, new Set())
     backupToIDB(storageKey, '')
   }
 
-  return { read, markRestored, clear }
+  return { read, markRestored, isRestorePending, restoreLanded, clear }
 }

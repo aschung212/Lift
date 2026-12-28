@@ -98,6 +98,8 @@ export function parseWorkoutSet(value: unknown): WorkoutSet | null {
   // and the next fetch would hand that edit's slot to the server's older copy.
   // An unparseable string is harmless: `pickSetCopy` reads it as no stamp.
   if (typeof o.updated_at === 'string') set.updated_at = o.updated_at
+  if (typeof o.exerciseId === 'string') set.exerciseId = o.exerciseId
+  if (o.sample === true) set.sample = true
   return set
 }
 

@@ -99,6 +99,8 @@ const { USER, OTHER_USER, fake, uplink, client, authListener, migrate, queue, lo
       clear: vi.fn(),
       rehydrate: vi.fn(() => Promise.resolve()),
       flush: vi.fn(() => Promise.resolve()),
+      suspend: vi.fn(),
+      hasUnsentWrites: vi.fn(() => Promise.resolve(false)),
     },
     logError: vi.fn(),
   }

@@ -17,6 +17,8 @@ interface TombstoneData {
 }
 
 let _data: TombstoneData | null = null
+/** True while `_data` holds changes that a full storage refused. */
+let _unsaved = false
 
 function load(): TombstoneData {
   if (_data) return _data
@@ -32,10 +34,12 @@ function load(): TombstoneData {
 function save() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(load()))
+    _unsaved = false
   } catch (e) {
     // Full storage (#1656). Throwing here would abort the delete itself, which
     // is what the user would do to free space. `_data` still holds the
     // tombstone for this session, and the delete is also journaled.
+    _unsaved = true
     logError(e, { source: 'tombstones.save' })
   }
 }
@@ -69,6 +73,11 @@ export function removeTombstone(store: string, id: string): void {
   }
 }
 
+/** The ids deleted here and not yet confirmed by the server, as they are now. */
+export function tombstonedIds(store: string): ReadonlySet<string> {
+  return getStoreSet(store)
+}
+
 export function isTombstoned(store: string, id: string): boolean {
   return getStoreSet(store).has(id)
 }
@@ -90,7 +99,14 @@ export function cleanupTombstones(store: string, remoteIds: Set<string>): void {
   }
 }
 
+/** Read the list again after another tab changed it, or this tab would act on what it used to say. */
+export function reloadTombstones(): void {
+  if (_unsaved) return
+  _data = null
+}
+
 /** Reset in-memory tombstone cache (for testing only — prod doesn't need this). */
 export function _resetTombstones(): void {
   _data = null
+  _unsaved = false
 }

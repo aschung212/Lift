@@ -40,6 +40,7 @@ vi.mock('../lib/supabase', () => ({
 // queue's timing, retries and journal bookkeeping still run for real.
 vi.mock('../lib/durableStorage', () => ({
   backupToIDB: vi.fn(),
+  updateInIDB: vi.fn(),
   restoreFromIDB: vi.fn(() => Promise.resolve(null)),
 }))
 
@@ -264,9 +265,9 @@ function interfaceFields(file: string, name: string): string[] {
  * `updated_at` is a merge stamp the server's trigger maintains (LIFT-1401),
  * wherever it is declared. `sample` rows are the onboarding demo, which the
  * sync never pushes (LIFT-1527 decides what the migration does with them).
- * `mergedFrom` is recomputed on every fetch.
+ * `mergedFrom` is recomputed on every fetch, and `exerciseId` with it.
  */
-const UNSENT_FIELDS = ['updated_at', 'sample', 'mergedFrom']
+const UNSENT_FIELDS = ['updated_at', 'sample', 'mergedFrom', 'exerciseId']
 
 /** One history with every field set, plus the shapes that omit a column. */
 function configuredHistory(): { exercises: Exercise[]; entries: BodyweightEntry[] } {

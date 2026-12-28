@@ -104,6 +104,8 @@ interface Columns {
   isKg?: (row: string[]) => boolean
   tags?: number
   attempted?: number
+  bodyweightLoaded?: number
+  lifterWeight?: number
 }
 
 type ColumnFinder = (name: string) => number
@@ -141,14 +143,22 @@ function logbookColumns(col: ColumnFinder): Columns {
     tags: col('tags'),
     // Appended in #1271; absent from every export written before it.
     attempted: col('went for next rep'),
+    // Appended in #1542.
+    bodyweightLoaded: col('bodyweight loaded'),
+    lifterWeight: col('lifter weight (lbs)'),
   }
 }
 
 const COLUMNS = { strong: strongColumns, hevy: hevyColumns, logbook: logbookColumns }
 
+const isYes = (cell: string | undefined) => cell?.trim().toLowerCase() === 'yes'
+
 function importRows(rows: string[][], format: keyof typeof COLUMNS): ImportResult {
   const col: ColumnFinder = name => rows[0].findIndex(h => h.toLowerCase().trim() === name)
-  const { date: iDate, exercise: iExercise, weight: iWeight, isKg, tags: iTags = -1, attempted = -1 } = COLUMNS[format](col)
+  const {
+    date: iDate, exercise: iExercise, weight: iWeight, isKg, tags: iTags = -1, attempted = -1,
+    bodyweightLoaded = -1, lifterWeight = -1,
+  } = COLUMNS[format](col)
   const iReps = col('reps')
   const iRPE = col('rpe')
 
@@ -176,6 +186,7 @@ function importRows(rows: string[][], format: keyof typeof COLUMNS): ImportResul
     for (const tag of tags) {
       if (!exercise.tags.includes(tag)) exercise.tags.push(tag)
     }
+    if (isYes(row[bodyweightLoaded])) exercise.bodyweightLoaded = true
     const set: WorkoutSet = {
       id: uuid(),
       date,
@@ -185,7 +196,9 @@ function importRows(rows: string[][], format: keyof typeof COLUMNS): ImportResul
     }
     const rpe = parseFloat(row[iRPE])
     if (rpe >= 6 && rpe <= 10) set.rpe = rpe
-    if (row[attempted]?.trim().toLowerCase() === 'yes') set.attemptedNextRep = true
+    if (isYes(row[attempted])) set.attemptedNextRep = true
+    const bodyweight = parseFloat(row[lifterWeight])
+    if (bodyweight > 0) set.bodyweight = bodyweight
     exercise.sets.push(set)
     totalSets++
   }

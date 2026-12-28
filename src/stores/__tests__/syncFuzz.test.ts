@@ -43,6 +43,7 @@ vi.mock('../../lib/syncQueue', () => {
     syncQueue: {
       enqueue: vi.fn(invoke),
       enqueueDelete: vi.fn(invoke),
+      discard: vi.fn(() => []),
       clear: vi.fn(),
     },
     syncStatus: { value: 'synced' as const },
@@ -314,7 +315,7 @@ describe('sync fuzz: SEV1 2026-04-12 regression', () => {
       expect(fakeSupabase.tables.sets.every(s => s.deleted_at != null)).toBe(true)
     })
 
-    it('restoreSet issues UPDATE { deleted_at: null } (undo delete)', async () => {
+    it('restoreSet sends the whole row back, not deleted (undo delete)', async () => {
       const userId = 'test-user'
       fakeSupabase.seed('exercises', [
         { id: 'ex-1', user_id: userId, name: 'Bench', tags: [],
@@ -336,15 +337,16 @@ describe('sync fuzz: SEV1 2026-04-12 regression', () => {
       await tick()
 
       const updates = fakeSupabase.updatesFor('sets')
-      // First update: deleted_at=<time>; second: deleted_at=null
-      expect(updates).toHaveLength(2)
+      expect(updates).toHaveLength(1)
       expect((updates[0].data as Record<string, unknown>).deleted_at).toBeTypeOf('string')
-      expect((updates[1].data as Record<string, unknown>).deleted_at).toBeNull()
+      // The whole row, because the delete replaced any edit still in the queue.
+      const upserts = fakeSupabase.upsertsFor('sets')
+      expect(upserts[upserts.length - 1].data).toMatchObject({ id: 's-1', weight: 225, reps: 5, deleted_at: null })
       // Final server state: restored
       expect(fakeSupabase.tables.sets[0].deleted_at).toBeNull()
     })
 
-    it('restoreExercise issues UPDATE { deleted_at: null } on both exercise and sets', async () => {
+    it('restoreExercise brings back both the exercise and its sets', async () => {
       const userId = 'test-user'
       fakeSupabase.seed('exercises', [
         { id: 'ex-1', user_id: userId, name: 'Bench', tags: [],
@@ -365,12 +367,11 @@ describe('sync fuzz: SEV1 2026-04-12 regression', () => {
       store.restoreExercise(exerciseCopy)
       await tick()
 
-      const exUpdates = fakeSupabase.updatesFor('exercises')
+      const exUpserts = fakeSupabase.upsertsFor('exercises')
       const setUpdates = fakeSupabase.updatesFor('sets')
-      // Two updates each: soft-delete then restore
-      expect(exUpdates).toHaveLength(2)
+      // The sets: soft-delete, then restore
       expect(setUpdates).toHaveLength(2)
-      expect((exUpdates[1].data as Record<string, unknown>).deleted_at).toBeNull()
+      expect(exUpserts[exUpserts.length - 1].data).toMatchObject({ id: 'ex-1', name: 'Bench', deleted_at: null })
       expect((setUpdates[1].data as Record<string, unknown>).deleted_at).toBeNull()
       // Final state: all rows active
       expect(fakeSupabase.tables.exercises[0].deleted_at).toBeNull()

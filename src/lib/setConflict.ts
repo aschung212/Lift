@@ -88,6 +88,7 @@ export function sameSyncedSet(a: WorkoutSet, b: WorkoutSet): boolean {
     && sameReal(a.estimated1RM, b.estimated1RM)
     && sameInstant(a.date, b.date)
     && !!a.attemptedNextRep === !!b.attemptedNextRep
+    && (a.bodyweight === undefined || b.bodyweight === undefined || sameReal(a.bodyweight, b.bodyweight))
 }
 
 /** A stamp as epoch ms; absent or unparseable reads as older than everything. */
@@ -141,6 +142,10 @@ export function indexSetsById(exercises: readonly Exercise[]): Map<string, Worko
  * the caller pushes exactly these and nothing else for sets the server already
  * has.
  *
+ * One value is filled in rather than contested: a bodyweight this device holds
+ * and the server does not (#1569). It is captured once and never cleared, so a
+ * server copy without one was written before there was a column for it.
+ *
  * Keyed by set id across ALL exercises rather than exercise-by-exercise, so it
  * also reaches a set the device shows under a different exercise than the
  * server does — the merged-duplicate case, where a per-exercise comparison sees
@@ -159,9 +164,11 @@ export function resolveSetConflicts(
       const mine = local.get(slot.id)
       const theirs = server.get(slot.id)
       if (!mine || !theirs) return slot
-      if (pickSetCopy(mine, theirs.set) === 'remote') return theirs.set
-      localWinners.set(slot.id, { set: mine, exerciseId: theirs.exerciseId })
-      return mine
+      const localWins = pickSetCopy(mine, theirs.set) === 'local'
+      if (!localWins && (mine.bodyweight === undefined || theirs.set.bodyweight !== undefined)) return theirs.set
+      const set = localWins ? mine : { ...theirs.set, bodyweight: mine.bodyweight }
+      localWinners.set(slot.id, { set, exerciseId: theirs.exerciseId })
+      return set
     })
   }
   return [...localWinners.values()]
