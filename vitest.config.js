@@ -55,8 +55,8 @@ export default defineConfig({
   },
   test: {
     environment: 'happy-dom',
-    // Starts a fresh context per test file instead of a fresh process, which is
-    // a third to two thirds faster. `vmThreads` is not an option: a worker thread
+    // Starts a fresh context per test file instead of a fresh process: 16 s
+    // instead of 43 for the whole suite, or 38 instead of 53 with coverage. `vmThreads` is not an option: a worker thread
     // cannot change `process.env.TZ`, and the timezone tests do.
     pool: 'vmForks',
     globals: true,
