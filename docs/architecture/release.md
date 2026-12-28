@@ -42,7 +42,7 @@ Aaron's target, set 2026-12-26, was five minutes. Running the checks side by sid
 
 **Sizes and coverage come from the run that did the testing.** `ratchet-baseline` downloads them from the pull request's run and saves the caches that later pull requests compare with, since only a cache saved on master can be read from another branch. `install` fills the package and browser caches for the same reason.
 
-**The checks run side by side.** Lint, typecheck, unit tests and browser tests start together. The browser tests take one machine for Chromium and two for WebKit, because only WebKit needs system packages installed (25 seconds), and tests from one file run in parallel. The slowest machine went from about 110 seconds to about 70.
+**The checks run side by side.** Lint, typecheck, unit tests and browser tests start together. The browser tests take one machine for Chromium and three for WebKit, because only WebKit needs system packages installed (25 seconds), and tests from one file run in parallel. On two WebKit machines the second drew the slow tests (58 seconds against 31); on three the slowest takes about 43. The setup before the tests still varies by 20 seconds or more from one runner to the next.
 
 **A check that runs out of time is reported.** The merge of #1685 never went live by itself: an Ubuntu mirror stalled, the job hit its 15-minute limit, and GitHub calls that "cancelled", which `failure()` does not match. `notify-failure` now looks for both, and the package install starts again after 90 seconds.
 
