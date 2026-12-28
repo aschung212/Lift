@@ -1745,14 +1745,6 @@ html.modal-open .tabContent {
   margin-left: auto;
 }
 
-.settingsHeaderInline {
-  padding: 0;
-}
-
-.settingsWideBtn {
-  width: 100%;
-}
-
 .settingsLabelSecondary {
   font-size: var(--font-footnote);
   color: var(--text-muted);
@@ -2327,14 +2319,6 @@ html.modal-open .tabContent {
 
 .wtViewToggle {
   margin: 0 0 12px;
-}
-
-.wtTitle {
-  font-size: var(--font-caption2);
-  font-weight: 700;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-  color: var(--text-secondary);
 }
 
 .wtLogBtn {
@@ -2917,36 +2901,6 @@ html.modal-open .tabContent {
 .wtExerciseLogBtnCircle:active { transform: scale(0.94); }
 
 /* ─── Exercise header icon buttons (rename, delete) ───────────────────── */
-
-.wtExHeaderIconBtn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  flex-shrink: 0;
-  border: none;
-  cursor: pointer;
-  background: transparent;
-  color: var(--text-muted);
-  transition: color 0.15s, background-color 0.15s;
-}
-
-.wtExHeaderIconBtn svg {
-  width: 18px;
-  height: 18px;
-}
-
-.wtExHeaderIconBtn:hover {
-  color: var(--text-primary);
-  background: var(--bg-hover);
-}
-
-.wtExHeaderIconBtn:active { opacity: 0.7; }
-
-.wtExHeaderIconBtnDel:hover {
-  color: var(--danger);
-  background: var(--danger-subtle);
-}
 
 /* ─── Tag filter bar ───────────────────────────────────────────────────── */
 
@@ -4051,23 +4005,6 @@ html.modal-open .tabContent {
   opacity: 0.4;
 }
 
-.wtClearBtn {
-  font-size: var(--font-footnote);
-  font-weight: 600;
-  font-family: inherit;
-  color: var(--danger);
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 12px 8px;
-  min-height: 44px;
-  opacity: 0.75;
-  transition: opacity 0.15s;
-}
-
-.wtClearBtn:hover  { opacity: 1; }
-.wtClearBtn:active { opacity: 0.6; }
-
 .wtShowAllBtn {
   font-size: var(--font-footnote);
   font-weight: 600;
@@ -4086,59 +4023,6 @@ html.modal-open .tabContent {
 .wtShowAllBtn:active { opacity: 0.6; }
 
 /* ─── Progressive Overload Suggestion ────────────────────────────────────── */
-
-.wtOverloadSuggestion {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  background: var(--accent-subtle);
-  border: 1px solid var(--accent);
-  cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s;
-}
-
-.wtOverloadSuggestion:hover {
-  background: var(--bg-hover);
-  border-color: var(--accent-hover);
-}
-
-.wtOverloadSuggestion:active {
-  transform: scale(0.99);
-}
-
-.wtOverloadIcon {
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: var(--accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-on-accent);
-}
-
-.wtOverloadContent {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.wtOverloadTarget {
-  font-size: var(--font-footnote);
-  font-weight: 700;
-  color: var(--text-primary);
-  letter-spacing: -0.2px;
-}
-
-.wtOverloadReason {
-  font-size: var(--font-caption1);
-  color: var(--text-secondary);
-  line-height: 1.3;
-}
 
 /* ─── Modal enter animations (MAS-249) ───────────────────────────────────── */
 
@@ -4311,10 +4195,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-
-/* Tighter section margins inside the sheet so recent pills + PR Targets
-   stay above the fold on iPhone (where viewport is ~390-402 × 844). */
-.logSetSheet .wtPrevSession { margin-bottom: 8px; }
 .logSetSheet .wtPrTargets { margin: 8px 0; }
 .logSetSheet .logSetFieldsRow { margin: 12px 0 16px; }
 
@@ -4486,13 +4366,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   font-size: 2.75rem;  /* 44px */
   width: 100%;
   margin: 4px 0;
-}
-
-.logSetSheet .logSetFieldUnit {
-  font-size: 0.875rem;  /* 14px */
-  font-weight: 600;
-  color: var(--text-muted);
-  flex-shrink: 0;
 }
 
 .logSetSheet .logSetFieldClear {
@@ -4691,122 +4564,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   text-overflow: ellipsis;
 }
 
-.wtRepsStepperFull {
-  margin-bottom: 12px;
-}
-
-.wtRepsStepperLabel {
-  display: block;
-  font-size: var(--font-caption2);
-  font-weight: 700;
-  color: var(--text-secondary);
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  margin-bottom: 8px;
-}
-
-.wtRepsStepperBar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.wtRepsStepBtnLg {
-  flex: 1;
-  height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--font-title2);
-  font-weight: 500;
-  font-family: inherit;
-  color: var(--accent-text);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  cursor: pointer;
-}
-
-.wtRepsStepBtnLg:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-
-.wtRepsStepperInput {
-  width: 96px;
-  flex: 0 0 96px;
-  text-align: center;
-  border-radius: 12px;
-  font-size: var(--font-title2);
-  font-weight: 700;
-  font-family: inherit;
-  font-variant-numeric: tabular-nums;
-  height: 48px;
-  min-height: 48px;
-  padding: 0;
-  background: var(--bg-primary);
-  border: 1px solid var(--border-strong);
-  color: var(--text-primary);
-  outline: none;
-}
-
-.wtRepsStepperInput:focus {
-  border-color: var(--accent);
-  border-width: 2px;
-  outline: none;
-}
-
-.wtRepsStepperInput:focus-visible {
-  box-shadow: 0 0 0 3px var(--accent-subtle);
-}
-
-.wtRepsStepperInput::placeholder {
-  color: var(--text-muted);
-  font-weight: 400;
-  opacity: 0.5;
-}
-
-.wtRepsFullRow {
-  margin-bottom: 8px;
-}
-
-.wtRepsStepper {
-  display: flex;
-  align-items: center;
-  margin-top: 8px;
-}
-
-.wtRepsStepBtnLg {
-  flex: 1;
-  height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--font-title2);
-  font-weight: 500;
-  font-family: inherit;
-  color: var(--accent-text);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  cursor: pointer;
-}
-
-.wtRepsStepBtnLg:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-
-.wtRepsInputLg {
-  flex: 1;
-  text-align: center;
-  font-size: var(--font-title2);
-  font-weight: 600;
-  border-radius: 0;
-  height: 48px;
-  min-height: 48px;
-}
-
 .repMaxInput {
   flex: 1;
   padding: 12px 16px;
@@ -4827,13 +4584,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .repMaxInput:focus-visible { box-shadow: 0 0 0 3px var(--accent-subtle); }
 
 .repMaxInput::placeholder { color: var(--text-muted); }
-
-.repMaxUnit {
-  font-size: var(--font-footnote);
-  font-weight: 600;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
 
 .repMaxResult {
   display: flex;
@@ -4887,12 +4637,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 .wtPlateHint:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-.repMaxTargetHint {
-  font-size: var(--font-caption1);
-  color: var(--text-muted);
-  font-weight: 500;
 }
 
 .repMaxPersonalBest {
@@ -4961,17 +4705,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   font-size: var(--font-caption1);
   color: var(--text-muted);
   font-weight: 500;
-}
-
-.wtPrTargetsSubDot {
-  color: var(--text-muted);
-  opacity: 0.6;
-}
-
-.wtPrTargetsSubCount {
-  color: var(--accent-text);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 .wtPrTargetsChevron {
@@ -5123,14 +4856,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   padding: 4px 16px 12px;
   font-size: var(--font-caption1);
   color: var(--text-muted);
-}
-
-.wtDateInline {
-  position: relative;
-}
-
-.wtDateInline .wtDateBtnWrap {
-  position: relative;
 }
 
 .wtDateMetaLabel {
@@ -5571,58 +5296,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   color: var(--text-primary);
 }
 
-
-.wtPlateDelta {
-  text-align: center;
-  font-size: var(--font-caption2);
-  color: var(--text-muted);
-  padding: 8px 0 0;
-  font-style: italic;
-}
-
-.wtPlateFooter {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 4px 0;
-  flex-wrap: wrap;
-}
-
-.wtPlatePerSide {
-  font-size: var(--font-caption2);
-  color: var(--text-muted);
-  font-style: italic;
-}
-
-
-.wtPlateCountToggle {
-  display: flex;
-  background: var(--bg-hover);
-  border-radius: 8px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-}
-
-.wtCountOption {
-  padding: 4px 12px;
-  min-height: 32px;
-  font-size: var(--font-caption2);
-  font-weight: 500;
-  font-family: inherit;
-  border: none;
-  background: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-
-.wtCountActive {
-  background: var(--accent-subtle);
-  color: var(--accent-text);
-  font-weight: 600;
-}
-
 .wtModalHeader {
   display: flex;
   justify-content: center;
@@ -5709,20 +5382,9 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   padding-left: 0;
 }
 
-.iosSettingsRowLabelGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
 .iosSettingsRowLabel {
   font-size: var(--font-callout);
   color: var(--text-primary);
-}
-
-.iosSettingsRowSub {
-  font-size: var(--font-caption2);
-  color: var(--text-muted);
 }
 
 .iosSegmentedControl {
@@ -5902,52 +5564,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   transform: translateX(20px);
 }
 
-.wtTagRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-  align-items: center;
-}
-
-.wtBasePresets {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.wtBasePreset {
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  border-radius: 8px;
-  font-size: var(--font-caption2);
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.wtBasePresetActive {
-  background: var(--accent-subtle);
-  border-color: var(--accent);
-  color: var(--accent-text);
-}
-
-.wtBaseWeightInput {
-  width: 48px;
-  height: 32px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--text-primary);
-  font-size: var(--font-caption2);
-  font-family: inherit;
-  text-align: center;
-  padding: 0 4px;
-}
-
 /* Quiet by color, never by opacity: fading readable text drops it below 4.5:1. */
 .repMaxResultPlaceholder {
   background: color-mix(in srgb, var(--accent-subtle) 55%, transparent);
@@ -5982,11 +5598,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
 
 .logSetSheet .repMaxResultPlaceholder .repMaxResultPlaceholderText {
   font-size: var(--font-caption1);
-}
-
-.repMaxInputReadonly {
-  opacity: 0.6;
-  cursor: default;
 }
 
 /* ─── Unlock celebration modal ───────────────────────────────────── */
@@ -6095,11 +5706,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   white-space: nowrap;
 }
 
-/* Misc modal elements */
-.wtPrevSession {
-  margin-bottom: 16px;
-}
-
 .wtPrevSessionLabel {
   font-size: var(--font-caption2);
   font-weight: 700;
@@ -6188,15 +5794,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
      Negative margin keeps the visible layout unchanged. */
   padding: 16px;
   margin: -16px;
-}
-
-.wtDateBtn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--text-primary);
-  cursor: pointer;
-  width: 100%;
 }
 
 .wtDateOverlayInput {
@@ -6520,22 +6117,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   color: var(--text-muted);
 }
 
-
-.wtTimerEditSectionLabel {
-  font-size: var(--font-caption2);
-  font-weight: 600;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-bottom: 8px;
-}
-
-.wtTimerPresetSm {
-  padding: 8px 12px;
-  min-height: 44px;
-  font-size: var(--font-caption2);
-}
-
 .wtTimerEditResetBtn {
   display: block;
   margin: 12px auto 0;
@@ -6584,30 +6165,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   font-size: var(--font-caption2);
   font-weight: 700;
   letter-spacing: 0.3px;
-}
-
-/* Confirm clear modal */
-.wtConfirmModal { text-align: center; }
-
-.wtConfirmIcon {
-  font-size: var(--font-display-sm);
-  margin-bottom: 12px;
-  line-height: 1;
-}
-
-.wtConfirmModal h2 { margin-bottom: 12px; }
-
-.wtConfirmText {
-  font-size: var(--font-footnote);
-  color: var(--text-secondary);
-  line-height: 1.6;
-  margin-bottom: 24px;
-  font-weight: 400;
-}
-
-.wtConfirmBtnDanger {
-  background: var(--danger);
-  color: var(--text-on-accent);
 }
 
 /* ─── Exercise graph ─────────────────────────────────────────────────────── */
@@ -7227,51 +6784,6 @@ html.native-keyboard-open .settingsOverlay { bottom: 0; }
   min-width: 0;
   justify-content: center;
   min-height: 44px;
-}
-
-.calWeekTag {
-  font-family: inherit;
-  font-size: var(--font-caption2);
-  font-weight: 600;
-  padding: 4px 8px;
-  border-radius: 10px;
-  border: 1px solid var(--border-strong);
-  color: var(--text-secondary);
-  background: transparent;
-  cursor: pointer;
-}
-
-.calWeekTagPR {
-  background: var(--pr-subtle);
-  border-color: var(--pr) !important;
-  color: var(--pr) !important;
-  cursor: pointer;
-}
-
-.calWeekLogBtn {
-  display: none; /* replaced by calWeekDayLogBtn in day column */
-  border: none;
-  padding: 12px 12px;
-  min-height: 44px;
-  cursor: pointer;
-  opacity: 0.7;
-  transition: opacity 0.12s;
-  margin-left: auto;
-}
-
-.calWeekLogBtn:hover {
-  opacity: 1;
-}
-
-.calDetailTagPR {
-  cursor: pointer;
-}
-
-.calTagCount {
-  font-size: var(--font-caption2);
-  font-weight: 700;
-  opacity: 0.6;
-  margin-left: 2px;
 }
 
 .calSetList {

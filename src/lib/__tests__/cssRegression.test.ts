@@ -638,14 +638,6 @@ describe('CSS regression tests', () => {
     })
   })
 
-  describe('.wtTimerPresetSm touch target', () => {
-    const lines = getRuleLines('.wtTimerPresetSm')
-
-    it('has min-height: 44px for iOS HIG compliance', () => {
-      expect(lines.some(l => l.includes('min-height') && l.includes('44px'))).toBe(true)
-    })
-  })
-
   describe('.wtTimerEditCountdown touch target', () => {
     const lines = getRuleLines('.wtTimerEditCountdown')
 
@@ -1119,7 +1111,6 @@ describe('CSS regression tests', () => {
       { selector: '.wtSearchInput:focus-visible', shadow: '--accent-subtle' },
       { selector: '.wtTagInlineInput:focus-visible', shadow: '--accent-subtle' },
       { selector: '.logSetSheet .logSetFieldInput:focus-visible', shadow: '--accent-subtle' },
-      { selector: '.wtRepsStepperInput:focus-visible', shadow: '--accent-subtle' },
       { selector: '.repMaxInput:focus-visible', shadow: '--accent-subtle' },
       { selector: '.iosStepperInput:focus-visible', shadow: '--accent-subtle' },
       { selector: '.wtTimerEditInput:focus-visible', shadow: '--accent-subtle' },

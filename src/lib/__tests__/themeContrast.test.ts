@@ -202,7 +202,7 @@ const normalText: ContrastPair[] = [
   // amethyst-dark's 2.87:1 (LIFT-1096).
   ...onEveryRestingSurface('text-muted', t => t.textMuted),
   // --danger and --success are semantic TEXT colours as often as they are fills:
-  // .settingsSignOut (15px), .deleteConfirmError (12px), .wtClearBtn (13px),
+  // .settingsSignOut (15px), .deleteConfirmError (12px),
   // .wtPrBadge (11px), .wtSet1RM (15px), .wtPRConnector (12px). None of those reach
   // the large-text threshold, so 3:1 never applied to them either.
   ...onEveryRestingSurface('danger', t => t.danger),
